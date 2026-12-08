@@ -99,17 +99,23 @@ export function wrap(x, text, cx, y, maxW, lh) {
   if (line) x.fillText(line, cx, yy);
   return yy + lh;
 }
-export function btn(x, pn, id, label, bx, by, bw, bh, onClick, { on = false, enabled = true, color = '#3d8fd6', size = 0.42, sub = null } = {}) {
+// Menu colours (dark and warm, easy on the eyes at night; text is always cream on slate or slate on a bright fill).
+export const MENU = { bg: '#1b2131', card: '#252d42', cardHi: '#313b55', line: '#3d4865', text: '#f1e8d6', muted: '#aaa3b8', amber: '#f2a65a', teal: '#6cc3b5', lilac: '#a596f0', rose: '#e08a86', gold: '#e8c46a' };
+export function panelBg(x, pn, accent = MENU.line) {
+  x.fillStyle = MENU.bg; rrect(x, 0, 0, pn.cw, pn.ch, 36); x.fill();
+  x.lineWidth = 6; x.strokeStyle = accent; rrect(x, 3, 3, pn.cw - 6, pn.ch - 6, 34); x.stroke();
+}
+export function btn(x, pn, id, label, bx, by, bw, bh, onClick, { on = false, enabled = true, color = MENU.teal, size = 0.42, sub = null } = {}) {
   const hover = pn.button(id, bx, by, bw, bh, onClick, enabled);
   x.save();
-  x.globalAlpha = enabled ? 1 : 0.45;
-  x.fillStyle = on ? color : hover ? '#fff4d6' : '#ffffff';
-  rrect(x, bx, by, bw, bh, Math.min(28, bh / 2.6)); x.fill();
-  x.lineWidth = hover ? 7 : 4; x.strokeStyle = on ? '#ffffff' : color; x.stroke();
-  x.fillStyle = on ? '#ffffff' : '#2b3340'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.globalAlpha = enabled ? 1 : 0.4;
+  x.fillStyle = on ? color : hover ? MENU.cardHi : MENU.card;
+  rrect(x, bx, by, bw, bh, Math.min(26, bh / 2.6)); x.fill();
+  x.lineWidth = hover ? 6 : 3; x.strokeStyle = on ? color : hover ? color : MENU.line; x.stroke();
+  x.fillStyle = on ? MENU.bg : MENU.text; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.font = `700 ${Math.round(bh * size)}px ${FONT}`;
   x.fillText(label, bx + bw / 2, by + bh / 2 - (sub ? bh * 0.13 : 0));
-  if (sub) { x.font = `500 ${Math.round(bh * 0.22)}px ${FONT}`; x.fillStyle = on ? '#eef6ff' : '#6b7685'; x.fillText(sub, bx + bw / 2, by + bh * 0.72); }
+  if (sub) { x.font = `500 ${Math.min(30, Math.round(bh * 0.22))}px ${FONT}`; x.fillStyle = on ? MENU.bg : MENU.muted; x.fillText(sub, bx + bw / 2, by + bh * 0.72); }
   x.restore();
 }
 

@@ -16,6 +16,7 @@ import { THREE, V3, Q, clamp } from '../core/util.js';
 import { Kit, asV } from '../core/kit.js';
 import { Item } from '../core/items.js';
 import { GROUP_ITEM } from '../core/phys.js';
+const _l = new V3();
 import { velForSpeed, velForTime } from '../core/throw.js';
 import { buildShell, trayPos, COUNTER_Z, COUNTER_H } from './shell.js';
 
@@ -38,6 +39,8 @@ export class Booth {
     game.scene.add(this.root);
     this.root.updateMatrixWorld(true);
     this.slot = slot;
+    // which layout of this booth to build (info.variants of them): each round draws one, like the holes of a new course
+    this.variant = Math.max(0, Math.min((this.info.variants || 1) - 1, slot.variant | 0));
     this.kit = new Kit(game, this.root, this);
     this.items = [];
     this.targets = [];              // Things the base watches for busy()
@@ -46,6 +49,7 @@ export class Booth {
     this.player = null;
     this.line = LINES.regular;
     this.lines = { ...LINES, ...(this.info.lines || {}) };
+    this.throwZ = this.info.throwZ ?? -0.9;   // a released item counts as a throw once it is past this (booth-local z): over the counter
     this.onDone = null;             // (result) => void
     this.log = [];                  // what happened this turn (tests read it)
   }
@@ -87,6 +91,20 @@ export class Booth {
   }
   restQuat(item) { return this.kit.quatWorld([0, 0, 0]); }
 
+  // Take the whole booth away (to rebuild it in another layout): meshes, physics, per-step functions, its panels.
+  dispose() {
+    this.state = 'idle'; this.onDone = null;
+    for (const h of this.game.input.hands) if (h.held?.booth === this) { h.held = null; h.holdBtn = null; }
+    for (const it of this.items) it.dispose?.();
+    for (const f of this._steps || []) this.game.phys.preStep.delete(f);
+    this.game.phys.removeOwned(this);
+    for (const o of this.dyn || []) this.game.scene.remove(o);
+    this.game.scene.remove(this.root);
+    if (this.sign) this.game.ui?.remove?.(this.sign);
+    if (this.tag) this.game.ui?.remove?.(this.tag);
+  }
+  get layoutName() { const n = this.info.variantNames?.[this.variant]; return n || ((this.info.variants || 1) > 1 ? 'Layout ' + 'ABCDEFG'[this.variant] : ''); }
+
   // ------------------------------------------------------------------ item makers
   // A ball: radius m, mass kg. look: 'gloss' | 'matte'
   ball(r = 0.036, mass = 0.15, color = this.pal.ball || 0xffffff, opts = {}) {
@@ -123,7 +141,7 @@ export class Booth {
     this.turnTime = 0; this.timers = []; this.log = []; this.pending = [];
     this._placeTray(this.line, this.side);
     for (const h of this.game.input.hands) if (h.held?.booth === this) { h.held = null; h.holdBtn = null; }
-    this.items.forEach((it, i) => it.rest(this.slotPos(i, this.items.length), this.restQuat(it)));
+    this.items.forEach((it, i) => { it.counted = false; it.foul = false; it.rest(this.slotPos(i, this.items.length), this.restQuat(it)); });
     for (const t of this.targets) t.reset();
     this.setup();
     this.state = 'play';
@@ -145,7 +163,16 @@ export class Booth {
     this._hands(now);
     for (const it of this.items) it.frame(dt, this.game.phys.time, this.game.phys.acc);
     for (const it of this.items) {
-      if (it.settleCheck(dt, now, this.root.position.y - 3, this.info.settleMax || 7)) {
+      // a dropped tool (mallet, rod, pistol, bow) goes back to its spot once it lands, unless you catch it first
+      if (it.tool) {
+        if ((it.state === 'flying' || it.state === 'done') && (it.body.isSleeping() || this.turnTime - (it.dropAt ?? 0) > 1.6)) this._backToTray(it);
+        continue;
+      }
+      // a throw counts once it passes over the counter; until then you can still catch it
+      if (it.state === 'flying' && !it.counted && !it.foul && this.kit.toLocal(it.position, _l).z < this.throwZ) this._count(it);
+      const maxT = it.counted ? (this.info.settleMax || 7) : 4;
+      if (it.settleCheck(dt, now, this.root.position.y - 3, maxT)) {
+        if (!it.counted) { this.log.push({ ev: 'drop', t: this.turnTime }); this._backToTray(it); continue; }
         this.log.push({ ev: 'settled', n: it.throwN, t: this.turnTime });
         if (!it.foul) this.pending.push({ it, n: it.throwN, t: this.turnTime });
       }
@@ -182,13 +209,22 @@ export class Booth {
       if (btn === 'trigger' && ui?.wants?.(h)) continue;
       const it = this.nearestItem(h) || this.pointedItem(h);
       if (!it) continue;
-      if (it.position.distanceTo(h.holdPoint()) <= GRAB_R) it.grab(h, btn); else it.fetch(h, btn);
+      if (it.state === 'held' && it.hand && it.hand !== h) { const other = it.hand; other.held = null; other.holdBtn = null; it.hand = null; }   // hand to hand
+      if (it.state !== 'rest' || it.position.distanceTo(h.holdPoint()) <= GRAB_R) it.grab(h, btn); else it.fetch(h, btn);
       this.game.audio?.play('pick', { pos: it.position });
     }
   }
+  // What a hand can take: anything waiting on the tray, something in your other hand (pass it across), and anything you
+  // let go of that hasn't gone over the counter yet (toss it up and catch it, pick up a fumble). Not a throw already counted.
+  grabbable(it, h) {
+    if (it.state === 'rest') return true;
+    if (it.state === 'held') return !!it.hand && it.hand !== h;
+    if (it.state === 'flying' || it.state === 'done') return !it.counted;
+    return false;
+  }
   nearestItem(h) {
     const hp = h.holdPoint(); let best = null, bd = GRAB_R;
-    for (const it of this.items) if (it.state === 'rest') { const d = it.position.distanceTo(hp); if (d < bd) { bd = d; best = it; } }
+    for (const it of this.items) if (this.grabbable(it, h)) { const d = it.position.distanceTo(hp) - (it.radius || 0) * 0.5; if (d < bd) { bd = d; best = it; } }
     return best;
   }
   pointedItem(h) {
@@ -205,14 +241,9 @@ export class Booth {
 
   releaseItem(it, h, now) {
     const res = it.release(now, this.player?.settings?.assist || 'off', this.aimTargets());
-    if (it.tool) return;
+    it.counted = false;
+    if (it.tool) { it.dropAt = this.turnTime; return; }
     const local = this.kit.toLocal(it.releasePos);
-    if (!res.thrown) {
-      // a fumble: it comes back to the tray, no throw used
-      this.log.push({ ev: 'drop', t: this.turnTime });
-      this.later(0.7, () => { if (it.state === 'flying' || it.state === 'done') it.rest(this.slotPos(it.index, this.items.length), this.restQuat(it)); });
-      return;
-    }
     if (local.z < this.line - FOUL_REACH) {
       this.fouls++;
       this.log.push({ ev: 'foul', t: this.turnTime });
@@ -221,13 +252,26 @@ export class Booth {
       this.game.audio?.play('nope');
       return;
     }
+    it.foul = false;
+    it.relSpeed = res.speed;
+    if (res.thrown) this.game.audio?.play('whoosh', { pos: it.releasePos, strength: clamp(res.speed / 12, 0.2, 1) });
+    this.onThrow?.(it);
+  }
+  _count(it) {
+    it.counted = true;
     this.used++;
     it.throwN = this.used;
-    it.foul = false;
-    this.log.push({ ev: 'throw', n: this.used, speed: +res.speed.toFixed(2), t: this.turnTime });
-    this.game.audio?.play('whoosh', { pos: it.releasePos, strength: clamp(res.speed / 12, 0.2, 1) });
-    this.onThrow?.(it);
+    this.log.push({ ev: 'throw', n: this.used, speed: +(it.relSpeed || 0).toFixed(2), t: this.turnTime });
     this.signUpdate();
+  }
+  _backToTray(it) {
+    const from = it.position.clone();
+    this.toTray(it);
+    this.game.fx?.burst?.('sparkle', from, null, 0.4);
+  }
+  // Held things are drawn exactly at the hand every frame (physics moves them a step behind; this keeps them glued).
+  afterPhysics() {
+    for (const it of this.items) if (it.state === 'held' && it.hand) it._target(it.hand, it.obj.position, it.obj.quaternion);
   }
 
   // For things the booth fires itself (an arrow off the bow, a frog off the launcher, a stone you flick): counts as a throw.
@@ -241,7 +285,7 @@ export class Booth {
     it.body.setAngvel(spin ? { x: spin.x, y: spin.y, z: spin.z } : { x: 0, y: 0, z: 0 }, true);
     it.body.enableCcd(true);
     it.releasePos.copy(pos); it.releaseVel.copy(vel);
-    it.thrownAt = this.game.input.time; it.still = 0; it.state = 'flying'; it.foul = false;
+    it.thrownAt = this.game.input.time; it.still = 0; it.state = 'flying'; it.foul = false; it.counted = true;
     this.used++; it.throwN = this.used;
     this.log.push({ ev: 'throw', n: this.used, speed: +vel.length().toFixed(2), t: this.turnTime, launched: true });
     this.signUpdate();

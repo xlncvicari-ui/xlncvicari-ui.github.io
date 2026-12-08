@@ -1,4 +1,4 @@
-// HOOK-A-DUCK: rubber ducks float round a little oval stream on a table in front of you, each with a ring on its head.
+// HOOK-A-DUCK: rubber ducks float round a little stream on a table in front of you, each with a ring on its head.
 // Pick up the short fishing rod; the hook dangles on its line. Lower the hook into a duck's ring and lift the duck out.
 // 45 s, starting when you pick up the rod. Every duck shows its value: white with one dot 5, blue with two dots 7,
 // pink with three dots 10. The golden duck with a crown comes out of the duck house once, about 12 s in, swims one lap
@@ -10,6 +10,9 @@
 // clear of the water is caught. Lift faster than 0.9 m/s before
 // that and the duck slips back. Caught ducks swim back in through the duck house a few seconds later.
 // Points: the duck's value; the total is capped at 99. Nothing random: all values are painted on the ducks.
+// Layouts: LAZY RIVER (a steady oval); REED BENDS (an S-bend on the near side and reed clumps hiding the middle of both
+// ends, so a duck is only in reach in stretches); RISING RIVER (the current speeds up through the round, from a lazy
+// drift to more than twice as fast).
 // ACE: catch the golden duck (the smallest ring, one lap, one try).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
@@ -17,9 +20,7 @@ import { Booth } from './base.js';
 
 const STAND = 0.3;                                    // you stand here on every line: the stream has to be in reach
 const SX = 0.4, RC = 0.2, ZC = -0.45;                 // stream: half-length of the straights, end radius, centre z
-const LOOP = 4 * SX + 2 * Math.PI * RC;
 const TABLE_Y = 0.82, WATER_Y = 0.79, CH = 0.075;     // trough rim, water surface, half-width of the channel
-const SPEED = 0.095;                                  // ducks' speed along the stream (m/s)
 const ROD_L = 0.62, LINE = 0.3, DAMP = 0.9;           // rod length, line length, air damping on the hook (1/s)
 const RING_C = new V3(0.03, 0.118, 0);                // ring centre in the duck's frame (beak along +x, hole facing z)
 const RING = { R: 0.0195, tube: 0.0035 }, GOLD_RING = { R: 0.0115, tube: 0.0028 };
@@ -27,7 +28,7 @@ const LIFT = 0.06, SLIP_V = 0.9, BACK = 6;            // lift to catch, hook spe
 const ROUND = 45;
 const HOUSE = 0.17;                                   // the duck house covers |x| < this on the far straight
 const DUCKS = [[5, 'white'], [7, 'blue'], [5, 'white'], [10, 'pink'], [5, 'white'], [7, 'blue'], [5, 'white'], [0, 'gold']];
-const NORMAL = DUCKS.length - 1, GAP = LOOP / NORMAL;   // the plain ducks float evenly spaced; the golden one between two
+const NORMAL = DUCKS.length - 1;                      // the plain ducks float evenly spaced; the golden one between two
 const GOLD_OUT = 12;                                  // round time (s) the golden duck leaves the duck house (give or take 2 s)
 
 const gaussOf = rnd => () => { let u = 0, w = 0; while (!u) u = rnd(); while (!w) w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
@@ -40,19 +41,46 @@ const ry = a => new Q().setFromAxisAngle(new V3(0, 1, 0), a);
 // and the shake of a rod held out at arm's length, at its tip (m)
 const BOT = { aim: [0.011, 0.0095, 0.0035], speed: [0.55, 0.32, 0.42], still: [0.03, 0.022, 0.008], thread: [0.3, 0.18, 0.17], calm: [0, 0.1, 0.7], lead: [0, 0.03, 0.1], lift: [0.55, 0.55, 0.4], liftSd: [0.2, 0.1, 0.05], shake: [0.009, 0.006, 0.003] };
 
-// position and heading on the loop (booth-local), s in metres from the near straight's left end, going right
-function loopAt(s, out = new V3()) {
-  s = ((s % LOOP) + LOOP) % LOOP;
-  const a = 2 * SX, b = a + Math.PI * RC, c = b + 2 * SX;
-  let hx, hz;
-  if (s < a) { out.set(-SX + s, WATER_Y, ZC + RC); hx = 1; hz = 0; }
-  else if (s < b) { const f = (s - a) / RC; out.set(SX + RC * Math.sin(f), WATER_Y, ZC + RC * Math.cos(f)); hx = Math.cos(f); hz = -Math.sin(f); }
-  else if (s < c) { out.set(SX - (s - b), WATER_Y, ZC - RC); hx = -1; hz = 0; }
-  else { const f = (s - c) / RC; out.set(-SX - RC * Math.sin(f), WATER_Y, ZC - RC * Math.cos(f)); hx = -Math.cos(f); hz = Math.sin(f); }
-  return { p: out, yaw: Math.atan2(-hz, hx) };
+// Layouts: speed of the stream at the start and end of the round (m/s), an S-bend on the near side (m), reed clumps
+// over the middle of both bends (ducks hidden there can't be hooked).
+const LAYOUTS = [
+  { name: 'Lazy River', speed: [0.095, 0.095] },
+  { name: 'Reed Bends', speed: [0.095, 0.095], wiggle: 0.085, reeds: true },
+  { name: 'Rising River', speed: [0.065, 0.15] },
+];
+
+// The stream's path: the oval (with the S-bend on Reed Bends) sampled every ~4 mm with distances along it, so ducks are
+// placed by how far they have floated. Distances start at the near side's left end and go right (toward the duck house
+// on the far side, then back round).
+function makePath(L) {
+  const a = 2 * SX, b = a + Math.PI * RC, c = b + 2 * SX, L0 = c + Math.PI * RC, N = 900, pts = [];
+  for (let i = 0; i < N; i++) {
+    const s = i / N * L0;
+    let x, z;
+    if (s < a) { x = -SX + s; z = ZC + RC; if (L.wiggle) { const u = s / a; z += L.wiggle * Math.sin(2 * Math.PI * u) * Math.sin(Math.PI * u); } }
+    else if (s < b) { const f = (s - a) / RC; x = SX + RC * Math.sin(f); z = ZC + RC * Math.cos(f); }
+    else if (s < c) { x = SX - (s - b); z = ZC - RC; }
+    else { const f = (s - c) / RC; x = -SX - RC * Math.sin(f); z = ZC - RC * Math.cos(f); }
+    pts.push(new V3(x, WATER_Y, z));
+  }
+  const cum = [0];
+  for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + pts[i % N].distanceTo(pts[i - 1]));
+  const len = cum[N], extra = len - L0;          // the S-bend only lengthens the near side
+  const houseIn = b + extra + SX - HOUSE, houseOut = houseIn + 2 * HOUSE;
+  const reeds = L.reeds ? [[a + extra + 0.28 * Math.PI * RC, a + extra + 0.72 * Math.PI * RC], [c + extra + 0.28 * Math.PI * RC, c + extra + 0.72 * Math.PI * RC]] : [];
+  const wrap = s => ((s % len) + len) % len;
+  const at = (s, out = new V3()) => {
+    s = wrap(s);
+    let lo = 0, hi = N;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+    const A = pts[lo], B = pts[(lo + 1) % N], f = (s - cum[lo]) / Math.max(1e-9, cum[lo + 1] - cum[lo]);
+    out.lerpVectors(A, B, f);
+    return { p: out, yaw: Math.atan2(-(B.z - A.z), B.x - A.x) };
+  };
+  const inHouse = s => { s = wrap(s); return s > houseIn && s < houseOut; };
+  const inReeds = s => { s = wrap(s); return reeds.some(([r0, r1]) => s > r0 && s < r1); };
+  return { len, at, pts, houseIn, houseOut, nearLen: a + extra, reeds, inHouse, hidden: s => inHouse(s) || inReeds(s), wrap };
 }
-const HOUSE_IN = 2 * SX + Math.PI * RC + SX - HOUSE, HOUSE_OUT = HOUSE_IN + 2 * HOUSE;   // loop positions of its doors
-const inHouse = s => { s = ((s % LOOP) + LOOP) % LOOP; return s > HOUSE_IN && s < HOUSE_OUT; };
 
 export default class HookADuck extends Booth {
   static info = {
@@ -60,10 +88,15 @@ export default class HookADuck extends Booth {
     how: 'Hook a duck by the ring on its head and lift it out. Dots show its value. 45 seconds!', ace: 'Catch the golden duck',
     items: 1, shell: { w: 2.3, d: 1.9, counter: false }, wrap: 1.2,
     lines: { junior: STAND, regular: STAND, pro: STAND },
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
   };
 
   build() {
     const k = this.kit, p = this.pal;
+    this.L = LAYOUTS[this.variant] || LAYOUTS[0];
+    this.P = makePath(this.L);
+    this.gap = this.P.len / NORMAL;
+    this.dist = 0; this.curSpeed = this.L.speed[0];
     this.root.updateMatrixWorld(true);
     this.inv = this.root.matrixWorld.clone().invert();
     this.rootQ = this.kit.quatWorld([0, 0, 0]);
@@ -78,16 +111,43 @@ export default class HookADuck extends Booth {
       for (const s of [-1, 1]) k.cyl(r, r, h, [s * SX, y, ZC], color, { seg: 32, ...opts });
     };
     stadium(RC + CH + 0.1, base - 0.005, 0.01, p.wood, { ground: false });                 // the table top round the rim
-    stadium(RC + CH, WATER_Y - 0.015, 0.03, p.blue, { ground: false, shade: 0 });          // the water
-    stadium(RC - CH, (TABLE_Y + base) / 2, TABLE_Y - base, p.green, { ground: false });    // the island
-    const rimR = RC + CH + 0.022, rimY = TABLE_Y - 0.012;
-    for (const s of [-1, 1]) {
-      k.box(2 * SX, 0.035, 0.044, [0, rimY, ZC + s * rimR], p.wood, { ground: false });
-      k.torus(rimR, 0.022, [s * SX, rimY, ZC], p.wood, { rot: [Math.PI / 2, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2], arc: Math.PI, seg: 16, tseg: 6, ground: false });
+    let islandR = RC - CH;
+    if (!this.L.wiggle) {
+      stadium(RC + CH, WATER_Y - 0.015, 0.03, p.blue, { ground: false, shade: 0 });        // the water
+      const rimR = RC + CH + 0.022, rimY = TABLE_Y - 0.012;
+      for (const s of [-1, 1]) {
+        k.box(2 * SX, 0.035, 0.044, [0, rimY, ZC + s * rimR], p.wood, { ground: false });
+        k.torus(rimR, 0.022, [s * SX, rimY, ZC], p.wood, { rot: [Math.PI / 2, 0, s > 0 ? -Math.PI / 2 : Math.PI / 2], arc: Math.PI, seg: 16, tseg: 6, ground: false });
+      }
+    } else {
+      // a winding channel: water and rims laid along the path in short pieces, on a grassy table top
+      stadium(RC + CH + 0.08, base + 0.004, 0.012, p.green, { ground: false });
+      const P = this.P, n = 150;
+      for (let i = 0; i < n; i++) {
+        const s0 = i / n * P.len, s1 = (i + 1) / n * P.len, A = P.at(s0).p.clone(), B = P.at(s1).p.clone();
+        const m = A.clone().add(B).multiplyScalar(0.5), dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) + 0.012, yaw = Math.atan2(dx, dz);
+        k.box(2 * CH, 0.03, l, [m.x, WATER_Y - 0.015, m.z], p.blue, { rot: [0, yaw, 0], ground: false, shade: 0 });
+        for (const sd of [-1, 1]) k.box(0.036, 0.034, l, [m.x + Math.cos(yaw) * sd * (CH + 0.018), TABLE_Y - 0.012, m.z - Math.sin(yaw) * sd * (CH + 0.018)], p.wood, { rot: [0, yaw, 0], ground: false });
+      }
+      islandR = 0.05;
     }
-    // little ripples on the water
-    for (const [x, z] of [[-0.25, ZC + RC + 0.02], [0.3, ZC + RC - 0.03], [-0.1, ZC - RC + 0.03], [SX + RC * 0.7, ZC + 0.05], [-SX - RC * 0.7, ZC - 0.06]])
-      k.torus(0.025, 0.003, [x, WATER_Y + 0.001, z], p.white, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 3, ground: false });
+    stadium(islandR, (TABLE_Y + base) / 2, TABLE_Y - base, p.green, { ground: false });   // the island
+    // reed clumps hiding the middle of both ends (Reed Bends)
+    for (const [r0, r1] of this.P.reeds) for (let i = 0; i < 16; i++) {
+      const s = r0 + (r1 - r0) * (i + 0.5) / 16, { p: c, yaw } = this.P.at(s), sd = i % 2 ? 1 : -1, o = CH * (0.55 + 0.45 * ((i * 7) % 5) / 4);
+      const x = c.x + Math.sin(yaw) * sd * o, z = c.z + Math.cos(yaw) * sd * o, h = 0.26 + ((i * 5) % 7) * 0.025;
+      for (let j = 0; j < 3; j++) k.cyl(0.006, 0.008, h - j * 0.04, [x + (j - 1) * 0.012, WATER_Y + (h - j * 0.04) / 2, z + (j % 2) * 0.012], p.green, { seg: 4 });
+      k.cyl(0.014, 0.014, 0.07, [x, WATER_Y + h - 0.02, z], p.wood, { seg: 6 });
+    }
+    // little ripples on the water; on Rising River, white chevrons where it runs fast
+    for (const s of [0.15, 0.55, 1.35, 2.2, 2.75]) {
+      const { p: c } = this.P.at(s * this.P.len / 3.06);
+      k.torus(0.025, 0.003, [c.x + 0.01, WATER_Y + 0.001, c.z + 0.01], p.white, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 3, ground: false });
+    }
+    if (this.L.speed[1] > this.L.speed[0]) for (let i = 0; i < 8; i++) {
+      const { p: c, yaw } = this.P.at(this.P.len * (i + 0.3) / 8);
+      for (const sd of [-1, 1]) k.box(0.05, 0.004, 0.008, [c.x + Math.sin(yaw) * sd * 0.02, WATER_Y + 0.002, c.z + Math.cos(yaw) * sd * 0.02], p.white, { rot: [0, Math.atan2(Math.cos(yaw), -Math.sin(yaw)) + sd * 0.6, 0], ground: false });
+    }
     // the island: reeds, a little lantern post, flowers
     k.cyl(0.012, 0.016, 0.34, [0, TABLE_Y + 0.17, ZC], p.post, { seg: 8 });
     k.sphere(0.045, [0, TABLE_Y + 0.37, ZC], p.bulb, { glow: true, seg: 10 });
@@ -107,7 +167,9 @@ export default class HookADuck extends Booth {
     k.cyl(0.012, 0.012, 0.88, [-0.55, 0.44, STAND - 0.2], p.post, { seg: 8 });
     k.torus(0.12, 0.012, [-0.55, 0.96, STAND - 0.2], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 18 });
     this.basket = new V3(-0.55, 0.95, STAND - 0.2);
-    // the backdrop: bunting
+    // the backdrop: bunting on a string between two posts (it stands on its own in the open)
+    for (const s of [-1, 1]) k.cyl(0.025, 0.03, 2.1, [s * 1.05, 1.05, -1.85], p.post, { seg: 8 });
+    k.cyl(0.004, 0.004, 2.1, [0, 2.02, -1.85], p.dark, { rot: [0, 0, Math.PI / 2], seg: 4 });
     for (let i = 0; i < 9; i++) k.cone(0.06, 0.12, [-0.9 + i * 0.225, 1.95, -1.85], [p.red, p.yellow, p.blue][i % 3], { rot: [Math.PI, 0, 0], seg: 3 });
 
     // ---- the ducks (kinematic: they float the loop at a steady speed)
@@ -115,8 +177,8 @@ export default class HookADuck extends Booth {
     const geos = {};
     this.ducks = DUCKS.map(([value, kind], i) => {
       geos[kind] ||= this._duckGeo(kind);
-      const s0 = kind === 'gold' ? HOUSE_IN + HOUSE : i * GAP;
-      const thing = k.thing(geos[kind], mat, loopAt(s0).p.toArray(), { type: 'ball', r: 0.045, pos: new V3(0, 0.03, 0) }, { kind: 'kinematic' });
+      const s0 = kind === 'gold' ? this.P.houseIn + HOUSE : i * this.gap;
+      const thing = k.thing(geos[kind], mat, this.P.at(s0).p.toArray(), { type: 'ball', r: 0.045, pos: new V3(0, 0.03, 0) }, { kind: 'kinematic' });
       return { thing, i, value, kind, gold: kind === 'gold', s0, state: 'float', back: 0, ring: kind === 'gold' ? GOLD_RING : RING };
     });
     this.goldDuck = this.ducks.find(d => d.gold);
@@ -191,23 +253,17 @@ export default class HookADuck extends Booth {
   // the golden duck waits in the duck house
   _goldHome() {
     const g = this.goldDuck;
-    g.state = 'home'; g.thing.mesh.visible = false; this.goldT = null;
-    const { p, q } = this.duckPose(g, HOUSE_IN + HOUSE);
+    g.state = 'home'; g.thing.mesh.visible = false; this.goldDist = null; this.goldArm = false;
+    const { p, q } = this.duckPose(g, this.P.houseIn + HOUSE);
     g.thing.body.setTranslation(this._w(p), true); g.thing.body.setRotation(this.rootQ.clone().multiply(q), true);
   }
-  // when it comes out: about GOLD_OUT s into the round, exactly halfway between two plain ducks
-  _planGold() {
-    const at = this.t + GOLD_OUT, phi = t => ((((t * SPEED + this.ducks[0].s0 + GAP / 2 - HOUSE_OUT) % GAP) + GAP) % GAP);
-    const t1 = at - phi(at) / SPEED, t2 = t1 + GAP / SPEED;
-    this.goldT = Math.abs(t1 - at) <= Math.abs(t2 - at) ? t1 : t2;
-  }
   // a duck's place along the stream right now
-  sOf(d) { return d.gold ? HOUSE_OUT + (this.t - (this.goldT ?? this.t)) * SPEED : this.t * SPEED + d.s0; }
+  sOf(d) { return d.gold ? this.P.houseOut + (this.dist - (this.goldDist ?? this.dist)) : this.dist + d.s0; }
 
   // ------------------------------------------------------------------ geometry helpers (booth-local)
   _w(v) { return v.clone().applyMatrix4(this.root.matrixWorld); }
   duckPose(d, s = this.sOf(d)) {
-    const { p, yaw } = loopAt(s);
+    const { p, yaw } = this.P.at(s);
     p.y += 0.004 * Math.sin(this.t * 2.1 + d.i * 1.7);
     return { p, q: ry(yaw), yaw };
   }
@@ -229,6 +285,10 @@ export default class HookADuck extends Booth {
   // ------------------------------------------------------------------ physics rate: ducks, the hook pendulum, hooking
   _step(dt) {
     this.t += dt;
+    // the current: steady, or rising through the round on Rising River
+    const rr = this.state === 'play' && this.t0 >= 0 ? clamp(this.roundTime / ROUND, 0, 1) : 0;
+    this.curSpeed = this.L.speed[0] + (this.L.speed[1] - this.L.speed[0]) * rr;
+    this.dist += this.curSpeed * dt;
     const rt = this.state === 'play' ? this.roundTime : -1;
     // the hook: Verlet point on a rope from the rod tip, with air damping and the water's drag
     const T = this.tipSmooth();
@@ -246,11 +306,16 @@ export default class HookADuck extends Booth {
 
     // ducks (the golden one comes out once, swims a lap and goes home)
     const gd = this.goldDuck;
-    if (gd.state === 'home' && this.goldT != null && this.t >= this.goldT && rt >= 0 && rt < ROUND) {
+    // it comes out on the first gap between two plain ducks that passes the house door about GOLD_OUT s in
+    const phase = this.P.wrap(this.dist + this.ducks[0].s0 + this.gap / 2 - this.P.houseOut) % this.gap;
+    const passed = this.lastPhase != null && phase < this.lastPhase;
+    this.lastPhase = phase;
+    if (gd.state === 'home' && this.goldArm && rt >= 0 && rt < ROUND && ((rt >= GOLD_OUT - 2.5 && passed) || rt >= GOLD_OUT + 3)) {
+      this.goldArm = false; this.goldDist = this.dist - phase;
       gd.state = 'float'; gd.thing.mesh.visible = true;
-      const at = this._w(loopAt(HOUSE_OUT).p.add(new V3(0, 0.2, 0)));
+      const at = this._w(this.P.at(this.P.houseOut).p.add(new V3(0, 0.2, 0)));
       this.game.audio?.play('ding', { pos: at }); this.game.fx?.say?.('The golden duck is out!', at);
-    } else if (gd.state === 'float' && this.goldT != null && this.sOf(gd) - HOUSE_OUT > LOOP - 2 * HOUSE) this._goldHome();
+    } else if (gd.state === 'float' && this.goldDist != null && this.sOf(gd) - this.P.houseOut > this.P.len - 2 * HOUSE) this._goldHome();
     for (const d of this.ducks) {
       const b = d.thing.body;
       if (d.state === 'float') {
@@ -267,7 +332,7 @@ export default class HookADuck extends Booth {
         const k = clamp(d.ft / 0.6, 0, 1), p = new V3().lerpVectors(d.from, this.basket, k); p.y += Math.sin(k * Math.PI) * 0.2;
         b.wakeUp(); b.setNextKinematicTranslation(this._w(p));
         if (k >= 1) { d.state = 'away'; d.thing.mesh.visible = false; }
-      } else if (d.state === 'away' && !d.gold && this.t > d.back && inHouse(this.sOf(d))) {
+      } else if (d.state === 'away' && !d.gold && this.t > d.back && this.P.hidden(this.sOf(d))) {
         d.state = 'float'; d.thing.mesh.visible = true;
         const { p, q } = this.duckPose(d);
         b.setTranslation(this._w(p), true); b.setRotation(this.rootQ.clone().multiply(q), true);
@@ -287,7 +352,7 @@ export default class HookADuck extends Booth {
     }
     // threading: the hook point passes through the plane of a ring inside its opening
     for (const d of this.ducks) {
-      if (d.state !== 'float' || inHouse(this.sOf(d))) { d.prevRel = null; continue; }
+      if (d.state !== 'float' || this.P.hidden(this.sOf(d))) { d.prevRel = null; continue; }
       const pose = this.duckPose(d);
       const rel = H.clone().sub(this.ringLocal(d, pose)).applyQuaternion(pose.q.clone().invert());
       const prev = d.prevRel;
@@ -297,7 +362,7 @@ export default class HookADuck extends Booth {
       const miss = Math.hypot(x, y) >= d.ring.R - d.ring.tube - 0.0012;
       if (miss && d.gold && Math.hypot(x, y) < 0.045) { this._spook(d); continue; }
       if (!miss) {
-        const duckV = new V3(Math.cos(pose.yaw), 0, -Math.sin(pose.yaw)).multiplyScalar(SPEED);
+        const duckV = new V3(Math.cos(pose.yaw), 0, -Math.sin(pose.yaw)).multiplyScalar(this.curSpeed);
         if (hv.clone().sub(duckV).length() > 1.2) continue;      // whipped straight through: it doesn't catch
         d.state = 'hooked'; d.yaw = pose.yaw; d.lifted = 0; d.prevRel = null;
         this.hooked = d;
@@ -362,7 +427,7 @@ export default class HookADuck extends Booth {
         this.t0 = this.turnTime;
         this.game.audio?.play('whistle', { pos: this.kit.toWorld([0, 1.1, ZC]) });
         this.game.fx?.say?.('Go fishing!', this.kit.toWorld([0, 1.2, ZC]));
-        this._planGold();
+        this.goldArm = true; this.lastPhase = null;
       }
       const rt = this.roundTime;
       if (rt >= ROUND - 5 && rt < ROUND && Math.floor(rt) !== this._lastTick) { this._lastTick = Math.floor(rt); this.game.audio?.play('tick', { pos: this.kit.toWorld([0, 1.1, ZC]) }); }
@@ -421,7 +486,7 @@ export default class HookADuck extends Booth {
     let target = null, err = null, phase = 'choose', phaseT = 0, side = 1, lastRing = null, lastT = null;
     const newErr = () => new V3(P.aim * g(), P.aim * 0.8 * g(), 0);      // along the duck, up/down
     const zAx = dk => { const y = this.duckPose(dk).yaw; return new V3(Math.sin(y), 0, Math.cos(y)); };
-    const onStraight = dk => { const sl = ((this.sOf(dk) % LOOP) + LOOP) % LOOP; return sl > 0.06 && sl < 2 * SX - 0.1; };
+    const onStraight = dk => { const sl = this.P.wrap(this.sOf(dk)); return sl > 0.06 && sl < this.P.nearLen - 0.1; };
     const score = dk => {
       const r = this.ringLocal(dk);
       if (r.z < ZC - 0.02 && Math.abs(r.x) < SX) return -1;            // far side: wait for it to come round
@@ -435,7 +500,7 @@ export default class HookADuck extends Booth {
       phaseT += dt;
       const H = this.H;
       if (phase === 'choose') {
-        const cands = this.ducks.filter(x => x.state === 'float' && !inHouse(this.sOf(x))).map(x => [x, score(x)]).filter(([, s]) => s > -0.5).sort((a, b) => b[1] - a[1]);
+        const cands = this.ducks.filter(x => x.state === 'float' && !this.P.hidden(this.sOf(x))).map(x => [x, score(x)]).filter(([, s]) => s > -0.5).sort((a, b) => b[1] - a[1]);
         if (cands.length) { target = cands[0][0]; err = newErr(); side = 1; phase = 'track'; phaseT = 0; }
       }
       let want = null;
@@ -449,7 +514,7 @@ export default class HookADuck extends Booth {
         else {
           if (lastRing && lastT === target) tip.add(r.clone().sub(lastRing));     // follow the duck's drift, then steer on top
           lastRing = r.clone(); lastT = target;
-          const lead = this.ringLocal(target, this.duckPose(target, this.sOf(target) + SPEED * P.lead));
+          const lead = this.ringLocal(target, this.duckPose(target, this.sOf(target) + this.curSpeed * P.lead));
           const z = zAx(target), ring = lead.add(new V3(err.x * z.z, err.y, -err.x * z.x));
           const front = ring.clone().addScaledVector(z, side * 0.045), back = ring.clone().addScaledVector(z, -side * 0.05);
           const hang = tip.clone().add(new V3(0, -LINE, 0)), swing = H.distanceTo(hang);

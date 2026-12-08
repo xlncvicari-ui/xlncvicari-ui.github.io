@@ -1,4 +1,4 @@
-// FROG BOG: a pond full of lily pads; three ride a slow turntable round a big pad with a golden lotus in its middle. On the counter sits a seesaw
+// FROG BOG: a pond full of lily pads and a golden lotus somewhere among them. On the counter sits a seesaw
 // launcher with a rubber frog in its cup. Hit the pad end with the mallet and the frog flies: the harder the hit, the
 // farther it goes. Turn the launcher by its knob with your free hand (or squeeze the trigger near it with the mallet
 // hand), and a hit on the left or right side of the pad tips the shot a little that way.
@@ -6,8 +6,12 @@
 // next swing by feel ("a bit softer"), and they lead the turntable instead of aiming where a pad is now.
 // Here: the launcher always throws at 52 degrees up; its rubber stop soaks up hard hits, so the launch speed grows with
 // the hit speed to the power 0.6 (a 6 m/s chop reaches the lotus, a gentle 2.8 m/s tap the near pads, 8 m/s the back).
+// Layouts: LILY POND (three pads ride a slow turntable round a big still pad with the lotus in its middle); DRIFTING RAFT
+// (a little raft of two logs drifts slowly across the middle of the pond with the lotus riding on it: lead it); FAR
+// ISLAND (the lotus sits on a mossy island at the back, past a turntable).
 // Points by pad (the pad's color shows its value): near green 18, middle yellow 24 (the big centre pad too), turntable
-// pink 28, far purple 33; all three frogs on pads +9 (a turn without the ACE tops out at 99). ACE: a frog on the golden lotus in the middle of the big pad.
+// pink 28 (the raft too), far purple 33 (the island too); all three frogs on pads +9 (a turn without the ACE tops out at 99).
+// ACE: a frog on the golden lotus.
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
@@ -25,8 +29,17 @@ const launchSpeed = v => Math.min(S_MAX, S_REF * Math.pow(Math.max(0, v) / V_REF
 const hitFor = s => V_REF * Math.pow(s / S_REF, 1 / GAMMA);
 const HEAD_D = 0.32, HEAD_R = 0.05, HEAD_L = 0.12;
 const WATER_Y = 0.62, TANK = { x: 1.15, z0: -0.98, z1: -3.45 };
-const TT = { x: 0, z: -2.4, R: 0.52, r: 0.14, w: 0.12 };   // turntable centre, orbit radius, pad radius, turn rate (rad/s)
-const BIG_R = 0.25, GOLD_R = 0.065;                 // the big still pad in the middle, the golden lotus on it
+// Layouts: near pads (angles), middle pads [distance, angles], far pads [distance, angles], the turntable (centre, orbit
+// radius, pad radius, turn rate rad/s), the big centre pad or island, the drifting log (z, length, width, how far it
+// drifts each way, period s), the golden lotus's radius.
+const LAYOUTS = [
+  { name: 'Lily Pond', near: [-24, 0, 24], mid: [1.3, [-24, 24]], far: [2.36, [-21, 0, 21]],
+    tt: { x: 0, z: -2.4, R: 0.52, r: 0.14, w: 0.12 }, center: { x: 0, z: -2.4, r: 0.25, pts: 24, name: 'big pad' }, gold: { r: 0.065 } },
+  { name: 'Drifting Raft', near: [-24, 0, 24], mid: [1.25, [-27, 27]], far: [2.36, [-21, 0, 21]],
+    log: { z: -2.55, len: 0.7, w: 0.3, amp: 0.42, period: 34 }, gold: { r: 0.085 } },
+  { name: 'Far Island', near: [-24, 0, 24], mid: [1.3, [-34, 34]], far: [2.05, [-26, 26]],
+    tt: { x: 0, z: -2.15, R: 0.34, r: 0.13, w: 0.12, hub: true }, center: { x: 0, z: -3.08, r: 0.34, pts: 33, name: 'island' }, gold: { r: 0.09 } },
+];
 const FROGS = 3;
 
 const gaussOf = rnd => () => { let u = 0, w = 0; while (!u) u = rnd(); while (!w) w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
@@ -42,10 +55,12 @@ export default class FrogBog extends Booth {
     how: 'Whack the launcher pad to fling the frog onto a lily pad. Turn it by the knob.', ace: 'A frog on the golden lotus',
     items: 1 + FROGS, shell: { w: 2.6, d: 3.8 }, settleMax: 6, wrap: 1.0,
     lines: { junior: STAND, regular: STAND, pro: STAND },
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
   };
 
   build() {
     const k = this.kit, p = this.pal;
+    this.L = LAYOUTS[this.variant] || LAYOUTS[0];
     this.root.updateMatrixWorld(true);
     this.inv = this.root.matrixWorld.clone().invert();
     this.rootQ = this.kit.quatWorld([0, 0, 0]);
@@ -69,28 +84,49 @@ export default class FrogBog extends Booth {
     // ---- lily pads (static), values by size and color; a notch shows each is a leaf
     this.pads = [];
     const ang = d => d * Math.PI / 180;
-    const cupZ = P.z + CUP_L;
+    const cupZ = P.z + CUP_L, L = this.L;
     const fan = (D, deg) => [-(Math.sin(ang(deg)) * D), cupZ - Math.cos(ang(deg)) * D];
     const leaf = (x, z, r, color, opts = {}) => {
       const g = new THREE.CylinderGeometry(r, r, 0.012, 22, 1, false, 0.35, Math.PI * 2 - 0.5);
       k.add(g, [x, WATER_Y + 0.006, z], color, { rot: [0, opts.turn || 0, 0], ground: false });
       if (opts.collide !== false) k.colCyl(r, 0.012, [x, WATER_Y + 0.006, z], null, 'felt');
     };
-    for (const deg of [-24, 0, 24]) { const [x, z] = fan(0.85, deg); leaf(x, z, 0.17, p.green, { turn: deg / 40 }); this.pads.push({ x, z, r: 0.17, pts: 18, name: 'lily pad' }); }
-    for (const deg of [-24, 24]) { const [x, z] = fan(1.3, deg); leaf(x, z, 0.16, p.yellow, { turn: 2 + deg / 30 }); this.pads.push({ x, z, r: 0.16, pts: 24, name: 'lily pad' }); }
-    for (const deg of [-21, 0, 21]) { const [x, z] = fan(2.36, deg); leaf(x, z, 0.16, p.purple, { turn: 1 + deg / 30 }); this.pads.push({ x, z, r: 0.16, pts: 33, name: 'far pad' }); }
+    for (const deg of L.near) { const [x, z] = fan(0.85, deg); leaf(x, z, 0.17, p.green, { turn: deg / 40 }); this.pads.push({ x, z, r: 0.17, pts: 18, name: 'lily pad' }); }
+    if (L.mid) for (const deg of L.mid[1]) { const [x, z] = fan(L.mid[0], deg); leaf(x, z, 0.16, p.yellow, { turn: 2 + deg / 30 }); this.pads.push({ x, z, r: 0.16, pts: 24, name: 'lily pad' }); }
+    for (const deg of L.far[1]) { const [x, z] = fan(L.far[0], deg); leaf(x, z, 0.16, p.purple, { turn: 1 + deg / 30 }); this.pads.push({ x, z, r: 0.16, pts: 33, name: 'far pad' }); }
     for (const pd of this.pads) if (pd.pts >= 24) k.sphere(0.028, [pd.x + 0.06, WATER_Y + 0.025, pd.z - 0.05], pd.pts === 33 ? p.white : p.cream, { seg: 8, scale: [1, 0.7, 1], ground: false });
-    // the big still pad in the middle (a post holds it) with the golden lotus on it
-    leaf(TT.x, TT.z, BIG_R, p.yellow, { turn: 0.6 });
-    this.pads.push({ x: TT.x, z: TT.z, r: BIG_R, pts: 24, name: 'big pad' });
-    k.cyl(GOLD_R, GOLD_R, 0.016, [TT.x, WATER_Y + 0.02, TT.z], p.gold, { collide: true, mat: 'felt', seg: 24, ground: false });
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(0.016, 0.04, [TT.x + Math.cos(a) * 0.06, WATER_Y + 0.045, TT.z + Math.sin(a) * 0.06], p.pink, { seg: 6, rot: [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6], ground: false }); }
-    k.sphere(0.02, [TT.x, WATER_Y + 0.05, TT.z], p.bulb, { glow: true, seg: 10 });
-    this.gold = { x: TT.x, z: TT.z, r: GOLD_R, top: WATER_Y + 0.028 };
+    const lotus = (x, y, z, r) => {
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(r * 0.25, 0.04, [x + Math.cos(a) * r * 0.92, y + 0.02, z + Math.sin(a) * r * 0.92], p.pink, { seg: 6, rot: [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6], ground: false }); }
+      k.sphere(0.02, [x, y + 0.025, z], p.bulb, { glow: true, seg: 10 });
+    };
+    const C = L.center;
+    if (C?.name === 'big pad') {
+      // the big still pad in the middle of the turntable (a post holds it) with the golden lotus on it
+      leaf(C.x, C.z, C.r, p.yellow, { turn: 0.6 });
+      this.pads.push({ x: C.x, z: C.z, r: C.r, pts: C.pts, name: C.name, center: true });
+      k.cyl(L.gold.r, L.gold.r, 0.016, [C.x, WATER_Y + 0.02, C.z], p.gold, { collide: true, mat: 'felt', seg: 24, ground: false });
+      lotus(C.x, WATER_Y + 0.025, C.z, L.gold.r);
+      this.goldStatic = { x: C.x, z: C.z, r: L.gold.r, top: WATER_Y + 0.028 };
+    } else if (C?.name === 'island') {
+      // a mossy island at the back, ringed with stones, the golden lotus in its middle
+      k.cyl(C.r, C.r + 0.04, 0.06, [C.x, WATER_Y, C.z], p.green, { collide: true, mat: 'felt', seg: 28, ground: false });
+      for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2; k.sphere(0.04, [C.x + Math.cos(a) * (C.r + 0.02), WATER_Y + 0.01, C.z + Math.sin(a) * (C.r + 0.02)], i % 2 ? p.metal : p.cream, { seg: 6, scale: [1.2, 0.6, 1], ground: false }); }
+      for (const [dx, dz] of [[-0.2, -0.17], [0.21, -0.15], [-0.17, 0.16]]) { k.cyl(0.005, 0.006, 0.3, [C.x + dx, WATER_Y + 0.18, C.z + dz], p.green, { seg: 4 }); k.cyl(0.012, 0.012, 0.06, [C.x + dx, WATER_Y + 0.31, C.z + dz], p.wood, { seg: 6 }); }
+      this.pads.push({ x: C.x, z: C.z, r: C.r, pts: C.pts, name: C.name, center: true, top: WATER_Y + 0.03 });
+      k.cyl(L.gold.r, L.gold.r, 0.016, [C.x, WATER_Y + 0.038, C.z], p.gold, { collide: true, mat: 'felt', seg: 24, ground: false });
+      lotus(C.x, WATER_Y + 0.043, C.z, L.gold.r);
+      this.goldStatic = { x: C.x, z: C.z, r: L.gold.r, top: WATER_Y + 0.046 };
+    }
+    if (L.tt?.hub) {   // a clump of reeds the turntable turns round
+      for (let i = 0; i < 5; i++) { const a = i * 1.3; k.cyl(0.005, 0.006, 0.4, [L.tt.x + Math.cos(a) * 0.04, WATER_Y + 0.2, L.tt.z + Math.sin(a) * 0.04], p.green, { seg: 4 }); }
+      k.cyl(0.06, 0.07, 0.05, [L.tt.x, WATER_Y, L.tt.z], p.metal, { seg: 10, ground: false });
+    }
 
     // ---- the launcher's base on the counter, the frogs' log, a backdrop of willow
     k.cyl(0.13, 0.14, 0.025, [P.x, P.y - 0.0125, P.z], p.metal, { collide: true, mat: 'metal', seg: 20 });
     k.cyl(0.07, 0.04, 0.16, [0.42, 1.03, -0.68], p.wood, { rot: [0, 0, Math.PI / 2], seg: 12, collide: true, mat: 'wood' });
+    for (const s of [-1, 1]) k.cyl(0.035, 0.045, 2.5, [s * 1.22, 1.25, -3.7], p.wood, { seg: 8 });
+    k.cyl(0.03, 0.03, 2.5, [0, 2.48, -3.7], p.wood, { rot: [0, 0, Math.PI / 2], seg: 8 });
     for (let i = 0; i < 9; i++) {
       const x = -1.1 + i * 0.275;
       k.cyl(0.006, 0.006, 1.0, [x, 1.95, -3.7], p.green, { seg: 4 });
@@ -98,17 +134,41 @@ export default class FrogBog extends Booth {
     }
 
     // ---- moving parts
-    const mat = this.game.material(0, 'vertex');
-    // the turntable: three pads riding a slow circle under the lotus
-    const ttParts = [], ttShapes = [];
-    for (let i = 0; i < 3; i++) {
-      const a = i / 3 * Math.PI * 2, x = Math.cos(a) * TT.R, z = Math.sin(a) * TT.R;
-      ttParts.push({ geom: new THREE.CylinderGeometry(TT.r, TT.r, 0.012, 22, 1, false, 0.35, Math.PI * 2 - 0.5), color: p.pink, pos: [x, 0, z], rot: [0, -a, 0] });
-      ttParts.push({ geom: new THREE.SphereGeometry(0.022, 8, 6), color: p.white, pos: [x - 0.05, 0.012, z + 0.04] });
-      ttShapes.push({ type: 'cyl', r: TT.r, hh: 0.006, pos: new V3(x, 0, z) });
+    const mat = this.game.material(0, 'vertex'), TT = L.tt;
+    if (TT) {
+      // the turntable: three pads riding a slow circle
+      const ttParts = [], ttShapes = [];
+      for (let i = 0; i < 3; i++) {
+        const a = i / 3 * Math.PI * 2, x = Math.cos(a) * TT.R, z = Math.sin(a) * TT.R;
+        ttParts.push({ geom: new THREE.CylinderGeometry(TT.r, TT.r, 0.012, 22, 1, false, 0.35, Math.PI * 2 - 0.5), color: p.pink, pos: [x, 0, z], rot: [0, -a, 0] });
+        ttParts.push({ geom: new THREE.SphereGeometry(0.022, 8, 6), color: p.white, pos: [x - 0.05, 0.012, z + 0.04] });
+        ttShapes.push({ type: 'cyl', r: TT.r, hh: 0.006, pos: new V3(x, 0, z) });
+      }
+      ttParts.push({ geom: new THREE.TorusGeometry(TT.R, 0.008, 4, 40), color: p.green, rot: [Math.PI / 2, 0, 0], pos: [0, -0.01, 0] });
+      this.turntable = k.thing(merged(ttParts), mat, [TT.x, WATER_Y + 0.012, TT.z], ttShapes, { kind: 'kinematic', mat: 'felt' });
     }
-    ttParts.push({ geom: new THREE.TorusGeometry(TT.R, 0.008, 4, 40), color: p.green, rot: [Math.PI / 2, 0, 0], pos: [0, -0.01, 0] });
-    this.turntable = k.thing(merged(ttParts), mat, [TT.x, WATER_Y + 0.012, TT.z], ttShapes, { kind: 'kinematic', mat: 'felt' });
+    if (L.log) {
+      // a little raft of logs (they run toward you) drifting slowly across the pond with the golden lotus riding on it
+      const G = L.log, gr = L.gold.r;
+      const parts = [];
+      for (const s of [-1, 0, 1]) {
+        parts.push({ geom: new THREE.CylinderGeometry(0.05, 0.055, G.len, 14), color: p.wood, rot: [Math.PI / 2, 0, 0], pos: [s * 0.098, 0, 0] });
+        for (const e of [-1, 1]) parts.push({ geom: new THREE.CylinderGeometry(0.052, 0.052, 0.012, 14), color: p.cream, rot: [Math.PI / 2, 0, 0], pos: [s * 0.098, 0, e * G.len / 2] });
+      }
+      for (const z of [-0.25, 0.25]) parts.push({ geom: new THREE.BoxGeometry(G.w + 0.02, 0.03, 0.03), color: p.cloth1, pos: [0, 0.05, z] });
+      parts.push(
+        { geom: new THREE.BoxGeometry(G.w - 0.04, 0.012, G.len * 0.92), color: p.trim, pos: [0, 0.052, 0] },
+        { geom: new THREE.CylinderGeometry(gr, gr, 0.012, 24), color: p.gold, pos: [0, 0.062, 0] },
+        { geom: new THREE.SphereGeometry(0.02, 10, 8), color: p.bulb, pos: [0, 0.09, 0], glow: true },
+        { geom: new THREE.SphereGeometry(0.03, 8, 6), color: p.red, pos: [0.02, 0.07, -0.24], scale: [1, 0.6, 1] },
+        { geom: new THREE.SphereGeometry(0.025, 8, 6), color: p.yellow, pos: [-0.03, 0.068, 0.26], scale: [1, 0.6, 1] },
+      );
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; parts.push({ geom: new THREE.ConeGeometry(gr * 0.25, 0.04, 6), color: p.pink, pos: [Math.cos(a) * gr * 0.92, 0.082, Math.sin(a) * gr * 0.92], rot: [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6] }); }
+      this.logThing = k.thing(merged(parts), mat, [0, WATER_Y, G.z], [
+        { type: 'box', hx: G.w / 2, hy: 0.052, hz: G.len / 2 },
+        { type: 'cyl', r: gr, hh: 0.006, pos: new V3(0, 0.062, 0) },
+      ], { kind: 'kinematic', mat: 'felt' });
+    }
     this.ttA = 0;
 
     // launcher yoke (turns) and seesaw beam (turns and tips)
@@ -195,7 +255,7 @@ export default class FrogBog extends Booth {
     this.launched = 0; this.settled = 0; this.onPads = 0; this.loaded = null; this.hop = null; this.fireT = -1;
     this.yaw = 0; this.th = TH_REST; this.steer = null; this.prevHead = null; this.heldSince = -1; this.lastTap = -9;
     this.results = [];
-    for (const f of this.frogs) { f.wet = false; f.down = null; f.caught = false; f.body.setLinearDamping(0.05); f.body.setAngularDamping(0.6); }
+    for (const f of this.frogs) { f.wet = false; f.down = null; f.caught = false; f.body.setLinearDamping(0); f.body.setAngularDamping(0.6); }
     this.lastDown = null;
     this._poseLauncher(true);
     this.later(0.4, () => this._load());
@@ -277,16 +337,43 @@ export default class FrogBog extends Booth {
     const b = new V3(0, 0, -HEAD_D).applyQuaternion(it.from.q).add(it.from.p);
     return out.copy(a.sub(b)).multiplyScalar(1 / it.fdt).applyQuaternion(this.invQ);
   }
-  ttPads() {
-    return [0, 1, 2].map(i => { const a = i / 3 * Math.PI * 2 - this.ttA; return { x: TT.x + Math.cos(a) * TT.R, z: TT.z + Math.sin(a) * TT.R, r: TT.r, pts: 28, name: 'turntable pad' }; });
+  ttPads(t = null) {
+    const TT = this.L.tt;
+    if (!TT) return [];
+    const A = t == null ? this.ttA : this.ttA + TT.w * (t - this.game.phys.time);
+    return [0, 1, 2].map(i => { const a = i / 3 * Math.PI * 2 - A; return { x: TT.x + Math.cos(a) * TT.R, z: TT.z + Math.sin(a) * TT.R, r: TT.r, pts: 28, name: 'turntable pad', tt: i }; });
   }
+  // the drifting raft (now, or at a physics time): one rectangle, and the points along it a player would aim at
+  logX(t = this.game.phys.time) { const G = this.L.log; return G ? G.amp * Math.sin(2 * Math.PI * t / G.period) : 0; }
+  logPads(t = this.game.phys.time) {
+    const G = this.L.log;
+    if (!G) return [];
+    const x = this.logX(t);
+    return [{ x, z: G.z, hx: G.w / 2, hz: G.len / 2, r: 0.15, pts: 28, name: 'raft', log: 0, rect: true, top: WATER_Y + 0.052 }];
+  }
+  goldAt(t = this.game.phys.time) {
+    if (this.L.log) return { x: this.logX(t), z: this.L.log.z, r: this.L.gold.r, top: WATER_Y + 0.068, moving: true };
+    return this.goldStatic;
+  }
+  get gold() { return this.goldAt(); }
+  // is a point (booth-local) on this pad, with a margin (negative = well inside)
+  inPad(p, l, m = 0) { return p.rect ? Math.abs(l.x - p.x) < p.hx + m && Math.abs(l.z - p.z) < p.hz + m : Math.hypot(l.x - p.x, l.z - p.z) < p.r + m; }
+  movingPads(t) { return [...this.ttPads(t), ...this.logPads(t ?? this.game.phys.time)]; }
 
   _step(dt) {
-    // turntable (always turning, even between turns)
-    this.ttA += TT.w * dt;
-    this.turntable.body.wakeUp();
-    this.turntable.body.setNextKinematicTranslation(this._w(new V3(TT.x, WATER_Y + 0.012, TT.z)));
-    this.turntable.body.setNextKinematicRotation(this.rootQ.clone().multiply(ry(this.ttA)));
+    // turntable and log (always moving, even between turns)
+    const TT = this.L.tt;
+    if (TT) {
+      this.ttA += TT.w * dt;
+      this.turntable.body.wakeUp();
+      this.turntable.body.setNextKinematicTranslation(this._w(new V3(TT.x, WATER_Y + 0.012, TT.z)));
+      this.turntable.body.setNextKinematicRotation(this.rootQ.clone().multiply(ry(this.ttA)));
+    }
+    if (this.logThing) {
+      this.logThing.body.wakeUp();
+      this.logThing.body.setNextKinematicTranslation(this._w(new V3(this.logX(this.game.phys.time + dt), WATER_Y, this.L.log.z)));
+      this.logThing.body.setNextKinematicRotation(this.rootQ);
+    }
     // beam flip
     if (this.fireT >= 0) {
       this.fireT += dt;
@@ -301,9 +388,9 @@ export default class FrogBog extends Booth {
       const l = this._local(f.position.clone());
       if (!f.down && l.y < WATER_Y + 0.05 && f.body.linvel().y < 0) { f.down = l.clone(); this.lastDown = { at: l.clone(), n: f.throwN }; }
       // soft pads: a frog that comes down well inside a pad is caught (one near the rim can still slide off)
-      if (!f.caught && l.y < WATER_Y + 0.07) {
+      if (!f.caught && l.y < WATER_Y + 0.15) {
         const pad = this._padUnder(l, -0.03);
-        if (pad) { f.caught = true; f.body.setLinearDamping(14); f.body.setAngularDamping(10); this.game.audio?.play('squeak', { pos: f.position, strength: 0.4 }); }
+        if (pad && l.y < (pad.top ?? WATER_Y + 0.012) + 0.07) { f.caught = true; f.body.setLinearDamping(14); f.body.setAngularDamping(10); this.game.audio?.play('squeak', { pos: f.position, strength: 0.4 }); }
       }
       if (l.y < WATER_Y + 0.004 && Math.abs(l.x) < TANK.x && l.z < TANK.z0 && l.z > TANK.z1 && !this._onSomething(l)) {
         f.wet = true;
@@ -329,11 +416,11 @@ export default class FrogBog extends Booth {
   }
   _local(v) { return v.applyMatrix4(this.inv); }
   _padUnder(l, margin = 0) {
-    for (const p of [...this.pads, ...this.ttPads(), this.gold]) if (Math.hypot(l.x - p.x, l.z - p.z) < p.r + margin) return p;
+    for (const p of [this.gold, ...this.movingPads(), ...this.pads]) if (this.inPad(p, l, margin)) return p;
     return null;
   }
   _onSomething(l) {
-    for (const p of [...this.pads, ...this.ttPads(), this.gold]) if (Math.hypot(l.x - p.x, l.z - p.z) < p.r + 0.02) return true;
+    for (const p of [this.gold, ...this.movingPads(), ...this.pads]) if (this.inPad(p, l, 0.02)) return true;
     return false;
   }
 
@@ -351,7 +438,7 @@ export default class FrogBog extends Booth {
     const pos = this._w(this.cupLocal().add(new V3(0, 0.012, 0)));
     const vw = this.launchVel(s, yaw).applyQuaternion(this.rootQ);
     this.loaded = null;
-    f.wet = false; f.caught = false; f.down = null; f.body.setLinearDamping(0.05); f.body.setAngularDamping(0.6);
+    f.wet = false; f.caught = false; f.down = null; f.body.setLinearDamping(0); f.body.setAngularDamping(0.6);
     this.launch(f, pos, vw, this.rootQ.clone().multiply(ry(yaw)), new V3(-1.2, 0, 0).applyQuaternion(this.rootQ.clone().multiply(ry(yaw))));
     this.launched++;
     this.log.push({ ev: 'fire', v: +v.toFixed(2), down: +down.toFixed(2), s: +s.toFixed(2), yaw: +(yaw * 180 / Math.PI).toFixed(1), side: +(side * 100).toFixed(1), t: this.turnTime });
@@ -361,16 +448,17 @@ export default class FrogBog extends Booth {
 
   // ------------------------------------------------------------------ scoring
   afterThrow(item) {
-    if (item === this.tool) { this.toTray(item); return; }
+    if (item === this.tool) return;
     const l = this._local(item.position.clone());
     let where = null;
     if (!item.wet && l.y > WATER_Y - 0.01 && l.y < WATER_Y + 0.12) {
-      if (Math.hypot(l.x - this.gold.x, l.z - this.gold.z) < GOLD_R + 0.01) where = 'gold';
-      else for (const p of [...this.ttPads(), ...this.pads]) if (Math.hypot(l.x - p.x, l.z - p.z) < p.r + 0.012) { where = p; break; }
+      const G = this.gold;
+      if (Math.hypot(l.x - G.x, l.z - G.z) < G.r + 0.01) where = 'gold';
+      else for (const p of [...this.movingPads(), ...this.pads]) if (this.inPad(p, l, 0.012)) { where = p; break; }
     }
     this.settled++;
     const dn = item.down || l;
-    this.log.push({ ev: 'land', x: +dn.x.toFixed(2), z: +dn.z.toFixed(2), wet: !!item.wet, on: where === 'gold' ? 'gold' : where?.pts || 0, t: this.turnTime });
+    this.log.push({ ev: 'land', x: +dn.x.toFixed(2), z: +dn.z.toFixed(2), gx: +this.gold.x.toFixed(2), gz: +this.gold.z.toFixed(2), wet: !!item.wet, on: where === 'gold' ? 'gold' : where?.pts || 0, t: this.turnTime });
     const at = this._w(new V3(l.x, WATER_Y + 0.25, l.z));
     if (where === 'gold') {
       this.makeAce(at);
@@ -393,13 +481,7 @@ export default class FrogBog extends Booth {
     this.detail = `${this.onPads} of ${this.settled} frogs on pads`;
   }
 
-  finish() {
-    const t = this.tool;
-    if (t.hand) { t.hand.held = null; t.hand.holdBtn = null; }
-    this.toTray(t);
-    this.steer = null;
-    super.finish();
-  }
+  finish() { this.steer = null; super.finish(); }
   aimTargets() { return [this._w(new V3(this.gold.x, this.gold.top, this.gold.z)), ...this.pads.map(p => this._w(new V3(p.x, WATER_Y, p.z)))]; }
 
   // ------------------------------------------------------------------ a scripted player
@@ -418,15 +500,17 @@ export default class FrogBog extends Booth {
       if (!alive()) break;
       // choose a target: practised players go for the lotus, others for a pad they think they can reach
       const pick = arr => arr[Math.floor(rnd() * arr.length)];
-      const of = pts => this.pads.filter(p => p.pts === pts && p.name !== 'big pad');
-      let tgt, moving = false;
+      const of = pts => this.pads.filter(p => p.pts === pts && !p.center);
+      const mid = of(24).length ? of(24) : this.movingPads(), moves = this.movingPads();
+      let tgt;
       const r = rnd();
-      if (skill >= 0.8) tgt = this.gold;                                         // aiming at the lotus: the big pad is a safe miss
-      else if (skill < 0.4) tgt = r < 0.6 ? pick(of(18)) : r < 0.93 ? pick(of(24)) : this.gold;
+      if (skill >= 0.8) tgt = this.gold;                                         // aiming at the lotus: the pad round it is a safe miss
+      else if (skill < 0.4) tgt = r < 0.6 ? pick(of(18)) : r < 0.93 ? pick(mid) : this.gold;
       else if (r < 0.36) tgt = this.gold;
-      else if (r < 0.58) tgt = pick(of(33));
-      else if (r < 0.7) { tgt = pick(this.ttPads()); moving = true; }
-      else tgt = pick(of(24));
+      else if (r < 0.58) tgt = pick(of(33).length ? of(33) : mid);
+      else if (r < 0.7) tgt = pick(moves.length ? moves : mid);
+      else tgt = pick(mid);
+      const moving = tgt.moving || tgt.tt != null || tgt.log != null;
       // where it will be when the frog lands (better players lead the turntable)
       const yawFor = (x, z) => Math.atan2(-(x - P.x), -(z - P.z));
       const plan = (x, z) => {
@@ -439,10 +523,10 @@ export default class FrogBog extends Booth {
       };
       let pl = plan(tgt.x, tgt.z);
       if (moving) {
-        const lead = (pl.T + 2.2) * E.lead;   // ~2.2 s to steer and swing
-        const i = this.ttPads().indexOf(this.ttPads().find(p => p.x === tgt.x && p.z === tgt.z));
-        const a = (i < 0 ? 0 : i) / 3 * Math.PI * 2 - (this.ttA + TT.w * lead);
-        pl = plan(TT.x + Math.cos(a) * TT.R, TT.z + Math.sin(a) * TT.R);
+        // where it will be when the frog lands, ~2.2 s to steer and swing plus the flight (kids don't lead it)
+        const at = this.game.phys.time + (pl.T + 2.2) * E.lead;
+        const there = tgt.tt != null ? this.ttPads(at)[tgt.tt] : tgt.log != null ? this.logPads(at).find(q => q.log === tgt.log) : this.goldAt(at);
+        pl = plan(there.x, there.z);
       }
       const yawGoal = clamp(pl.yaw + E.yaw * g(), -YAW_MAX, YAW_MAX);
       if (Math.abs(yawGoal - this.yaw) > 0.012) await this.botSteer(d, yawGoal);

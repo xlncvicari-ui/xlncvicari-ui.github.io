@@ -8,7 +8,14 @@
 // Points: the machine adds up a classic Skee score over 9 balls. Fair points per ball are the ring / 5 - 1 (the 10 that
 // every hop gets is worth 1, a 50 is +9, a corner 100 is +19).
 // ACE: a 450 game (nine 50s, or better), the machine's top ticket tier.
+// Layouts (a new one each round, like the holes of a course):
+//   0 Classic Alley: rings in the middle, a 100 cup in each top corner.
+//   1 Side Rings:    the rings sit right of centre, one 100 cup (top left), and a rubber mushroom post stands up the
+//                    middle of the lane: roll your line past it.
+//   2 Sliding Rings: the ring target drifts slowly from side to side (the 100 cups stay put). Watch it, and roll for
+//                    where it will be when the ball lands, about a second later.
 import { THREE, RAPIER, V3, Q } from '../core/util.js';
+import { merged } from '../core/kit.js';
 import { GROUP_HELD, GROUP_STATIC, MATERIALS } from '../core/phys.js';
 import { Booth, botNoise } from './base.js';
 
@@ -27,6 +34,13 @@ const POCKET = { s: 0.655, x: 0.215, r: 0.052, in: 0.04 };   // the two 100 cups
 const RIDGE_H = 0.02, RIDGE_T = 0.012;             // ring walls
 const ACE_SCORE = 450;
 const FAIR = v => v ? v / 5 - 1 : 0;               // fair points per ball: 10 -> 1, 20 -> 3, 30 -> 5, 40 -> 7, 50 -> 9, 100 -> 19
+// ringU: where the rings sit across the board; cups: which top corners have a 100 cup; post: a rubber mushroom on the
+// lane (x, z, radius); slide: the rings drift side to side (amplitude m, period s)
+const LAYOUTS = [
+  { name: 'Classic Alley', ringU: 0, cups: [-1, 1] },
+  { name: 'Side Rings', ringU: 0.08, cups: [-1], post: { x: -0.05, z: -1.2, r: 0.035 } },
+  { name: 'Sliding Rings', ringU: 0, cups: [-1, 1], slide: { amp: 0.07, period: 6 } },
+];
 
 // geometry (booth-local, y up, the player looks down -Z). The lane is a side profile of straight runs and curves.
 const nrm = a => new V3(0, Math.cos(a), Math.sin(a));       // surface normal of a slope rising toward -Z at angle a
@@ -61,8 +75,16 @@ export default class SkeeRoll extends Booth {
     how: 'Roll it up the lane: the hump hops it into the rings. Speed decides the ring.', ace: 'A 450 game: nine 50s, or 100s to make up for a miss',
     items: BALLS, shell: { w: 1.9, d: 4.0, counter: false },
     lines: { junior: 0.2, regular: 0.45, pro: 0.7 },
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
     settleMax: 6, wrap: 1.0,
   };
+
+  get layout() { return LAYOUTS[this.variant] || LAYOUTS[0]; }
+  // where the middle of the rings is across the board right now (it moves on Sliding Rings)
+  ringU(t = this.game.phys.time) {
+    const L = this.layout;
+    return L.ringU + (L.slide ? L.slide.amp * Math.sin(2 * Math.PI * t / L.slide.period) : 0);
+  }
 
   build() {
     const k = this.kit, p = this.pal;
@@ -103,17 +125,36 @@ export default class SkeeRoll extends Booth {
     // ---- the target board: dark ring channels with bright rims, the 10 zone painted round them
     const bc = boardPt(0, SB / 2, -0.015);
     k.box(LW, 0.03, SB, [bc.x, bc.y, bc.z], p.cream, { rot: [BETA, 0, 0], collide: true, mat: 'felt' });
-    { const c = boardPt(0, SC, 0.001); k.cyl(0.27, 0.27, 0.002, [c.x, c.y, c.z], p.cloth1, { rot: [BETA, 0, 0], seg: 40 }); }
-    { const c = boardPt(0, SC, 0.0018); k.cyl(RINGS[3], RINGS[3], 0.002, [c.x, c.y, c.z], p.dark, { rot: [BETA, 0, 0], seg: 40 }); }
-    const rim = [p.gold, p.red, p.blue, p.green];
-    for (let i = 0; i < RINGS.length; i++) {
-      const rr = RINGS[i], c = boardPt(0, SC, 0);
-      k.lathe([[rr + RIDGE_T / 2, 0], [rr + RIDGE_T / 2, RIDGE_H], [rr - RIDGE_T / 2, RIDGE_H], [rr - RIDGE_T / 2, 0.002]], [c.x, c.y, c.z], rim[i], { rot: [BETA, 0, 0], seg: 40 });
-      this.ridge(c, rr);
+    const L = this.layout, u0 = L.ringU, rim = [p.gold, p.red, p.blue, p.green];
+    { const r10 = Math.min(0.27, HW - Math.abs(u0) - 0.005), c = boardPt(u0, SC, 0.001); k.cyl(r10, r10, 0.002, [c.x, c.y, c.z], p.cloth1, { rot: [BETA, 0, 0], seg: 40 }); }
+    if (L.slide) {
+      // Sliding Rings: the channels and rims are one moving piece that drifts across the painted 10 zone. It has no
+      // colliders: a ball is judged where it first comes down on the board, so the rims never need to push it.
+      const lathe = (pts, seg) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+      const parts = [{ geom: new THREE.CylinderGeometry(RINGS[3], RINGS[3], 0.002, 40), color: p.dark, pos: [0, 0.0018, 0] },
+        { geom: new THREE.CylinderGeometry(RINGS[0] - 0.01, RINGS[0] - 0.01, 0.002, 24), color: p.dark, pos: [0, 0.0026, 0] }];
+      RINGS.forEach((rr, i) => parts.push({ geom: lathe([[rr + RIDGE_T / 2, 0], [rr + RIDGE_T / 2, RIDGE_H], [rr - RIDGE_T / 2, RIDGE_H], [rr - RIDGE_T / 2, 0.002]], 40), color: rim[i] }));
+      this.slider = this.kit.thing(merged(parts), this.game.material(0, 'vertex'), boardPt(this.ringU(0), SC, 0), [], { kind: 'kinematic', rot: [BETA, 0, 0] });
+      // little guide rails above and below show the way it travels
+      for (const ds of [-0.235, 0.235]) { const c = boardPt(0, SC + ds, 0.004); k.box(2 * L.slide.amp + 0.1, 0.004, 0.008, [c.x, c.y, c.z], p.gold, { rot: [BETA, 0, 0] }); }
+    } else {
+      { const c = boardPt(u0, SC, 0.0018); k.cyl(RINGS[3], RINGS[3], 0.002, [c.x, c.y, c.z], p.dark, { rot: [BETA, 0, 0], seg: 40 }); }
+      for (let i = 0; i < RINGS.length; i++) {
+        const rr = RINGS[i], c = boardPt(u0, SC, 0);
+        k.lathe([[rr + RIDGE_T / 2, 0], [rr + RIDGE_T / 2, RIDGE_H], [rr - RIDGE_T / 2, RIDGE_H], [rr - RIDGE_T / 2, 0.002]], [c.x, c.y, c.z], rim[i], { rot: [BETA, 0, 0], seg: 40 });
+        this.ridge(c, rr);
+      }
+      { const c = boardPt(u0, SC, 0.0025); k.cyl(RINGS[0] - 0.01, RINGS[0] - 0.01, 0.002, [c.x, c.y, c.z], p.dark, { rot: [BETA, 0, 0], seg: 24 }); }
     }
-    { const c = boardPt(0, SC, 0.0025); k.cyl(RINGS[0] - 0.01, RINGS[0] - 0.01, 0.002, [c.x, c.y, c.z], p.dark, { rot: [BETA, 0, 0], seg: 24 }); }
-    // the two 100 pockets: little gold-rimmed cups with a star over each
-    for (const s of [-1, 1]) {
+    // Side Rings: a rubber mushroom post up the middle of the lane
+    if (L.post) {
+      const { x, z, r } = L.post, y = laneY(z);
+      k.cyl(r, r, 0.07, [x, y + 0.035, z], p.cream, { collide: true, mat: 'rubber', seg: 14 });
+      k.sphere(r * 1.7, [x, y + 0.07, z], p.red, { seg: 14, scale: [1, 0.6, 1] });
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; k.sphere(0.008, [x + Math.cos(a) * r, y + 0.087, z + Math.sin(a) * r], p.white, { seg: 6 }); }
+    }
+    // the 100 pockets: little gold-rimmed cups with a star over each
+    for (const s of L.cups) {
       const c = boardPt(s * POCKET.x, POCKET.s, 0);
       const d = boardPt(s * POCKET.x, POCKET.s, 0.0025);
       k.cyl(POCKET.r, POCKET.r, 0.002, [d.x, d.y, d.z], p.dark, { rot: [BETA, 0, 0], seg: 20 });
@@ -223,22 +264,31 @@ export default class SkeeRoll extends Booth {
     return new V3(v.x, v.y, v.z).applyQuaternion(q);
   }
   ringValue(u, s) {
-    if (Math.hypot(Math.abs(u) - POCKET.x, s - POCKET.s) < POCKET.in) return 100;
-    const rho = Math.hypot(u, s - SC);
+    for (const c of this.layout.cups) if (Math.hypot(u - c * POCKET.x, s - POCKET.s) < POCKET.in) return 100;
+    const rho = Math.hypot(u - this.ringU(), s - SC);
     for (let i = 0; i < RINGS.length; i++) if (rho < RINGS[i]) return VALUES[i];
     return 10;
   }
 
+  // Sliding Rings: move the ring piece (also while nobody is playing, so you can watch it before your turn)
+  slide() {
+    if (!this.slider) return;
+    const p = this.kit.toWorld(boardPt(this.ringU(), SC, 0));
+    this.slider.body.setNextKinematicTranslation({ x: p.x, y: p.y, z: p.z });
+  }
+  idleTick() { this.slide(); }
+
   tick(dt) {
+    this.slide();
     if (this.state !== 'play' && this.state !== 'wrap') return;
     for (const it of this.items) {
       if (it.sink) { this.sinkStep(it, dt); continue; }
-      if (it.state !== 'flying' || it.skee !== undefined) continue;
+      if (it.state !== 'flying' || it.skee !== undefined || !it.counted) continue;
       const { u, s, n, l } = this.boardCoords(it);
       const v = this.localVel(it);
       let val = null;
       // it drops into whatever channel it first lands in (touching the board itself, not a rim)
-      if (Math.abs(u) < HW && s > 0 && s < SB && n < R + (Math.hypot(u, s - SC) < RINGS[3] + 0.01 || Math.abs(u) > POCKET.x - POCKET.r - 0.01 ? RIDGE_H + 0.004 : 0.006)) val = this.ringValue(u, s);
+      if (Math.abs(u) < HW && s > 0 && s < SB && n < R + (Math.hypot(u - this.ringU(), s - SC) < RINGS[3] + 0.01 || Math.abs(u) > POCKET.x - POCKET.r - 0.01 ? RIDGE_H + 0.004 : 0.006)) val = this.ringValue(u, s);
       // perched on a rim and stopped: it falls into the channel under it
       it.slow = Math.hypot(v.x, v.y, v.z) < 0.2 ? (it.slow || 0) + dt : 0;
       if (val === null && it.slow > 0.3 && Math.abs(u) < HW && s > 0 && s < SB && n < R + RIDGE_H + 0.01) val = this.ringValue(u, s);
@@ -310,16 +360,16 @@ export default class SkeeRoll extends Booth {
     this.updateDetail();
   }
 
-  aimTargets() { return [this.kit.toWorld(boardPt(0, SC, R))]; }
+  aimTargets() { return [this.kit.toWorld(boardPt(this.ringU(), SC, R))]; }
 
   // A person bowls it underhand: hand low in front, swing back, roll it forward onto the apron. Most aim up the middle
-  // for the 50; good players sometimes run one hard up a rail for a corner 100.
+  // of the rings for the 50; good players sometimes run one hard up a rail for a corner 100.
   async bot(d, skill, rnd) {
-    const side = this.side === -1 ? 'left' : 'right';
+    const side = this.side === -1 ? 'left' : 'right', cups = this.layout.cups;
     while (this.state === 'play' && this.left > 0) {
-      // kids mostly roll up the middle; casual players try the rails a lot; good players pick their moments
+      // kids mostly roll for the rings; casual players try the rails a lot; good players pick their moments
       const railP = skill < 0.4 ? 0.1 : skill < 0.8 ? 0.4 : 0.2;
-      const rail = rnd() < railP ? (rnd() < 0.5 ? -1 : 1) : 0;
+      const rail = rnd() < railP ? cups[Math.floor(rnd() * cups.length)] : 0;
       await this.botRoll(d, side, rail, skill, rnd);
       // watch it go: the next ball comes out once this one has dropped in
       let t = 0;
@@ -329,9 +379,15 @@ export default class SkeeRoll extends Booth {
   async botRoll(d, side, rail, skill, rnd) {
     const it = this.items.find(i => i.state === 'rest');
     if (!it) return;
-    const x = rail ? rail * (HW - R - 0.003) : 0;
-    const ready = this.kit.toWorld([x, 0.86, this.line - 0.32]);
-    await d.grab(side, it, ready);
+    let x = rail ? rail * (HW - R - 0.003) : this.layout.ringU;
+    await d.grab(side, it, this.kit.toWorld([x, 0.86, this.line - 0.32]));
+    if (!rail && this.layout.slide) {
+      // the rings are moving: step the hand across to where they'll be when the ball lands (about 1.6 s from now).
+      // How well someone leads a moving target is the skill here: a kid rolls at where it is now.
+      const now = this.game.phys.time, ahead = this.ringU(now + 1.6) - this.ringU(now);
+      x = this.ringU(now) + ahead * Math.min(1, skill * 1.05);
+      await d.move(side, this.kit.toWorld([x, 0.86, this.line - 0.32]), 0.15);
+    }
     const speed = rail ? SkeeRoll.V100 : SkeeRoll.V50;
     // Speed is the hard part of an underhand roll: people misjudge distance more than direction in VR, and the headset
     // tracks a low swing less well. So everyone, even a good player, gets a little extra speed wobble (3.5%).

@@ -1,48 +1,94 @@
-// RING TOSS: a tiered table of glass bottles. Land a ring over a bottle neck.
+// RING TOSS: glass bottles packed on a table. Land a ring over a bottle neck.
 // Real-life trick: the ring is only a little wider than the neck, so it must come down flat and nearly straight.
-// Here the ring is a bit kinder than a real one (inside 8.6 cm, neck lip 3.8 cm), and it is built from real collision
+// Here the ring is a bit kinder than a real one (inside 10.6 cm, neck lip 3.8 cm), and it is built from real collision
 // pieces, so it catches, rattles and spins down a neck like the real thing.
-// Points: 25 a ringer. ACE: a ringer on the gold bottle in the middle.
-import { THREE, V3 } from '../core/util.js';
-import { merged } from '../core/kit.js';
+// Points: 32 a ringer (40 on the Grand Stairs; on the Cake Stand 28, and 38 on the top two tiers). ACE: a ringer on the gold bottle.
+// Layouts: 0 Bottle Sea (a packed 5 x 6 table, gold in the middle), 1 Cake Stand (a round four-tier stand of 65 bottles,
+// the gold one at the front of the third tier), 2 Grand Stairs (five tall steps of seven, gold near the right end of the middle step).
+import { V3 } from '../core/util.js';
 import { Booth } from './base.js';
 
 const R = 0.06, TUBE = 0.007;                     // ring centre radius, tube radius (inside 10.6 cm: kinder than a real one)
 const NECK = 0.016, LIP = 0.019, BODY = 0.034;    // bottle radii
-const ROWS = 5, COLS = 6, GAP = 0.085;            // a packed sea of bottles: a ring that lands on the tops can still slide down a neck
-const TABLE_Z = -2.55, TABLE_Y = 0.78;
+const GAP = 0.085;                                // a packed sea of bottles: a ring that lands on the tops can still slide down a neck
+
+const LAYOUTS = [
+  { kind: 'grid', rows: 5, cols: 6, z0: -2.55, y0: 0.78, rise: 0.06, gold: [2, 3], pts: 32 },
+  { kind: 'cake', cz: -2.75, y0: 0.72, pts: [28, 38] },
+  { kind: 'grid', rows: 5, cols: 7, z0: -2.5, y0: 0.74, rise: 0.06, gold: [2, 5], pts: 40 },
+];
 
 export default class RingToss extends Booth {
   static info = {
     id: 'rings', name: 'Ring Toss', icon: 'ring',
     how: 'Land a ring over a bottle neck. Toss it flat and soft.', ace: 'Ring the gold bottle',
     items: 5, shell: { w: 2.8, d: 4.0 },
+    variants: 3, variantNames: ['Bottle Sea', 'Cake Stand', 'Grand Stairs'],
   };
 
   build() {
-    const k = this.kit, p = this.pal;
+    const k = this.kit, p = this.pal, L = this.L = LAYOUTS[this.variant] || LAYOUTS[0];
     this.necks = [];
-    // three-step table, back rows higher
-    for (let r = 0; r < ROWS; r++) {
-      const z = TABLE_Z - r * GAP, y = TABLE_Y + r * 0.06;
-      k.box(COLS * GAP + 0.12, y, GAP + 0.002, [0, y / 2, z], r % 2 ? p.cloth1 : p.cloth2, { collide: true, mat: 'felt' });
-      for (let c = 0; c < COLS; c++) {
-        const x = (c - (COLS - 1) / 2) * GAP;
-        const gold = r === 2 && c === 3;
-        const col = gold ? p.gold : [p.glass, p.green, p.blue, p.glass][(r + c) % 4];
-        // a bottle: body, shoulder, neck, lip (static: real ring-toss bottles don't fall)
-        k.lathe([[0, 0], [BODY, 0], [BODY, 0.15], [0.028, 0.18], [NECK, 0.21], [NECK, 0.27], [LIP, 0.275], [LIP, 0.285], [0.012, 0.29], [0, 0.29]], [x, y, z], col, { seg: 14 });
-        k.colCyl(BODY, 0.15, [x, y + 0.075, z], null, 'glass');
-        k.colCyl(0.024, 0.04, [x, y + 0.18, z], null, 'glass');
-        k.colCyl(NECK, 0.07, [x, y + 0.24, z], null, 'glass');
-        k.colCyl(LIP, 0.012, [x, y + 0.282, z], null, 'glass');
-        this.necks.push({ x, y, z, gold, top: y + 0.29 });
-      }
-    }
+    if (L.kind === 'cake') this._cake(L); else this._grid(L);
     // a little star over the gold bottle
     const g = this.necks.find(n => n.gold);
     k.sphere(0.03, [g.x, g.top + 0.25, g.z], p.gold, { glow: true, seg: 8 });
-    k.box(COLS * GAP + 0.8, 1.4, 0.05, [0, 1.2, -3.4], p.cloth2, { collide: true, mat: 'cloth' });
+    // a see-through catch net behind (the fair is open to the sky)
+    const bz = Math.min(...this.necks.map(n => n.z)) - 0.45;
+    this._net(1.4, 1.4, [0, 1.2, bz]);
+  }
+
+  // a bottle: body, shoulder, neck, lip (static: real ring-toss bottles don't fall)
+  _bottle(x, y, z, gold, i, pts) {
+    const p = this.pal, k = this.kit;
+    const col = gold ? p.gold : [p.glass, p.green, p.blue, p.glass][i % 4];
+    k.lathe([[0, 0], [BODY, 0], [BODY, 0.15], [0.028, 0.18], [NECK, 0.21], [NECK, 0.27], [LIP, 0.275], [LIP, 0.285], [0.012, 0.29], [0, 0.29]], [x, y, z], col, { seg: 14 });
+    k.colCyl(BODY, 0.15, [x, y + 0.075, z], null, 'glass');
+    k.colCyl(0.024, 0.04, [x, y + 0.18, z], null, 'glass');
+    k.colCyl(NECK, 0.07, [x, y + 0.24, z], null, 'glass');
+    k.colCyl(LIP, 0.012, [x, y + 0.282, z], null, 'glass');
+    this.necks.push({ x, y, z, gold, top: y + 0.29, pts });
+  }
+
+  // a stepped table, back rows higher
+  _grid(L) {
+    const k = this.kit, p = this.pal;
+    for (let r = 0; r < L.rows; r++) {
+      const z = L.z0 - r * GAP, y = L.y0 + r * L.rise;
+      k.box(L.cols * GAP + 0.12, y, GAP + 0.002, [0, y / 2, z], r % 2 ? p.cloth1 : p.cloth2, { collide: true, mat: 'felt' });
+      for (let c = 0; c < L.cols; c++) {
+        const x = (c - (L.cols - 1) / 2) * GAP;
+        this._bottle(x, y, z, r === L.gold[0] && c === L.gold[1], r + c, L.pts);
+      }
+    }
+  }
+
+  // a round three-tier stand: an outer ring of bottles, an inner ring higher up, the gold bottle alone on top
+  _cake(L) {
+    const k = this.kit, p = this.pal, cz = L.cz, y0 = L.y0;
+    const tiers = [[0.41, y0, p.cloth2], [0.315, y0 + 0.05, p.cloth1], [0.225, y0 + 0.1, p.cloth2], [0.135, y0 + 0.15, p.gold]];
+    for (const [r, y, col] of tiers) {
+      k.cyl(r, r, y, [0, y / 2, cz], col, { collide: true, mat: 'felt', seg: 32 });
+      k.torus(r, 0.01, [0, y, cz], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 32 });
+    }
+    let i = 0;
+    // the gold bottle stands at the front of the third tier, facing you
+    const ring = (n, rr, y, pts, gold = -1) => { for (let j = 0; j < n; j++) { const a = Math.PI / 2 + j / n * Math.PI * 2; this._bottle(Math.cos(a) * rr, y, cz + Math.sin(a) * rr, j === gold, i++, pts); } };
+    ring(26, 0.36, y0, L.pts[0]);
+    ring(19, 0.27, y0 + 0.05, L.pts[0]);
+    ring(13, 0.18, y0 + 0.1, L.pts[1], 0);
+    ring(6, 0.09, y0 + 0.15, L.pts[1]);
+    this._bottle(0, y0 + 0.15, cz, false, i++, L.pts[1]);
+  }
+
+  // a see-through catch net in a frame (one soft collider), facing the player
+  _net(w, h, [x, y, z]) {
+    const k = this.kit, p = this.pal;
+    for (const s of [-1, 1]) k.box(0.06, h + 0.1, 0.06, [x + s * w / 2, y + 0.05, z], p.trim, {});
+    k.box(w + 0.1, 0.06, 0.06, [x, y + h / 2 + 0.1, z], p.trim, {});
+    for (let i = 1; i < 10; i++) k.box(0.006, h, 0.006, [x - w / 2 + w * i / 10, y, z], p.cloth2, {});
+    for (let j = 0; j < 9; j++) k.box(w, 0.006, 0.006, [x, y - h / 2 + h * (j + 0.5) / 9, z], p.cloth2, {});
+    k.colBox(w, h, 0.05, [x, y, z], null, 'cloth');
   }
 
   makeItem(i) {
@@ -68,7 +114,7 @@ export default class RingToss extends Booth {
       this.ringers.add(item);
       const at = this.kit.toWorld([neck.x, neck.top + 0.15, neck.z]);
       if (neck.gold) { this.makeAce(at); this.clear(); }
-      else this.award(25, 'ringer!', at);
+      else this.award(neck.pts, 'ringer!', at);
     } else {
       this.game.fx?.say?.(['So close!', 'Nearly!', 'Ooh, off the lip!'][n % 3], this.kit.toWorld([0, 1.4, -2.2]));
     }
@@ -81,8 +127,8 @@ export default class RingToss extends Booth {
   async bot(d, skill, rnd) {
     const gold = this.necks.find(n => n.gold);
     while (this.state === 'play' && this.left > 0) {
-      // good players go for the gold; others pick a close bottle
-      const n = skill > 0.8 || rnd() < 0.3 ? gold : this.necks[Math.floor(rnd() * this.necks.length)];
+      // good players go for the gold; the rest try it about half the time (children less) and otherwise pick a bottle
+      const n = skill > 0.8 || rnd() < 0.5 * skill / 0.6 ? gold : this.necks[Math.floor(rnd() * this.necks.length)];
       await this.botThrow(d, this.kit.toWorld([n.x, n.top + 0.01, n.z]), { time: 0.75, skill, rnd });
       await this.botWaitSettled(d);
     }

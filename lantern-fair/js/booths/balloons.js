@@ -1,74 +1,62 @@
-// BALLOON DARTS: a cork board packed with balloons. Throw darts and pop as many as you can.
+// BALLOON DARTS: balloons on a board. Throw darts and pop as many as you can.
 // Real-life trick: carnival balloons are often soft and the darts blunt, so a dart can bounce off. Here every balloon is
 // firm and every dart is sharp (a fair version): what you hit pops. The skill is picking the small balloons, which are worth more.
 // Flight: a dart turns to face where it is flying (its flights act like a weathervane), with a little air drag, and its
-// tip sticks in the cork board or the backdrop where it lands. A balloon pops when the tip's path passes through it.
+// tip sticks in the board or the backdrop where it lands. A balloon pops when the tip's path passes through it.
 // Points: big balloon 10, medium 18, small 28, the little gold balloon 30. ACE: pop the gold balloon with your first dart.
+// Layouts: 0 Classic Board (a packed board, gold in the middle), 1 Balloon Wheel (a round board turning slowly, the gold
+// balloon rides the rim: lead it), 2 Sweetheart (a heart of balloons, the gold one at its tip).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged, Kit } from '../core/kit.js';
 import { GROUP_HELD } from '../core/phys.js';
-import { Booth } from './base.js';
+import { Booth, botNoise } from './base.js';
+import { velForTime } from '../core/throw.js';
 
-const BOARD_Z = -2.6, BOARD_Y = 1.38, BOARD_W = 1.5, BOARD_H = 0.97, BOARD_T = 0.06;
-const FACE_Z = BOARD_Z + BOARD_T / 2;              // front face of the cork
+const BOARD_Z = -2.6, BOARD_T = 0.06, FACE_Z = BOARD_Z + BOARD_T / 2;   // the board's front face
 const BACK_Z = -3.08, BACK_W = 2.6, BACK_Y0 = 0.5, BACK_Y1 = 2.3;   // the cloth backdrop catches misses
 const TIP = 0.078;                                 // tip distance in front of the dart's origin (local -Z)
 const STICK_MIN = 2.0;                             // m/s: slower than this and the dart just drops
 const SIZES = { B: [0.098, 10], M: [0.084, 18], S: [0.068, 28], G: [0.042, 30] };
-// the board, top row first (G = the gold balloon in the middle)
-const LAYOUT = [
-  'BSMBMSB',
-  'MBSSBM',
-  'SMBGBMS',
-  'MBSSBM',
-  'BSMBMSB',
+const FLIGHT = 0.38;                               // how long a scripted dart takes to the board (s)
+// Classic Board, top row first (G = the gold balloon in the middle)
+const ROWS = ['BSMBMSB', 'MBSSBM', 'SMBGBMS', 'MBSSBM', 'BSMBMSB'];
+const LAYOUTS = [
+  { name: 'Classic Board', board: 'rect', y: 1.38, w: 1.5, h: 0.97 },
+  { name: 'Balloon Wheel', board: 'wheel', y: 1.42, R: 0.7, spin: 2 * Math.PI / 18 },   // one turn in 18 s
+  { name: 'Sweetheart', board: 'rect', y: 1.45, w: 1.5, h: 1.3, heart: { sx: 0.58, sy: 0.52, oy: -0.06 } },
 ];
-const DX = 0.2, DY = 0.175;
 
 export default class BalloonDarts extends Booth {
   static info = {
     id: 'balloons', name: 'Balloon Darts', icon: 'balloon',
     how: 'Pop balloons. The small ones score more.', ace: 'Pop the gold balloon with your first dart',
     items: 4, shell: { w: 2.8, d: 3.2 },
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
   };
 
   build() {
-    const k = this.kit, p = this.pal;
+    const k = this.kit, p = this.pal, L = this.L = LAYOUTS[this.variant] || LAYOUTS[0];
     // the backdrop: a striped cloth wall that catches darts
     k.box(BACK_W + 0.1, BACK_Y1 - BACK_Y0 + 0.1, 0.05, [0, (BACK_Y0 + BACK_Y1) / 2, BACK_Z - 0.03], p.cloth2, { collide: true, mat: 'cloth' });
     k.stripes(BACK_W, BACK_Y1 - BACK_Y0, 0.01, 9, [0, (BACK_Y0 + BACK_Y1) / 2, BACK_Z + 0.002], [p.cloth1, p.cloth2]);
-    // the cork board on two legs, with a painted frame
-    k.box(BOARD_W, BOARD_H, BOARD_T, [0, BOARD_Y, BOARD_Z], p.wood, { collide: true, mat: 'board' });
-    k.box(BOARD_W - 0.04, BOARD_H - 0.04, 0.004, [0, BOARD_Y, FACE_Z + 0.001], p.cream, { collide: false });
-    const fr = 0.05;
-    for (const s of [-1, 1]) {
-      k.box(fr, BOARD_H + fr * 2, BOARD_T + 0.03, [s * (BOARD_W / 2 + fr / 2), BOARD_Y, BOARD_Z], p.trim, { collide: true, mat: 'wood' });
-      k.box(BOARD_W + fr * 2, fr, BOARD_T + 0.03, [0, BOARD_Y + s * (BOARD_H / 2 + fr / 2), BOARD_Z], p.trim, { collide: true, mat: 'wood' });
-      k.box(0.07, BOARD_Y - BOARD_H / 2, 0.07, [s * (BOARD_W / 2 - 0.15), (BOARD_Y - BOARD_H / 2) / 2, BOARD_Z - 0.02], p.post, { collide: true, mat: 'wood' });
-    }
-    // a little bulb on each frame corner
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) k.sphere(0.028, [sx * (BOARD_W / 2 + fr / 2), BOARD_Y + sy * (BOARD_H / 2 + fr / 2), FACE_Z + 0.02], sy > 0 ? p.bulb : p.bulb2, { glow: true, seg: 8 });
+    for (const s of [-1, 1]) k.box(0.08, BACK_Y1 + 0.1, 0.08, [s * (BACK_W / 2 + 0.06), (BACK_Y1 + 0.1) / 2, BACK_Z - 0.03], p.post, { collide: true, mat: 'wood' });
+    if (L.board === 'wheel') this.buildWheel(); else this.buildRect();
 
     // balloons: one instanced mesh, a color per balloon
-    const cols = [p.red, p.blue, p.green, p.pink, p.purple, p.teal, p.accent];   // no yellow: the gold one must stand out
-    this.balloons = [];
-    LAYOUT.forEach((row, ri) => {
-      const n = row.length, y = BOARD_Y + (LAYOUT.length - 1) / 2 * DY - ri * DY;
-      for (let c = 0; c < n; c++) {
-        const kind = row[c], [r, pts] = SIZES[kind];
-        const x = (c - (n - 1) / 2) * DX;
-        const gold = kind === 'G';
-        const color = gold ? p.gold : cols[(ri * 3 + c * 5) % cols.length];
-        const local = new V3(x, y, FACE_Z + r * 0.95);
-        this.balloons.push({ kind, r, pts, gold, color, local, center: k.toWorld(local), popped: false, phase: ri * 1.7 + c * 2.3 });
-        // the tie point on the board
-        k.sphere(0.012, [x, y - r * 0.25, FACE_Z + 0.006], p.dark, { collide: false, seg: 6 });
-      }
+    const warm = [p.red, p.pink, p.purple, p.accent], cols = L.heart ? warm : [p.red, p.blue, p.green, p.pink, p.purple, p.teal, p.accent];   // no yellow: the gold one must stand out
+    this.balloons = this.layoutBalloons().map((b, i) => {
+      const [r, pts] = SIZES[b.kind];
+      const gold = b.kind === 'G';
+      return { ...b, r, pts, gold, color: gold ? p.gold : cols[(i * 5 + (i >> 2)) % cols.length], local: new V3(), center: new V3(), popped: false, phase: i * 1.37 };
     });
+    this.ang = 0; this.t0 = 0; this.place(0);
+    if (!this.spinning) for (const b of this.balloons) k.sphere(0.012, [b.local.x, b.local.y - b.r * 0.25, FACE_Z + 0.006], p.dark, { collide: false, seg: 6 });
     const g = this.balloons.find(b => b.gold);
-    // a glowing ring round the gold balloon and a star above it, so it reads from across the fair
-    k.torus(g.r + 0.022, 0.006, [g.local.x, g.local.y, FACE_Z + 0.006], p.gold, { glow: true, seg: 24 });
-    k.sphere(0.022, [g.local.x, g.local.y + g.r + 0.05, FACE_Z + 0.02], p.gold, { glow: true, seg: 8 });
+    // the gold balloon: a glowing ring round it and a star above, so it reads from across the fair
+    if (!this.spinning) {
+      k.torus(g.r + 0.022, 0.006, [g.local.x, g.local.y, FACE_Z + 0.006], p.gold, { glow: true, seg: 24 });
+      k.sphere(0.022, [g.local.x, g.local.y + g.r + 0.05, FACE_Z + 0.02], p.gold, { glow: true, seg: 8 });
+    }
 
     // balloon shape: a soft teardrop with a knot, knot toward the board
     const prof = [[0, -1], [0.34, -0.93], [0.68, -0.68], [0.9, -0.3], [0.98, 0.08], [0.92, 0.46], [0.68, 0.8], [0.34, 0.96], [0, 1]];
@@ -80,12 +68,102 @@ export default class BalloonDarts extends Booth {
     this.balloonMesh.frustumCulled = false;
     this.balloons.forEach((b, i) => this.balloonMesh.setColorAt(i, new THREE.Color(b.color)));
     this.root.add(this.balloonMesh);
-    this._m = new THREE.Matrix4(); this._q = new Q(); this._s = new V3();
+    this._m = new THREE.Matrix4(); this._q = new Q(); this._s = new V3(); this._n = 0;
     this.drawBalloons(0);
 
     this.darts = [];
     this.onStep((dt) => this.flight(dt));
   }
+
+  // a rectangular cork board on two legs with a painted frame (Classic, Sweetheart)
+  buildRect() {
+    const k = this.kit, p = this.pal, L = this.L, fr = 0.05;
+    this.spinning = false;
+    k.box(L.w, L.h, BOARD_T, [0, L.y, BOARD_Z], p.wood, { collide: true, mat: 'board' });
+    k.box(L.w - 0.04, L.h - 0.04, 0.004, [0, L.y, FACE_Z + 0.001], p.cream, { collide: false });
+    for (const s of [-1, 1]) {
+      k.box(fr, L.h + fr * 2, BOARD_T + 0.03, [s * (L.w / 2 + fr / 2), L.y, BOARD_Z], p.trim, { collide: true, mat: 'wood' });
+      k.box(L.w + fr * 2, fr, BOARD_T + 0.03, [0, L.y + s * (L.h / 2 + fr / 2), BOARD_Z], p.trim, { collide: true, mat: 'wood' });
+      k.box(0.07, L.y - L.h / 2, 0.07, [s * (L.w / 2 - 0.15), (L.y - L.h / 2) / 2, BOARD_Z - 0.02], p.post, { collide: true, mat: 'wood' });
+    }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) k.sphere(0.028, [sx * (L.w / 2 + fr / 2), L.y + sy * (L.h / 2 + fr / 2), FACE_Z + 0.02], sy > 0 ? p.bulb : p.bulb2, { glow: true, seg: 8 });
+    // Sweetheart: the heart's outline painted on the cork
+    if (L.heart) for (let i = 0; i < 64; i++) {
+      const a = i / 64 * Math.PI * 2, r = this.heartEdge(a);
+      k.sphere(0.011, [Math.cos(a) * r * L.heart.sx, L.y + L.heart.oy + Math.sin(a) * r * L.heart.sy, FACE_Z + 0.004], p.pink, { seg: 5 });
+    }
+  }
+
+  // a round board turning slowly on an axle (Balloon Wheel); the balloons ride it round
+  buildWheel() {
+    const k = this.kit, p = this.pal, L = this.L;
+    this.spinning = true;
+    k.box(0.1, L.y, 0.1, [0, L.y / 2, BOARD_Z - 0.12], p.post, { collide: true, mat: 'wood' });
+    for (const s of [-1, 1]) k.box(0.08, 0.7, 0.08, [s * 0.22, 0.35, BOARD_Z - 0.12], p.post, { rot: [0, 0, -s * 0.35], collide: false });
+    k.cyl(0.05, 0.05, 0.14, [0, L.y, BOARD_Z - 0.06], p.metal, { rot: [Math.PI / 2, 0, 0], seg: 12 });
+    k.colCyl(L.R, BOARD_T, [0, L.y, BOARD_Z], [Math.PI / 2, 0, 0], 'board');
+    // the turning wheel itself: a painted disc (drawn by the booth, turned every step)
+    const disc = r => new THREE.CylinderGeometry(r, r, BOARD_T, 48);
+    const ring = (r0, r1, z, c) => { const g = new THREE.RingGeometry(r0, r1, 48); return { geom: g, color: c, pos: [0, 0, z] }; };
+    const parts = [
+      { geom: disc(L.R), color: p.wood, rot: [Math.PI / 2, 0, 0] },
+      ring(0, L.R - 0.04, BOARD_T / 2 + 0.002, p.cream),
+      ring(0.27, 0.29, BOARD_T / 2 + 0.004, p.cloth1), ring(0.465, 0.485, BOARD_T / 2 + 0.004, p.cloth1),
+      { geom: new THREE.TorusGeometry(L.R, 0.025, 8, 48), color: p.trim },
+      { geom: new THREE.CylinderGeometry(0.06, 0.06, 0.03, 16), color: p.gold, rot: [Math.PI / 2, 0, 0], pos: [0, 0, BOARD_T / 2 + 0.015] },
+    ];
+    const g = this.layoutBalloons().find(b => b.kind === 'G');
+    parts.push({ geom: new THREE.TorusGeometry(SIZES.G[0] + 0.022, 0.007, 6, 24), color: p.gold, pos: [g.off.x, g.off.y, BOARD_T / 2 + 0.006] });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; parts.push({ geom: new THREE.SphereGeometry(0.022, 8, 6), color: i % 2 ? p.bulb : p.bulb2, pos: [Math.cos(a) * (L.R - 0.015), Math.sin(a) * (L.R - 0.015), BOARD_T / 2 + 0.02] }); }
+    this.wheel = new THREE.Mesh(merged(parts), this.game.material(0, 'vertex'));
+    this.wheel.position.set(0, L.y, BOARD_Z);
+    this.root.add(this.wheel);
+  }
+
+  // balloon list for this layout: kind + offset (x, y) from the board's centre, in the board's plane
+  layoutBalloons() {
+    const L = this.L, out = [];
+    if (L.board === 'wheel') {
+      const rings = [[0.18, 6, 'S'], [0.37, 11, 'M'], [0.57, 17, 'B']];
+      for (const [r, n, kind] of rings) for (let i = 0; i < n; i++) {
+        const a = (i + (n % 2 ? 0.25 : 0.5)) / n * Math.PI * 2;
+        out.push({ kind: kind === 'B' && i === 0 ? 'G' : kind, off: new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r) });
+      }
+      return out;
+    }
+    if (L.heart) {
+      const H = L.heart, DX = 0.19, DY = 0.165, tip = new THREE.Vector2(0, H.oy - H.sy + 0.075);
+      out.push({ kind: 'G', off: tip });
+      for (let row = 0; row < 9; row++) {
+        const y = H.oy + H.sy * 1.25 - 0.06 - row * DY, n = 8, shift = row % 2 ? DX / 2 : 0;
+        for (let c = -n; c <= n; c++) {
+          const x = c * DX + shift;
+          if (!this.heartIn(x / (H.sx * 0.9), (y - H.oy) / (H.sy * 0.9))) continue;
+          const o = new THREE.Vector2(x, y);
+          if (o.distanceTo(tip) < 0.17) continue;
+          out.push({ kind: ['B', 'M', 'S'][(row + Math.abs(c)) % 3], off: o });
+        }
+      }
+      return out;
+    }
+    ROWS.forEach((row, ri) => {
+      const n = row.length, y = (ROWS.length - 1) / 2 * 0.175 - ri * 0.175;
+      for (let c = 0; c < n; c++) out.push({ kind: row[c], off: new THREE.Vector2((c - (n - 1) / 2) * 0.2, y) });
+    });
+    return out;
+  }
+  // inside the heart (the curve (x^2 + y^2 - 1)^3 = x^2 y^3, about 2.3 wide, from y = -1 to 1.25)
+  heartIn(x, y) { const a = x * x + y * y - 1; return a * a * a - x * x * y * y * y <= 0; }
+  heartEdge(ang) { let lo = 0, hi = 1.6; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (this.heartIn(Math.cos(ang) * m, Math.sin(ang) * m)) lo = m; else hi = m; } return lo; }
+
+  // where every balloon is now (the wheel turns); local and world centres
+  spinAt(time) { return this.spinning ? this.L.spin * (time - this.t0) : 0; }
+  offAt(b, ang) { const c = Math.cos(ang), s = Math.sin(ang); return new V3(b.off.x * c - b.off.y * s, this.L.y + b.off.x * s + b.off.y * c, FACE_Z + b.r * 0.95); }
+  place(ang) {
+    this.ang = ang;
+    for (const b of this.balloons) { b.local.copy(this.offAt(b, ang)); this.kit.toWorld(b.local, b.center); }
+  }
+  centerAt(b, time) { return this.kit.toWorld(this.offAt(b, this.spinAt(time))); }
 
   makeItem(i) {
     const p = this.pal, fl = [p.red, p.blue, p.yellow, p.green][i % 4];
@@ -102,7 +180,7 @@ export default class BalloonDarts extends Booth {
     const shapes = [{ type: 'capsule', r: 0.008, hh: 0.055, pos: new V3(0, 0, 0.002), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }];
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], shapes, { mat: 'metal', mass: 0.025, ccd: true, linDamp: 0, angDamp: 0.5 });
     const it = this.item(t, { kind: 'dart', holdOffset: new V3(0, -0.012, -0.06), holdRot: [0, 0, 0], radius: 0.02 });
-    it.stuck = false;
+    it.stuck = false; it.onWheel = null;
     this.darts.push(it);
     return it;
   }
@@ -123,13 +201,17 @@ export default class BalloonDarts extends Booth {
 
   setup() {
     for (const b of this.balloons) b.popped = false;
-    for (const d of this.darts) d.stuck = false;
+    for (const d of this.darts) { d.stuck = false; d.onWheel = null; }
     this.pops = 0; this.goldBy = 0;
+    // every player meets the wheel at the same turn
+    this.t0 = this.game.phys.time;
+    this.place(0);
     this.drawBalloons(this.game.time || 0);
   }
 
   // ------------------------------------------------------------------ flight, sticking, popping (120 Hz)
   flight(dt) {
+    if (this.spinning) this.spinStep(dt);
     for (const d of this.darts) {
       if (d.state !== 'flying' || d.stuck) continue;
       const b = d.body, lv = b.linvel();
@@ -143,30 +225,28 @@ export default class BalloonDarts extends Booth {
         const ang = f.angleTo(vd);
         if (ang > 1e-4) {
           const turn = Math.min(1, (2.6 * V * dt) / ang);
-          const dq = new Q().setFromUnitVectors(f, vd);
-          q.premultiply(new Q().slerp(dq, turn)).normalize();
+          q.premultiply(new Q().slerp(new Q().setFromUnitVectors(f, vd), turn)).normalize();
           b.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
           f = new V3(0, 0, -1).applyQuaternion(q);
           const w = b.angvel(), roll = w.x * f.x + w.y * f.y + w.z * f.z;
           b.setAngvel({ x: f.x * roll, y: f.y * roll, z: f.z * roll }, true);
         }
         // a little air drag
-        const k = 1 - 0.006 * V * dt;
-        v.multiplyScalar(k);
+        v.multiplyScalar(1 - 0.006 * V * dt);
         b.setLinvel({ x: v.x, y: v.y, z: v.z }, true);
       }
       const c = b.translation();
       const tip0 = new V3(c.x, c.y, c.z).addScaledVector(f, TIP);
       const tip1 = tip0.clone().addScaledVector(v, dt);
-      // stick in the cork board or the backdrop?
+      // stick in the board or the backdrop?
       const l0 = this.kit.toLocal(tip0), l1 = this.kit.toLocal(tip1);
       let hit = null;
-      for (const pl of [{ z: FACE_Z, x: BOARD_W / 2, y0: BOARD_Y - BOARD_H / 2, y1: BOARD_Y + BOARD_H / 2 }, { z: BACK_Z, x: BACK_W / 2, y0: BACK_Y0, y1: BACK_Y1 }]) {
+      for (const pl of this.planes()) {
         if (l0.z < pl.z - 0.002 || l1.z > pl.z + 0.012 || l0.z - l1.z < 1e-5) continue;
         const s = (l0.z - pl.z) / (l0.z - l1.z);
         const at = l0.clone().lerp(l1, s);
-        if (Math.abs(at.x) > pl.x || at.y < pl.y0 || at.y > pl.y1) continue;
-        hit = { s, at };
+        if (!pl.inside(at)) continue;
+        hit = { s, at, wheel: pl.wheel };
         break;
       }
       this.popAlong(d, tip0, hit ? tip0.clone().lerp(tip1, hit.s) : tip1);
@@ -180,7 +260,40 @@ export default class BalloonDarts extends Booth {
       b.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
       d.stuck = true;
       d._groups(GROUP_HELD);   // a stuck one no longer bumps later throws (kinder than real life)
+      if (hit.wheel) {
+        // it rides the wheel round from now on: remember where it sits in the wheel's own frame
+        const wq = this.kit.quatWorld([0, 0, this.ang]), inv = wq.clone().invert(), cw = this.kit.toWorld([0, this.L.y, BOARD_Z]);
+        d.onWheel = { p: pos.clone().sub(cw).applyQuaternion(inv), q: inv.multiply(q) };
+      }
       this.game.audio?.play('thunk', { pos: atW, strength: clamp(V / 10, 0.3, 1) });
+    }
+  }
+  // the surfaces a dart can stick in: the board (a rectangle or the wheel's disc) and the backdrop
+  planes() {
+    if (!this._planes) {
+      const L = this.L;
+      const board = L.board === 'wheel'
+        ? { z: FACE_Z, wheel: true, inside: at => Math.hypot(at.x, at.y - L.y) < L.R }
+        : { z: FACE_Z, inside: at => Math.abs(at.x) < L.w / 2 && Math.abs(at.y - L.y) < L.h / 2 };
+      this._planes = [board, { z: BACK_Z, inside: at => Math.abs(at.x) < BACK_W / 2 && at.y > BACK_Y0 && at.y < BACK_Y1 }];
+    }
+    return this._planes;
+  }
+  // the wheel turns: the balloons (and their picture) go round with it
+  spinStep(dt) {
+    this.place(this.spinAt(this.game.phys.time + dt));
+    // the picture only needs redrawing when someone is near (every other step is plenty)
+    if (this._near !== false && (this._n++ & 1) === 0) { this.wheel.rotation.z = this.ang; this.drawBalloons(this.game.time || 0); }
+  }
+  // darts stuck in the wheel ride round with it (their bodies stay put and touch nothing: only the picture moves)
+  afterPhysics() {
+    super.afterPhysics();
+    if (!this.spinning) return;
+    const wq = this.kit.quatWorld([0, 0, this.ang]), cw = this.kit.toWorld([0, this.L.y, BOARD_Z]);
+    for (const d of this.darts) {
+      if (!d.stuck || !d.onWheel || d.state === 'rest' || d.state === 'held') continue;
+      d.obj.position.copy(d.onWheel.p).applyQuaternion(wq).add(cw);
+      d.obj.quaternion.copy(wq).multiply(d.onWheel.q);
     }
   }
 
@@ -200,8 +313,8 @@ export default class BalloonDarts extends Booth {
       this.game.fx?.burst?.('pop', bl.center, bl.color);
       this.game.audio?.play('pop', { pos: bl.center });
       if (bl.gold) {
-        this.goldBy = dart.throwN;
-        if (dart.throwN === 1) { this.makeAce(bl.center.clone().add(new V3(0, 0.3, 0))); this.clear(); }
+        this.goldBy = dart.throwN || this.used + 1;
+        if (this.goldBy === 1) { this.makeAce(bl.center.clone().add(new V3(0, 0.3, 0))); this.clear(); }
       }
       this.award(bl.pts, bl.gold ? 'gold balloon!' : popped.length > 1 ? 'double pop!' : 'pop!', bl.center.clone().add(new V3(0, bl.r + 0.08, 0)));
     }
@@ -209,12 +322,13 @@ export default class BalloonDarts extends Booth {
   }
 
   drawBalloons(t) {
-    const m = this._m, s = this._s;
+    const m = this._m, s = this._s, wz = this.spinning ? this.ang : 0;
     this.balloons.forEach((b, i) => {
       if (b.popped) s.set(0, 0, 0); else s.setScalar(b.r);
-      // a slow, small sway: balloons tied to a board breathe a little
+      // a slow, small sway: balloons tied to a board breathe a little (and the gold one glints on the wheel)
       const sw = Math.sin(t * 0.9 + b.phase) * 0.05;
-      this._q.setFromAxisAngle(new V3(0, 0, 1), sw);
+      this._q.setFromAxisAngle(new V3(0, 0, 1), sw + wz);
+      if (b.gold && this.spinning && !b.popped) s.setScalar(b.r * (1 + 0.08 * Math.sin(t * 5)));
       m.compose(b.local, this._q, s);
       this.balloonMesh.setMatrixAt(i, m);
     });
@@ -222,8 +336,8 @@ export default class BalloonDarts extends Booth {
     if (this.balloonMesh.instanceColor) this.balloonMesh.instanceColor.needsUpdate = true;
   }
 
-  tick() { this.drawBalloons(this.game.time || 0); }
-  idleTick() { this.drawBalloons(this.game.time || 0); }
+  tick() { if (!this.spinning) this.drawBalloons(this.game.time || 0); }
+  idleTick() { if (!this.spinning) this.drawBalloons(this.game.time || 0); }
 
   afterThrow() {
     const live = this.balloons.filter(b => !b.popped).length;
@@ -231,33 +345,41 @@ export default class BalloonDarts extends Booth {
     if (!live) this.clear();
   }
 
-  offMid(b) { return Math.hypot(b.local.x, b.local.y - BOARD_Y); }
+  offMid(b) { return b.off.length(); }
 
-  aimTargets() { return this.balloons.filter(b => !b.popped).map(b => b.center.clone()); }
+  aimTargets() { return this.balloons.filter(b => !b.popped).map(b => this.centerAt(b, this.game.phys.time + 0.4)); }
 
   // A scripted player: overhand from beside the head. First dart at the gold (the ACE); after that a small child goes for
   // big balloons near the middle, everyone else weighs the points against how likely they are to hit it.
+  // On the wheel they aim where the balloon will be when the dart gets there (a little late or early by skill).
   async bot(d, skill, rnd) {
-    const side = this.side === -1 ? 'left' : 'right';
+    const sx = this.side || 1, side = sx === -1 ? 'left' : 'right', h = d.hand(side);
+    const g = () => { let u = 0, w = 0; while (!u) u = rnd(); while (!w) w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
     while (this.state === 'play' && this.left > 0) {
+      const it = this.items.find(i => i.state === 'rest');
+      if (!it) break;
+      const ready = this.kit.toWorld([0.16 * sx, 1.52, this.line - 0.08]);
+      await d.grab(side, it, ready);
       const live = this.balloons.filter(b => !b.popped);
       if (!live.length) break;
       const gold = live.find(b => b.gold);
       let pick;
       if (gold && this.used === 0) pick = gold;                       // everyone tries for the ACE first
       else if (skill < 0.4) {
-        // a small child goes for a big one near the middle
         const big = live.filter(b => b.kind !== 'S' && b.kind !== 'G').sort((a, b) => this.offMid(a) - this.offMid(b));
         pick = (big.length ? big : live)[Math.floor(rnd() * Math.min(big.length || live.length, 6))];
       } else {
-        // everyone else weighs points against how sure they are to hit it (a person knows roughly how good they are)
         const sig = 0.03 + (1 - skill) * 0.18;
         const ev = b => b.pts * (1 - Math.exp(-(b.r * b.r) / (2 * sig * sig))) - this.offMid(b) * 4;
         const best = live.slice().sort((a, b) => ev(b) - ev(a));
         pick = best[Math.floor(rnd() * Math.min(best.length, skill > 0.8 ? 2 : 5))];
       }
-      const ready = this.kit.toWorld([0.16 * (this.side || 1), 1.52, this.line - 0.08]);
-      await this.botThrow(d, pick.center.clone().add(new V3(0, 0.006, 0)), { time: 0.38, skill, rnd, side, ready });
+      const late = 0.012, lead = 0.3 + late + 1 / 72 + FLIGHT + (this.spinning ? g() * (0.02 + (1 - skill) * 0.1) : 0);
+      const target = this.centerAt(pick, this.game.phys.time + lead).add(new V3(0, 0.006, 0));
+      let p = h.holdPoint().clone(), v = null;
+      for (let k = 0; k < 2; k++) { v = velForTime(p, target, FLIGHT); p = h.holdPoint().clone().addScaledVector(v, late); }
+      await d.throwVel(side, botNoise(v, skill, rnd), { late });
+      await d.move(side, this.kit.toWorld([0.25 * sx, 1.0, this.line]), 0.2);
       await this.botWaitSettled(d);
     }
   }

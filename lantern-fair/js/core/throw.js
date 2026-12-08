@@ -18,7 +18,8 @@ export const THROW = {
   LOOKBACK: 0.06,      // consider windows that end up to this long before release
   KEEP: 0.2,           // seconds of history kept
   GAIN: 1.02,          // global multiplier on release speed: the 5-frame fit reads ~2% slow at the peak (tests/sim measured)
-  RT_BLEND: 0.35,      // share of the headset's own velocity in the blend, when it has one
+  RT_BLEND: 0.6,       // share of the headset's own velocity in the blend, when it has one (its tracking is filtered and
+                       // sampled faster than our frames; trusted more after the owner's first headset test, 2026-12-07)
   MAX_SPEED: 24,       // m/s, sanity cap
   // aim helper per level: [max share of the correction, how far off (m) a throw can be and still get help, max change of speed]
   ASSIST: { off: [0, 0, 0], gentle: [0.35, 0.45, 0.08], helper: [0.7, 0.9, 0.15] },

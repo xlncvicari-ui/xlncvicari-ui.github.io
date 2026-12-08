@@ -1,7 +1,12 @@
-// You. The camera and both controllers live in this rig. Only two things ever move it, both behind a short fade to
-// black: a teleport (push a thumbstick forward, aim the arc, let go) and a snap turn (flick a thumbstick sideways).
-// Rounds move you between booths the same way. Nothing else moves your view: no smooth motion, no camera shake.
-import { THREE, V3, Q, clamp } from './util.js';
+// You. The camera and both controllers live in this rig. What moves it:
+//  - WALK (a per-player setting, on by default since the owner's headset test 2026-12-07): the left stick walks you where
+//    you look, at an easy pace, with soft dark edges while you move (they hold the corners of your view still, which is
+//    what stops most people feeling sick). You slide along counters, posts and rails instead of walking through them.
+//  - TELEPORT: push the right stick forward (either stick in teleport-only mode), aim the arc, let go. Behind a short fade.
+//  - SNAP TURN: flick the right stick sideways (either stick in teleport-only mode). Behind a short fade.
+// Rounds move you between booths with the same fade. Nothing else moves your view: no camera shake, no forced motion.
+import { THREE, V3, Q, clamp, RAPIER } from './util.js';
+import { G, groups } from './phys.js';
 import { COMFORT } from '../game/data.js';
 
 const UP = new V3(0, 1, 0);
@@ -32,6 +37,20 @@ export class Rig {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.24, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xbfefff, transparent: true, opacity: 0.85, fog: false }));
     this.ring.visible = false; game.scene.add(this.ring);
     this.aimHand = null; this.landing = null; this.snapArmed = [true, true];
+    this.walk = true;            // the active player's setting (main.js sets it)
+    this.walkSpeed = 1.6;        // m/s at full stick: an easy stroll
+    this.moving = 0;             // 0..1, how fast you are walking right now (drives the comfort edges)
+    // comfort edges: a shell round your head, clear in the middle, darker toward the edges while you walk
+    this.edgeMat = new THREE.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, fog: false,
+      uniforms: { k: { value: 0 } },
+      vertexShader: 'varying vec3 vp; void main(){ vp = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform float k; varying vec3 vp; void main(){ float c = dot(vp, vec3(0.0,0.0,-1.0)); float a = k * (1.0 - smoothstep(0.55, 0.86, c)); gl_FragColor = vec4(0.02,0.02,0.05,a); }',
+    });
+    this.edges = new THREE.Mesh(new THREE.SphereGeometry(0.25, 24, 16), this.edgeMat);
+    this.edges.renderOrder = 9998; this.edges.frustumCulled = false; this.edges.visible = false;
+    this.camera.add(this.edges);
+    this.body = null;            // the walking collider (made per physics world)
   }
 
   head(out = new V3()) { this.camera.updateMatrixWorld(true); return this.camera.getWorldPosition(out); }
@@ -81,10 +100,12 @@ export class Rig {
     } else if (f.cb) { const cb = f.cb; f.cb = null; cb(); }
     this.fadeMat.opacity = f.a; this.fadeMesh.visible = f.a > 0.001;
 
-    // snap turn: flick either stick sideways (re-arms when it comes back to the middle)
     const hands = this.game.input.hands;
+    // walk with the left stick (walking mode): where you look, at an easy pace, sliding along anything solid
+    this._walk(dt, hands[0]);
+    // snap turn: flick a stick sideways (re-arms when it comes back to the middle). Walking mode: the right stick only.
     hands.forEach((h, i) => {
-      if (!h.connected) return;
+      if (!h.connected || (this.walk && i === 0) || this.game.riding) return;
       const x = h.stick.x;
       if (this.snapArmed[i] && Math.abs(x) > 0.75 && Math.abs(h.stick.y) < 0.6) { this.snapArmed[i] = false; this.snap(x > 0 ? -1 : 1); }
       if (Math.abs(x) < 0.3) this.snapArmed[i] = true;
@@ -92,14 +113,51 @@ export class Rig {
 
     // teleport: push a stick forward, aim, let go
     let aiming = null;
-    if (this.teleportOn) for (const h of hands) if (h.connected && !h.held && h.stick.y < -0.6 && Math.abs(h.stick.x) < 0.7) { aiming = h; break; }
+    if (this.teleportOn) for (const h of hands) if (h.connected && !h.held && !(this.walk && h.index === 0) && h.stick.y < -0.6 && Math.abs(h.stick.x) < 0.7) { aiming = h; break; }
     if (aiming) { this.aimHand = aiming; this._arc(aiming); }
     else if (this.aimHand) {
       const land = this.landing;
       this.aimHand = null; this.arc.visible = false; this.ring.visible = false;
-      if (land) { this.game.audio?.play('teleport'); this.goTo(land, this.headYaw()); }
+      if (land) { this.game.audio?.play('teleport'); this.game.standUp?.(); this.goTo(land, this.headYaw()); }
       this.landing = null;
     }
+  }
+
+  _walk(dt, h) {
+    let want = 0;
+    if (this.walk && this.teleportOn && h?.connected && !this.game.paused) {
+      const sx = h.stick.x, sy = h.stick.y, mag = Math.hypot(sx, sy);
+      if (mag > 0.18) {
+        want = Math.min(1, (mag - 0.18) / 0.82);
+        const yaw = this.headYaw(), fwd = new V3(-Math.sin(yaw), 0, -Math.cos(yaw)), right = new V3(-fwd.z, 0, fwd.x);
+        const move = fwd.multiplyScalar(-sy / mag).addScaledVector(right, sx / mag).multiplyScalar(want * this.walkSpeed * dt);
+        if (this.game.seated) this.game.standUp?.();
+        this._slide(move);
+      }
+    }
+    // comfort edges ease in and out with your speed
+    this.moving += (want - this.moving) * Math.min(1, dt * 8);
+    const k = this.comfortEdges === false ? 0 : Math.max(this.moving * 0.85, this.extraEdges || 0);
+    this.edgeMat.uniforms.k.value = k; this.edges.visible = k > 0.01;
+  }
+  // Move your body (your head's spot on the floor) by 'move', sliding along counters, posts and rails, staying in the fair.
+  _slide(move) {
+    const phys = this.game.phys, head = this.head();
+    if (!this.body || this.bodyWorld !== phys.world) {
+      // a standing-person capsule that only bumps into solid scenery (feet start 20 cm up, so deck edges don't trip you)
+      this.bodyWorld = phys.world;
+      this.cc = phys.world.createCharacterController(0.02);
+      this.cc.setSlideEnabled(true);
+      const d = RAPIER.ColliderDesc.capsule(0.62, 0.22).setCollisionGroups(groups(G.PLAYER, G.STATIC)).setTranslation(head.x, 1.04, head.z);
+      this.body = phys.world.createCollider(d);
+    }
+    this.body.setTranslation({ x: head.x, y: 1.04, z: head.z });
+    this.cc.computeColliderMovement(this.body, { x: move.x, y: 0, z: move.z }, undefined, groups(G.PLAYER, G.STATIC));
+    const m = this.cc.computedMovement();
+    const next = new V3(head.x + m.x, 0, head.z + m.z);
+    if (this.game.walkable?.(next) === false) return;
+    this.group.position.x += m.x; this.group.position.z += m.z;
+    this.group.updateMatrixWorld(true);
   }
 
   // A throwing arc from the hand; lands on walkable ground (flat, low), never inside a booth.

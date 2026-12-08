@@ -3,7 +3,13 @@
 // between the 1 and 3 pins (1 and 2 for a left hand), sets off the chain that takes all ten. Aim a hair off centre.
 // The pins are real physics bodies (a hull body, a neck and a head) that topple, spin and knock each other over.
 // Like a real pinsetter, the pins knocked down by the first ball are cleared away; the ones still standing stay put.
-// Points: 5 a pin, +25 for a spare (all ten with two balls). ACE: a strike (all ten with the first ball).
+// Points: 5 a pin, +25 for a spare (all pins with two balls). ACE: a strike (all pins with the first ball).
+// Layouts (a new one each round, like the holes of a course):
+//   0 Ten Pin:          the classic triangle.
+//   1 Nine-Pin Diamond: nine pins in a diamond, as in the old nine-pin game: deeper, so the pocket ball has to carry
+//                       through five rows (5.5 a pin, +30 for a spare).
+//   2 Leaning Lane:     the lane leans a little to the left (gold arrows show it), so the ball drifts as it rolls.
+//                       Read the lane: start it further right and let it fall into the pocket, like a bowler reading oil.
 import { THREE, RAPIER, V3, Q } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { GROUP_HELD, GROUP_PROP } from '../core/phys.js';
@@ -14,18 +20,23 @@ const LW = 0.54, HW = LW / 2;                     // lane width (half a real lan
 const GW = 0.12, GD = 0.045;                      // gutter width and depth (a ball fits in it)
 const HEAD_Z = -6.2;                              // head pin (lane starts at z = 0, the foul line)
 const SP = 0.1524, ROW = SP * Math.sin(Math.PI / 3);  // pin spacing (half of 12 in)
-const DECK_END = HEAD_Z - 3 * ROW - 0.16;         // end of the pin deck, then the pit
-const PIT_Z = DECK_END - 0.42, PIT_Y = LY - 0.16;
+const PIT_Y = LY - 0.16;
 const BR = 0.054, BALL_MASS = 1.4;                // ball: half a real 8.5 in ball
 const PIN_MASS = 0.35;
-const PER_PIN = 5, SPARE = 25;
+const SPARE = 25;
 const OUT = HW + GW;                              // inner face of the side boards / kickbacks
 
 // a real pin's outline at half size (radius, height)
 const PIN = [[0.0, 0], [0.0129, 0], [0.0178, 0.0095], [0.0248, 0.0286], [0.0303, 0.0572], [0.0284, 0.075], [0.0229, 0.0953],
   [0.0150, 0.115], [0.0114, 0.127], [0.0128, 0.145], [0.0162, 0.1715], [0.0125, 0.184], [0.0, 0.1905]];
-const SPOTS = [];                                  // pin spots, 1 to 10
-for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) SPOTS.push([(i - r / 2) * SP, HEAD_Z - r * ROW]);
+const TEN = [], DIAMOND = [];                      // pin spots: the triangle 1 to 10, the nine-pin diamond
+for (let r = 0; r < 4; r++) for (let i = 0; i <= r; i++) TEN.push([(i - r / 2) * SP, -r * ROW]);
+for (let r = 0; r < 5; r++) { const n = r < 3 ? r + 1 : 5 - r; for (let i = 0; i < n; i++) DIAMOND.push([(i - (n - 1) / 2) * SP * 1.1, -r * ROW * 1.1]); }   // a touch wider
+const LAYOUTS = [
+  { name: 'Ten Pin', head: HEAD_Z, spots: TEN, rows: 4, perPin: 5, tilt: 0 },
+  { name: 'Nine-Pin Diamond', head: -5.7, spots: DIAMOND, rows: 5.5, perPin: 5.5, spare: 30, tilt: 0 },
+  { name: 'Leaning Lane', head: HEAD_Z, spots: TEN, rows: 4, perPin: 5, tilt: 1.1 * Math.PI / 180 },
+];
 
 export default class PinAlley extends Booth {
   static info = {
@@ -33,31 +44,41 @@ export default class PinAlley extends Booth {
     how: 'Roll the ball down the alley. Two balls to knock down all ten.', ace: 'A strike: all ten with your first ball',
     items: 2, shell: { lane: true, w: 1.5, d: 7.8, counter: false },
     lines: { junior: 0.25, regular: 0.5, pro: 0.8 },
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
     settleMax: 8, wrap: 1.2,
   };
 
+  get layout() { return LAYOUTS[this.variant] || LAYOUTS[0]; }
+  // a point on the (possibly leaning) lane: the lane is turned by the tilt about its centre line at surface height
+  tp(x, y, z) { const t = this.layout.tilt, c = Math.cos(t), s = Math.sin(t); return [x * c - (y - LY) * s, LY + x * s + (y - LY) * c, z]; }
+
   build() {
-    const k = this.kit, p = this.pal;
+    const k = this.kit, p = this.pal, L = this.layout, tilt = [0, 0, L.tilt];
+    const HEAD_Z = this.headZ = L.head;
+    const DECK_END = this.deckEnd = HEAD_Z - (L.rows - 1) * ROW - 0.16;
+    const PIT_Z = DECK_END - 0.42;
     const len = -DECK_END;
     // ---- the alley bed: legs and a skirt, then the lane itself
     for (const z of [-0.3, -2.2, -4.1, -6.0, DECK_END - 0.3]) for (const s of [-1, 1]) k.box(0.06, LY - 0.08, 0.06, [s * (OUT + 0.02), (LY - 0.08) / 2, z], p.post);
     k.box(2 * OUT + 0.1, 0.1, len - 0.02, [0, LY - 0.11, DECK_END / 2], p.trim);
     k.stripes(2 * OUT + 0.1, 0.05, 0.012, 12, [0, LY - 0.11, 0.006], [p.cloth1, p.cloth2]);
     // the lane: one collider (so the ball never catches on a joint), boards painted on top
-    k.colBox(LW, 0.06, len, [0, LY - 0.03, DECK_END / 2], null, 'board');
-    k.stripes(LW, 0.06, len, 14, [0, LY - 0.03, DECK_END / 2], [p.wood, p.cream]);
+    k.colBox(LW, 0.06, len, this.tp(0, LY - 0.03, DECK_END / 2), tilt, 'board');
+    for (let i = 0; i < 14; i++) k.box(LW / 14 * 1.001, 0.06, len, this.tp(-LW / 2 + LW / 14 * (i + 0.5), LY - 0.03, DECK_END / 2), i % 2 ? p.cream : p.wood, { rot: tilt });
     // the pin deck is a touch lighter, with a dark spot under each pin
-    k.box(LW, 0.002, HEAD_Z - DECK_END + 0.12, [0, LY + 0.0008, (HEAD_Z + 0.12 + DECK_END) / 2], p.cream);
-    for (const [x, z] of SPOTS) k.cyl(0.012, 0.012, 0.002, [x, LY + 0.0012, z], p.dark, { seg: 10 });
+    k.box(LW, 0.002, HEAD_Z - DECK_END + 0.12, this.tp(0, LY + 0.0008, (HEAD_Z + 0.12 + DECK_END) / 2), p.cream, { rot: tilt });
+    for (const [x, z] of L.spots) k.cyl(0.012, 0.012, 0.002, this.tp(x, LY + 0.0012, HEAD_Z + z), p.dark, { seg: 10, rot: tilt });
     // foul line, approach dots, aiming arrows
-    k.box(LW, 0.002, 0.012, [0, LY + 0.001, -0.02], p.red);
-    for (let i = -3; i <= 3; i++) k.cyl(0.006, 0.006, 0.002, [i * LW / 8, LY + 0.001, -0.6], p.dark, { seg: 8 });
-    for (let i = -3; i <= 3; i++) k.cyl(0.03, 0.03, 0.002, [i * LW / 8, LY + 0.001, -1.4 - Math.abs(i) * 0.08], i ? p.dark : p.red, { seg: 3, rot: [0, Math.PI, 0] });
+    k.box(LW, 0.002, 0.012, this.tp(0, LY + 0.001, -0.02), p.red, { rot: tilt });
+    for (let i = -3; i <= 3; i++) k.cyl(0.006, 0.006, 0.002, this.tp(i * LW / 8, LY + 0.001, -0.6), p.dark, { seg: 8, rot: tilt });
+    for (let i = -3; i <= 3; i++) k.cyl(0.03, 0.03, 0.002, this.tp(i * LW / 8, LY + 0.001, -1.4 - Math.abs(i) * 0.08), i ? p.dark : p.red, { seg: 3, rot: [0, Math.PI, -L.tilt] });
+    // on the leaning lane, gold arrows down the middle point downhill so you can read it
+    if (L.tilt) for (const z of [-2.6, -3.6, -4.6]) k.cyl(0.026, 0.026, 0.002, this.tp(0, LY + 0.0012, z), p.gold, { seg: 3, rot: [0, -Math.PI / 2, -L.tilt] });
     // gutters: a dark channel each side, then the side boards with a brass cap
     for (const s of [-1, 1]) {
-      k.box(GW + 0.004, 0.02, len, [s * (HW + GW / 2), LY - GD - 0.01, DECK_END / 2], p.dark, { collide: true, mat: 'metal' });
-      k.box(0.04, GD + 0.08, len + 0.02, [s * (OUT + 0.02), LY - GD + 0.02, DECK_END / 2], p.trim, { collide: true, mat: 'wood' });
-      k.box(0.046, 0.012, len + 0.02, [s * (OUT + 0.02), LY + 0.066, DECK_END / 2], p.gold);
+      k.box(GW + 0.004, 0.02, len, this.tp(s * (HW + GW / 2), LY - GD - 0.01, DECK_END / 2), p.dark, { collide: true, mat: 'metal', rot: tilt });
+      k.box(0.04, GD + 0.08, len + 0.02, this.tp(s * (OUT + 0.02), LY - GD + 0.02, DECK_END / 2), p.trim, { collide: true, mat: 'wood', rot: tilt });
+      k.box(0.046, 0.012, len + 0.02, this.tp(s * (OUT + 0.02), LY + 0.066, DECK_END / 2), p.gold, { rot: tilt });
     }
     // ---- the pin end: kickback walls, the pit with a soft curtain, the hood with lights
     const kz0 = HEAD_Z + 0.35, kz1 = PIT_Z;
@@ -90,8 +111,8 @@ export default class PinAlley extends Booth {
       { type: 'capsule', r: 0.0118, hh: 0.025, pos: new V3(0, 0.14, 0), restitution: 0.45 },
       { type: 'ball', r: 0.0165, pos: new V3(0, 0.17, 0), restitution: 0.45 },
     ];
-    this.pins = SPOTS.map(([x, z], i) => {
-      const t = this.kit.thing(pinGeo, mat, [x, LY + 0.0005, z], shapes, { mat: 'wood', mass: PIN_MASS, ccd: true, angDamp: 0.15, linDamp: 0.05 });
+    this.pins = L.spots.map(([x, z], i) => {
+      const t = this.kit.thing(pinGeo, mat, this.tp(x, LY + 0.0005, HEAD_Z + z), shapes, { mat: 'wood', mass: PIN_MASS, ccd: true, angDamp: 0.15, linDamp: 0.05, rot: tilt });
       for (const c of t.body.userData.cols) c.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max);
       t.index = i + 1;
       return t;
@@ -144,15 +165,15 @@ export default class PinAlley extends Booth {
   isDown(pin) {
     if (pin.swept) return true;
     const l = this.kit.toLocal(pin.position);
-    return pin.tilt() > 32 || l.y < LY - 0.02 || l.z < DECK_END || Math.abs(l.x) > HW + 0.01;
+    return pin.tilt() > 32 || l.y < LY - 0.02 || l.z < this.deckEnd || Math.abs(l.x) > HW + 0.01;
   }
   standing() { return this.pins.filter(p => !this.isDown(p)); }
 
   afterThrow(item, n) {
     const down = this.pins.filter(p => this.isDown(p) && !this.knocked.has(p));
     for (const p of down) this.knocked.add(p);
-    const at = this.kit.toWorld([0, LY + 0.7, HEAD_Z + 0.3]);
-    const all = this.knocked.size === 10;
+    const at = this.kit.toWorld([0, LY + 0.7, this.headZ + 0.3]);
+    const all = this.knocked.size === this.pins.length;
     if (n === 1 && all) {
       this.makeAce(at);
       this.game.fx?.say?.('STRIKE!', at);
@@ -161,10 +182,10 @@ export default class PinAlley extends Booth {
       this.clear();
       return;
     }
-    if (down.length) this.award(PER_PIN * down.length, down.length === 1 ? '1 pin' : `${down.length} pins`, at);
+    if (down.length) this.award(this.layout.perPin * down.length, down.length === 1 ? '1 pin' : `${down.length} pins`, at);
     else this.game.fx?.say?.(n === 1 ? 'Gutter ball! One more go.' : 'So close!', at);
-    if (n === 2 && all) { this.award(SPARE, 'spare!', this.kit.toWorld([0, LY + 0.9, HEAD_Z + 0.3])); this.game.audio?.play('bell', { pos: at }); }
-    this.detail = all ? 'Spare!' : `${this.knocked.size} of 10 pins`;
+    if (n === 2 && all) { this.award(this.layout.spare || SPARE, 'spare!', this.kit.toWorld([0, LY + 0.9, this.headZ + 0.3])); this.game.audio?.play('bell', { pos: at }); }
+    this.detail = all ? 'Spare!' : `${this.knocked.size} of ${this.pins.length} pins`;
     if (n === 1) this.sweep();
   }
 
@@ -178,7 +199,7 @@ export default class PinAlley extends Booth {
       pin.body.setLinvel({ x: 0, y: 0, z: 0 }, true); pin.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
       this.lift.push({ pin, t: 0, from: pin.position.clone() });
     }
-    if (this.lift.length) this.game.audio?.play('creak', { pos: this.kit.toWorld([0, LY + 0.5, HEAD_Z]) });
+    if (this.lift.length) this.game.audio?.play('creak', { pos: this.kit.toWorld([0, LY + 0.5, this.headZ]) });
   }
 
   tick(dt) {
@@ -190,7 +211,7 @@ export default class PinAlley extends Booth {
       L.pin.body.setNextKinematicTranslation({ x: p.x, y: p.y, z: p.z });
       if (k >= 1) {
         L.pin.obj.visible = false;
-        const far = this.kit.toWorld([0, -0.5, HEAD_Z]);
+        const far = this.kit.toWorld([0, -0.5, this.headZ]);
         L.pin.body.setTranslation({ x: far.x, y: far.y, z: far.z }, true);
         this.lift.splice(i, 1);
       }
@@ -201,7 +222,7 @@ export default class PinAlley extends Booth {
   // the pocket for a right hand (between the 1 and 3), the standing pins otherwise
   aimTargets() {
     const up = this.standing();
-    if (up.length === 10 || !up.length) return [this.kit.toWorld([0.035 * (this.side || 1), LY + BR, HEAD_Z])];
+    if (up.length === this.pins.length || !up.length) return [this.kit.toWorld([0.035 * (this.side || 1), LY + BR, this.headZ])];
     return up.map(p => { const l = this.kit.toLocal(p.position); return this.kit.toWorld([l.x, LY + BR, l.z]); });
   }
 
@@ -213,8 +234,8 @@ export default class PinAlley extends Booth {
       if (!it) break;
       // first ball: release from the right of centre at the pocket; second: at the middle of what's standing
       const up = this.standing();
-      let tx = 0.035 * (this.side || 1), tz = HEAD_Z;
-      if (up.length && up.length < 10) {
+      let tx = 0.035 * (this.side || 1), tz = this.headZ;
+      if (up.length && up.length < this.pins.length) {
         const ls = up.map(p => this.kit.toLocal(p.position));
         tx = ls.reduce((s, l) => s + l.x, 0) / ls.length;
         tz = Math.max(...ls.map(l => l.z));
@@ -224,6 +245,12 @@ export default class PinAlley extends Booth {
       await d.grab(side, it, ready);
       // kids roll it gently; a good bowler rolls it briskly (and a slow ball deflects off the pins)
       const speed = PinAlley.SPEED + (skill - 0.6) * 1.4;
+      // on the leaning lane, aim uphill by the drift you expect (about 4.2 / speed squared metres). Reading the lane is a
+      // skill: a kid barely allows for it on the first ball, everyone allows more once they've seen the first one drift.
+      if (this.layout.tilt) {
+        const read = Math.min(1, skill * 0.95 + (this.used ? 0.35 : 0));
+        tx += read * 4.2 / (speed * speed) * (this.layout.tilt / (1.1 * Math.PI / 180));
+      }
       const from = new V3(rx, 0.7, this.line - 0.4), to = new V3(tx, 0.7, tz);
       const dirL = to.sub(from).normalize().multiplyScalar(speed);
       dirL.y = -0.4;

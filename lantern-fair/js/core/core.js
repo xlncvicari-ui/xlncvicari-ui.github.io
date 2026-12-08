@@ -67,5 +67,6 @@ export class Core {
     this.input.update(dt);
     for (const b of booths) b.update(dt);
     this.phys.step(dt);
+    for (const b of booths) b.afterPhysics?.();
   }
 }

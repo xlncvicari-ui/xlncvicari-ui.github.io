@@ -1,5 +1,7 @@
-// WHACK-A-CRITTER: nine holes in a mossy board right in front of you. Round moss-gophers in tiny lantern hats pop up
+// WHACK-A-CRITTER: holes in a mossy board right in front of you. Round moss-gophers in tiny lantern hats pop up
 // and duck again; bonk them with the soft mallet before they hide. The 30 s round starts when you pick up the mallet.
+// Layouts: MEADOW (a 3x3 board); STUMP ARC (seven tree stumps in a curve round you: more reaching side to side, so they
+// stay up a little longer); TWIN BURROWS (a 2x4 board where critters pop in pairs: bonk one, then swing to its twin).
 // Real-life trick: the pace rises through the round and two or three pop up at once near the end, so the winners keep
 // the mallet low and hovering over the middle instead of lifting it high between bonks.
 // Here: every turn plays the same pattern of pops (a fixed choreography, so a family can compare scores fairly and a
@@ -13,16 +15,25 @@ import { Booth } from './base.js';
 
 const STAND = 0.35;                                  // you stand here on every line: the board has to be in reach
 const BOARD_Y = 0.8, BOARD_Z = STAND - 0.62;         // board top, board centre (z)
-const COLS = [-0.21, 0, 0.21], ROWS = [BOARD_Z + 0.16, BOARD_Z, BOARD_Z - 0.16];
 const HOLE_R = 0.068, CR = 0.055;                    // hole radius, critter body radius
 const DOWN_Y = BOARD_Y - 0.115, UP_Y = BOARD_Y + 0.05;   // critter centre hidden (hat below the board) / up
 const RISE = 0.14, DUCK = 0.17;
 const HEAD_D = 0.3, HEAD_R = 0.058, HEAD_L = 0.13;   // soft mallet: head distance from the grip, radius, barrel length
 const ROUND = 30;
-const UP = [1.15, 0.62], GAP = [0.85, 0.42];             // how long a critter stays up, time to the next pop: start of round, end
 const QUICK = [0.28, 0.75];                          // reaction (s): full quick bonus at or under, none at or over
 const BONK_PTS = 2;
-const GOLD_T = 18, GOLD_UP = 0.48;                   // the golden critter: when it pops, how long it stays up
+const GOLD_T = 18;                                   // the golden critter pops about this far into the round
+// Layouts: where the holes are, how long a critter stays up and the time to the next pop (start of round, end),
+// pops in pairs, how long the golden one stays up, which holes it may use, which critter peeks between turns.
+const ARC = (n, R, deg) => [...Array(n).keys()].map(i => { const a = (i / (n - 1) - 0.5) * deg * Math.PI / 180; return { x: R * Math.sin(a), z: STAND - R * Math.cos(a) }; });
+const LAYOUTS = [
+  { name: 'Meadow', board: 'grid', holes: [BOARD_Z + 0.16, BOARD_Z, BOARD_Z - 0.16].flatMap(z => [-0.21, 0, 0.21].map(x => ({ x, z }))),
+    up: [1.15, 0.62], gap: [0.85, 0.42], goldUp: 0.48, goldHoles: [0, 2, 6, 8], peek: 4 },
+  { name: 'Stump Arc', board: 'stumps', holes: ARC(7, 0.56, 110),
+    up: [1.25, 0.7], gap: [0.85, 0.44], goldUp: 0.58, goldHoles: [0, 1, 5, 6], peek: 3 },
+  { name: 'Twin Burrows', board: 'pairs', holes: [BOARD_Z + 0.1, BOARD_Z - 0.1].flatMap(z => [-0.3, -0.1, 0.1, 0.3].map(x => ({ x, z }))),
+    up: [1.3, 0.8], gap: [1.45, 0.78], pairs: true, goldUp: 0.52, goldHoles: [0, 3, 4, 7], peek: 1 },
+];
 
 const rx = a => new Q().setFromAxisAngle(new V3(1, 0, 0), a);
 const gaussOf = rnd => () => { let u = 0, w = 0; while (!u) u = rnd(); while (!w) w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
@@ -30,27 +41,31 @@ const bySkill = (s, [a, b, c]) => s <= 0.6 ? a + (b - a) * clamp((s - 0.25) / 0.
 // scripted players: reaction (s), hand speed (m/s), aim error (m), strike speed (m/s), chance to not notice a pop
 const BOT = { react: [0.62, 0.48, 0.34], reactSd: [0.15, 0.13, 0.09], speed: [1.2, 1.6, 2.1], aim: [0.03, 0.018, 0.007], strike: [1.8, 2.3, 2.8], lapse: [0.12, 0.05, 0.01] };
 
-// The same pops every turn: rising pace, never the same hole twice in a row, at most three up at once, and one golden
-// critter alone on a quiet board (nothing else pops for a moment before it, so it is about reaction, not luck).
-function choreography() {
-  const r = rng(20261206), pops = [], free = new Array(9).fill(0);
+// The same pops every turn: rising pace, never the same hole twice in a row, at most three up at once (two pairs on
+// Twin Burrows), and one golden critter alone on a quiet board (nothing else pops for a moment before it, so it is
+// about reaction, not luck).
+function choreography(L, seed) {
+  const n = L.holes.length, r = rng(seed), pops = [], free = new Array(n).fill(0), maxLive = L.pairs ? 4 : 3;
   let t = 1.0, last = -1, gold = false;
   while (t < ROUND - 1.1) {
-    const k = t / ROUND, up = UP[0] + (UP[1] - UP[0]) * k, gap = GAP[0] + (GAP[1] - GAP[0]) * k;
+    const k = t / ROUND, up = L.up[0] + (L.up[1] - L.up[0]) * k, gap = L.gap[0] + (L.gap[1] - L.gap[0]) * k;
     const live = pops.filter(p => p.t + p.up + 0.15 > t).length;
-    const open = [...Array(9).keys()].filter(h => free[h] <= t && h !== last);
+    const open = [...Array(n).keys()].filter(h => free[h] <= t && h !== last);
     if (!gold && t + up > GOLD_T - 0.5) {
       if (t < GOLD_T || live) { t += 0.05; continue; }
-      const hole = [0, 2, 6, 8].filter(h => h !== last)[Math.floor(r() * 3)];     // a corner
-      pops.push({ t, hole, up: GOLD_UP, gold: true });
-      free[hole] = t + GOLD_UP + 0.35; last = hole; gold = true;
+      const cand = L.goldHoles.filter(h => h !== last), hole = cand[Math.floor(r() * cand.length)];
+      pops.push({ t, hole, up: L.goldUp, gold: true });
+      free[hole] = t + L.goldUp + 0.35; last = hole; gold = true;
       t += 0.9;
       continue;
     }
-    if (!open.length || live >= 3) { t += 0.1; continue; }
-    const hole = open[Math.floor(r() * open.length)];
-    pops.push({ t, hole, up, gold: false });
-    free[hole] = t + up + 0.35; last = hole;
+    const want = L.pairs ? 2 : 1;
+    if (open.length < want || live + want > maxLive) { t += 0.1; continue; }
+    for (let j = 0; j < want; j++) {
+      const i = Math.floor(r() * open.length), hole = open.splice(i, 1)[0];
+      pops.push({ t, hole, up, gold: false });
+      free[hole] = t + up + 0.35; last = hole;
+    }
     t += gap * (0.75 + 0.5 * r());
   }
   return pops;
@@ -62,6 +77,7 @@ export default class WhackACritter extends Booth {
     how: 'Pick up the mallet and bonk the critters before they duck. 30 seconds!', ace: 'Bonk the golden critter (it is quick!)',
     items: 1, shell: { w: 2.2, d: 1.9, counter: false }, wrap: 1.2,
     lines: { junior: STAND, regular: STAND, pro: STAND },
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
   };
 
   build() {
@@ -70,41 +86,67 @@ export default class WhackACritter extends Booth {
     this.inv = this.root.matrixWorld.clone().invert();
     this.rootQ = this.kit.quatWorld([0, 0, 0]);
     this.invQ = this.rootQ.clone().invert();
-    this.pops = choreography();
+    this.L = LAYOUTS[this.variant] || LAYOUTS[0];
+    this.pops = choreography(this.L, 20261206 + this.variant * 101);
     this.normal = this.pops.filter(p => !p.gold).length;
     this.rawAll = this.normal * (BONK_PTS + 1);
+    this.holes = this.L.holes;
+    const zs = this.holes.map(h => h.z), xs = this.holes.map(h => h.x);
+    this.back = Math.min(...zs) - 0.1;
 
-    // ---- the cabinet: a grassy top with nine holes, a striped front, a wooden rim
-    const W = 0.84, D = 0.6;
-    k.box(W, BOARD_Y - 0.03, D, [0, (BOARD_Y - 0.03) / 2, BOARD_Z], p.wood, { collide: true, mat: 'wood' });
-    k.box(W + 0.04, 0.03, D + 0.04, [0, BOARD_Y - 0.015, BOARD_Z], p.green, { collide: true, mat: 'felt', ground: false });
-    for (let i = 0; i < 5; i++) k.box(W / 5 * 0.9, BOARD_Y * 0.62, 0.012, [-W / 2 + W / 5 * (i + 0.5), BOARD_Y * 0.42, BOARD_Z + D / 2 + 0.006], i % 2 ? p.cloth2 : p.cloth1, {});
-    for (const [w, d, x, z] of [[W + 0.08, 0.04, 0, BOARD_Z + D / 2 + 0.02], [W + 0.08, 0.04, 0, BOARD_Z - D / 2 - 0.02], [0.04, D, -W / 2 - 0.02, BOARD_Z], [0.04, D, W / 2 + 0.02, BOARD_Z]])
-      k.box(w, 0.05, d, [x, BOARD_Y + 0.01, z], p.trim, { collide: true, mat: 'wood', ground: false });
-    this.holes = [];
-    for (const z of ROWS) for (const x of COLS) {
+    const hole = (x, z) => {
       k.cyl(HOLE_R, HOLE_R, 0.006, [x, BOARD_Y + 0.003, z], p.dark, { seg: 20, ground: false });
       k.torus(HOLE_R + 0.008, 0.009, [x, BOARD_Y + 0.006, z], p.wood, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
-      this.holes.push({ x, z });
+    };
+    const shroom = (x, y, z, c) => {
+      k.cyl(0.008, 0.01, 0.035, [x, y + 0.017, z], p.cream, { seg: 6, ground: false });
+      k.sphere(0.022, [x, y + 0.036, z], c, { seg: 8, ground: false, scale: [1, 0.6, 1] });
+    };
+    if (this.L.board === 'stumps') {
+      // ---- seven mossy stumps in a curve round you, joined by a low log rail
+      for (const h of this.holes) {
+        k.cyl(0.098, 0.115, BOARD_Y - 0.02, [h.x, (BOARD_Y - 0.02) / 2, h.z], p.wood, { collide: true, mat: 'wood', seg: 14 });
+        for (let i = 0; i < 5; i++) { const a = i * 1.26 + h.x * 9; k.box(0.012, BOARD_Y * 0.7, 0.03, [h.x + Math.cos(a) * 0.104, BOARD_Y * 0.38, h.z + Math.sin(a) * 0.104], p.trim, { rot: [0, -a, 0] }); }
+        k.cyl(0.1, 0.1, 0.03, [h.x, BOARD_Y - 0.015, h.z], p.green, { collide: true, mat: 'felt', seg: 18, ground: false });
+        hole(h.x, h.z);
+      }
+      for (let i = 0; i < this.holes.length - 1; i++) {
+        const a = this.holes[i], b = this.holes[i + 1], mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, len = Math.hypot(b.x - a.x, b.z - a.z);
+        k.cyl(0.03, 0.03, len, [mx, 0.36, mz], p.wood, { rot: [Math.PI / 2, Math.atan2(b.x - a.x, b.z - a.z), 0], seg: 8 });
+      }
+      shroom(-0.12, 0.06, this.back + 0.02, p.red); shroom(0.16, 0.06, this.back + 0.05, p.yellow); shroom(0.03, 0.06, this.back - 0.05, p.pink);
+    } else {
+      // ---- the cabinet: a grassy top with the holes, a striped front, a wooden rim
+      const W = Math.max(...xs) - Math.min(...xs) + 0.42, D = Math.max(...zs) - Math.min(...zs) + 0.44;
+      k.box(W, BOARD_Y - 0.03, D, [0, (BOARD_Y - 0.03) / 2, BOARD_Z], p.wood, { collide: true, mat: 'wood' });
+      k.box(W + 0.04, 0.03, D + 0.04, [0, BOARD_Y - 0.015, BOARD_Z], p.green, { collide: true, mat: 'felt', ground: false });
+      for (let i = 0; i < 5; i++) k.box(W / 5 * 0.9, BOARD_Y * 0.62, 0.012, [-W / 2 + W / 5 * (i + 0.5), BOARD_Y * 0.42, BOARD_Z + D / 2 + 0.006], i % 2 ? p.cloth2 : p.cloth1, {});
+      for (const [w, d, x, z] of [[W + 0.08, 0.04, 0, BOARD_Z + D / 2 + 0.02], [W + 0.08, 0.04, 0, BOARD_Z - D / 2 - 0.02], [0.04, D, -W / 2 - 0.02, BOARD_Z], [0.04, D, W / 2 + 0.02, BOARD_Z]])
+        k.box(w, 0.05, d, [x, BOARD_Y + 0.01, z], p.trim, { collide: true, mat: 'wood', ground: false });
+      for (const h of this.holes) hole(h.x, h.z);
+      // twin burrows: a strip of darker moss joining each pair of burrows
+      if (this.L.pairs) for (const x of [-0.2, 0.2]) k.box(0.05, 0.012, D - 0.12, [x, BOARD_Y + 0.006, BOARD_Z], p.teal, { ground: false });
+      for (const [x, z, c] of [[-W / 2 + 0.06, BOARD_Z + D / 2 - 0.05, p.red], [W / 2 - 0.05, BOARD_Z - D / 2 + 0.06, p.yellow], [W / 2 - 0.06, BOARD_Z + D / 2 - 0.08, p.pink], [-W / 2 + 0.05, BOARD_Z - D / 2 + 0.05, p.purple]]) shroom(x, BOARD_Y, z, c);
     }
-    // little mushrooms and moss tufts round the board
-    for (const [x, z, c] of [[-0.36, BOARD_Z + 0.25, p.red], [0.37, BOARD_Z - 0.24, p.yellow], [0.36, BOARD_Z + 0.22, p.pink], [-0.37, BOARD_Z - 0.25, p.purple]]) {
-      k.cyl(0.008, 0.01, 0.035, [x, BOARD_Y + 0.017, z], p.cream, { seg: 6, ground: false });
-      k.sphere(0.022, [x, BOARD_Y + 0.036, z], c, { seg: 8, ground: false, scale: [1, 0.6, 1] });
-    }
-    // the backdrop: rolling hills and a string of lanterns
-    for (const [x, r, c] of [[-0.6, 0.55, p.green], [0.15, 0.7, p.teal], [0.75, 0.5, p.green]])
+    // the backdrop: rolling hills on feet, and a string of lanterns between two posts (it stands on its own in the open)
+    for (const [x, r, c] of [[-0.6, 0.55, p.green], [0.15, 0.7, p.teal], [0.75, 0.5, p.green]]) {
       k.cyl(r, r, 0.04, [x, 0.75, -1.8], c, { rot: [Math.PI / 2, 0, 0], seg: 24 });
+      k.box(0.04, 0.3, 0.2, [x, 0.15, -1.75], p.wood, {});
+    }
+    for (const s of [-1, 1]) k.cyl(0.025, 0.03, 1.95, [s * 1.02, 0.975, -1.75], p.post, { seg: 8 });
     for (let i = 0; i < 7; i++) {
       const x = -0.9 + i * 0.3, y = 1.75 - Math.sin(i / 6 * Math.PI) * 0.18;
       k.sphere(0.04, [x, y, -1.75], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 8 });
       k.cone(0.045, 0.035, [x, y + 0.055, -1.75], p.cloth1, { seg: 8 });
+      const x2 = i < 6 ? x + 0.3 : 1.02, y2 = i < 6 ? 1.75 - Math.sin((i + 1) / 6 * Math.PI) * 0.18 : 1.93;
+      k.cyl(0.004, 0.004, Math.hypot(x2 - x, y2 - y), [(x + x2) / 2, (y + y2) / 2 + 0.07, -1.75], p.dark, { rot: [0, 0, Math.PI / 2 + Math.atan2(y2 - y, x2 - x)], seg: 4 });
     }
+    k.cyl(0.004, 0.004, Math.hypot(0.12, 0.18), [-0.96, 1.91, -1.75], p.dark, { rot: [0, 0, Math.PI / 2 + Math.atan2(-0.18, 0.12)], seg: 4 });
 
     // ---- the timer: a candle bar along the back edge that burns down through the round
     this.barMat = new THREE.MeshBasicMaterial({ color: p.bulb });
     this.bar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.025, 0.025), this.barMat);
-    this.bar.position.set(0, BOARD_Y + 0.05, BOARD_Z - D / 2 - 0.02);
+    this.bar.position.set(0, BOARD_Y + 0.05, this.back - 0.06);
     this.root.add(this.bar);
 
     // ---- the critters (kinematic: they only ever move up and down)
@@ -113,7 +155,8 @@ export default class WhackACritter extends Booth {
     this.geoGold = this._critterGeo(true);
     this.critters = this.holes.map((h, i) => {
       const t = k.thing(this.geoNormal, mat, [h.x, DOWN_Y, h.z], { type: 'ball', r: CR }, { kind: 'kinematic' });
-      return { thing: t, i, x: h.x, z: h.z, y: DOWN_Y, pop: null, state: 'down', at: 0, squash: 0 };
+      const q = this.rootQ.clone().multiply(new Q().setFromAxisAngle(new V3(0, 1, 0), Math.atan2(-h.x, STAND - h.z) * (this.L.board === 'stumps' ? 1 : 0)));   // face you
+      return { thing: t, i, x: h.x, z: h.z, q, y: DOWN_Y, pop: null, state: 'down', at: 0, squash: 0 };
     });
 
     this.prevHead = null;
@@ -211,13 +254,13 @@ export default class WhackACritter extends Booth {
   }
   // between turns and before the round: the middle critter peeks out to say hello (not bonkable)
   idleTick() { this._peek(); }
-  _peek() { const c = this.critters[4]; if (c.state === 'down' || c.state === 'peek') { c.state = 'peek'; } }
-  _unpeek() { const c = this.critters[4]; if (c.state === 'peek') { c.state = 'duck'; c.at = 0; c.pop = null; } }
+  _peek() { const c = this.critters[this.L.peek]; if (c.state === 'down' || c.state === 'peek') { c.state = 'peek'; } }
+  _unpeek() { const c = this.critters[this.L.peek]; if (c.state === 'peek') { c.state = 'duck'; c.at = 0; c.pop = null; } }
 
   // ------------------------------------------------------------------ physics rate: critter motion, bonks and misses
   _put(c, now = false) {
     const p = new V3(c.x, c.y, c.z).applyMatrix4(this.root.matrixWorld);
-    if (now) { c.thing.body.setTranslation(p, true); c.thing.obj.position.copy(p); c.thing.obj.quaternion.copy(this.rootQ); c.thing.body.setRotation(this.rootQ, true); }
+    if (now) { c.thing.body.setTranslation(p, true); c.thing.obj.position.copy(p); c.thing.obj.quaternion.copy(c.q); c.thing.body.setRotation(c.q, true); }
     else { c.thing.body.wakeUp(); c.thing.body.setNextKinematicTranslation(p); }   // (a resting kinematic body falls asleep)
     const s = c.squash;
     c.thing.mesh.scale.set(1 + 0.25 * s, 1 - 0.45 * s, 1 + 0.25 * s);
@@ -270,7 +313,7 @@ export default class WhackACritter extends Booth {
     const plane = BOARD_Y + HEAD_R;
     if (prev.y > plane && cur.y <= plane && now - this.lastSwing > 0.25) {
       const v = this.headVel();
-      if (v.y < -1.0 && Math.abs(cur.x) < 0.4 && Math.abs(cur.z - BOARD_Z) < 0.3) {
+      if (v.y < -1.0 && this.holes.some(h => Math.hypot(cur.x - h.x, cur.z - h.z) < 0.14)) {
         this.lastSwing = now;
         this.misses++;
         const wp = this.kit.toWorld([cur.x, BOARD_Y + 0.01, cur.z]);
@@ -325,7 +368,8 @@ export default class WhackACritter extends Booth {
     const handFor = H => this.kit.toWorld(H.clone().sub(headOff));
     const hover = BOARD_Y + 0.17;
     await d.grab(side, this.tool, this.kit.toWorld([0.1, 1.15, STAND - 0.15]));
-    let head = new V3(0, hover, BOARD_Z + 0.05);
+    const cx = this.holes.reduce((s, h) => s + h.x, 0) / this.holes.length, cz = this.holes.reduce((s, h) => s + h.z, 0) / this.holes.length;
+    let head = new V3(cx, hover, cz + 0.05);
     await d.move(side, handFor(head), 0.35, this.rootQ.clone().multiply(qL));
     const seen = new Map();          // pop -> time the bot notices it (or Infinity when it lapses)
     let task = null, aim = null, phase = 'hover', strikeFrom = 0;
@@ -354,7 +398,7 @@ export default class WhackACritter extends Booth {
         if (head.y >= hover) { head.y = hover; phase = 'hover'; }
       } else {
         // drift back toward the middle while waiting
-        want.set(0, hover, BOARD_Z + 0.02);
+        want.set(cx, hover, cz + 0.02);
         const dv = want.clone().sub(head), step = P.speed * 0.3 * dt;
         if (dv.length() > step) head.addScaledVector(dv.normalize(), step);
       }

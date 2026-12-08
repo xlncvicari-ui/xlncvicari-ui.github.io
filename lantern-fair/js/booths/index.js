@@ -23,6 +23,15 @@ export const BOOTH_IDS = [
   'planes',      // Paper Plane Rings
   'skipping',    // Stone Skipping
   'squirt',      // Squirt Race
+  // added 2026-12-07 (owner asked for more kinds of games)
+  'shuffle',     // Shuffleboard
+  'bocce',       // Bocce Green
+  'slingshot',   // Slingshot Gallery
+  'discs',       // Disc Baskets
+  'starcatch',   // Star Catch
+  'drums',       // Lantern Drums
+  'cupstack',    // Cup Stack
+  'juggle',      // Juggle Jam
 ];
 
 const cache = new Map();

@@ -6,12 +6,20 @@ import { ROUND, TICKETS } from './data.js';
 
 export class Round {
   // online: players include the room's other people as { id: memberId, remote: true, ... }; ids come from the host.
-  constructor(game, { size = 9, players, seed = Date.now(), free = false, only = null, ids = null, online = false }) {
+  // variants: { boothId: layout } (online, from the host); otherwise every booth in the round gets a fresh layout
+  constructor(game, { size = 9, players, seed = Date.now(), free = false, only = null, ids = null, online = false, variants = null }) {
     this.game = game; this.size = size; this.players = players; this.free = free; this.online = online;
     const r = rng(seed);
     const pool = game.fair.booths.map(b => b.info.id);
     this.ids = ids ? ids.filter(id => pool.includes(id)) : only ? [only] : r.shuffle(pool.slice()).slice(0, Math.min(size, pool.length));
     this.size = this.ids.length;
+    const fair = game.fair;
+    this.variants = variants || Object.fromEntries(this.ids.map(id => {
+      const n = fair.classes?.[id]?.info?.variants || 1, cur = fair.booth(id)?.variant ?? 0;
+      // free play: always a different layout from the one you just played; rounds: any layout
+      let v = r.int(0, n - 1); if (free && n > 1 && v === cur) v = (v + 1 + r.int(0, n - 2)) % n;
+      return [id, v];
+    }));
     this.scores = Object.fromEntries(players.map(p => [p.id, []]));
     this.i = -1; this.turn = 0; this.state = 'ready'; this.log = [];
   }
@@ -21,7 +29,12 @@ export class Round {
   aces(p) { return this.scores[p.id].filter(x => x.ace).length; }
   standings() { return this.players.map(p => ({ p, total: this.total(p), aces: this.aces(p) })).sort((a, b) => b.total - a.total || b.aces - a.aces); }
 
-  start() { this.state = 'playing'; this.next(); }
+  start() {
+    this.state = 'playing';
+    // new layouts are swapped in behind the fade, before anyone sees the first booth
+    const go = () => { this.game.fair.setVariants?.(this.variants); this.next(); };
+    if (this.game.headless || !this.game.rig?.fadeTo) go(); else this.game.rig.fadeTo(1, go);
+  }
 
   next() {
     if (this.state !== 'playing') return;
@@ -41,6 +54,7 @@ export class Round {
     const stand = b.standPose(b.lines[p.settings.line] ?? 0.6);
     this.game.rig.teleportOn = false;
     this.game.rig.goTo(stand.pos, stand.yaw, () => {
+      this.game.fitHeight?.();   // whoever has the headset now: lift short or seated players (screen is dark here)
       b.onDone = res => this.turnDone(b, p, res);
       b.beginTurn(p);
       this.game.menus?.turnBanner?.(this, b, p);
@@ -79,7 +93,7 @@ export class Round {
     const got = prof ? prof.earn(p, t) : t;
     if (got) { this.game.fx?.popup?.(`+${got} tickets`, b.kit.toWorld([0.8, 1.5, -0.6]), p, { color: '#ffd27a', size: 0.32, rise: 0.3 }); this.game.audio?.play('ticket'); }
     this.game.menus?.scorecard?.(this);
-    if (this.free) { this.state = 'done'; this.game.rig.teleportOn = true; this.game.onRoundEnd?.(this); return; }
+    if (this.free) { this.state = 'done'; b.freshNeeded = true; this.game.rig.teleportOn = true; this.game.onRoundEnd?.(this); return; }
     this.game.later(ROUND.BETWEEN + (b.info.wrapExtra || 0), () => this.next());
   }
   skip() {

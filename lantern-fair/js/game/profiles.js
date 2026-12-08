@@ -36,6 +36,7 @@ export class Profiles {
       const f = newPlayer(p.name);
       for (const k of Object.keys(f)) if (p[k] === undefined) p[k] = f[k];
       p.settings = { ...DEFAULT_SETTINGS, ...p.settings };
+      if ((p.settings.v || 0) < 2) { p.settings.assist = 'off'; p.settings.height = 'auto'; p.settings.move = 'walk'; p.settings.v = 2; }   // 2026-12-07 defaults
       p.look = { ...DEFAULT_LOOK, ...p.look };
       p.stats = { ...f.stats, ...p.stats };
       for (const id of FREE) if (!p.owned.includes(id)) p.owned.push(id);

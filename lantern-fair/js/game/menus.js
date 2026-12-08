@@ -5,7 +5,7 @@
 //  - the SCORECARD beside each booth during a round, the PASS-THE-HEADSET screen, the RESULTS podium
 //  - the POCKET MENU (B or Y): resume, skip this booth, end the round, back to the plaza, music
 import { THREE, V3, Q, rrect, FONT, HEADLESS } from '../core/util.js';
-import { Panel, btn, drawCard, drawName, wrap, css } from '../core/ui.js';
+import { Panel, btn, drawCard, drawName, wrap, css, MENU, panelBg } from '../core/ui.js';
 import { CATS, CATALOG, BY_ID, figurine, petGeometry } from './cosmetics.js';
 import { THEMES, THEME_IDS } from './themes.js';
 import { COMFORT, ROUND } from './data.js';
@@ -30,7 +30,7 @@ export class Menus {
     g.scene.add(this.board.mesh);
     this._boardFrame(new V3(0, 0, 3.4), 0);
     // the prize shop stall, left of the plaza, facing the spawn
-    const shopAt = new V3(-5.2, 0, 4.6), shopYaw = 0.95;
+    const shopAt = new V3(-7.4, 0, 0.8), shopYaw = Math.PI / 2;
     this.shopRoot = new THREE.Group(); this.shopRoot.position.copy(shopAt); this.shopRoot.rotation.y = shopYaw; g.scene.add(this.shopRoot);
     this._shopStall();
     this.shop = this.ui.add(new Panel(this.ui, 2.2, 1.45, (x, pn) => this._drawShop(x, pn), { px: 450 }));
@@ -39,7 +39,7 @@ export class Menus {
     this.fig.scale.setScalar(2.2); this.fig.position.set(-1.55, 0.59, -0.3); this.fig.rotation.y = 0.5; this.shopRoot.add(this.fig);
     this._figLook();
     // results podium, right of the plaza
-    const podAt = new V3(5.2, 0, 4.6), podYaw = -0.95;
+    const podAt = new V3(7.4, 0, 0.8), podYaw = -Math.PI / 2;
     this.podRoot = new THREE.Group(); this.podRoot.position.copy(podAt); this.podRoot.rotation.y = podYaw; g.scene.add(this.podRoot);
     this._podium();
     this.results = this.ui.add(new Panel(this.ui, 2.0, 1.2, (x, pn) => this._drawResults(x, pn), { px: 500 }));
@@ -53,15 +53,20 @@ export class Menus {
     this.pocket = this.ui.add(new Panel(this.ui, 1.0, 1.2, (x, pn) => this._drawPocket(x, pn), { overlay: true }));
     this.pocket.show(false); g.scene.add(this.pocket.mesh);
     // free-play "PLAY" tags on every booth
-    this.tags = g.fair.booths.map(b => {
+    this.tags = g.fair.booths.map(b => this.tagFor(b));
+  }
+  tagFor(b) {
+    if (HEADLESS) return null;
+    const g = this.game;
+    {
       const t = this.ui.add(new Panel(this.ui, 0.62, 0.24, (x, pn) => {
         const playing = b.state === 'play' || b.state === 'wrap';
-        btn(x, pn, 'play', playing ? 'Playing' : `Play ${b.info.name.length > 14 ? '' : b.info.name}`.trim(), 4, 4, pn.cw - 8, pn.ch - 8, () => g.freePlay(b), { enabled: !playing && !g.round?.state?.startsWith?.('play'), color: '#2f9e6e', size: 0.36 });
+        btn(x, pn, 'play', playing ? 'Playing' : `Play ${b.info.name.length > 14 ? '' : b.info.name}`.trim(), 4, 4, pn.cw - 8, pn.ch - 8, () => g.freePlay(b), { enabled: !playing && !g.round?.state?.startsWith?.('play'), color: MENU.teal, size: 0.36 });
       }));
       t.mesh.position.set(-(b.shell?.w || 3) / 2 - 0.45, 1.35, 0.15); t.mesh.rotation.y = 0.5; b.root.add(t.mesh);
       b.tag = t;
       return t;
-    });
+    }
   }
 
   _boardFrame(at, yaw) {
@@ -101,71 +106,97 @@ export class Menus {
   }
 
   // ------------------------------------------------------------------ the welcome board
+  // The welcome board: four tabs, a few big things on each, cream text on slate (calm at night).
   _drawBoard(x, pn) {
-    const g = this.game, W = pn.cw, H = pn.ch, pal = g.theme.pal, P = this.P;
-    x.fillStyle = '#fffaf0'; rrect(x, 0, 0, W, H, 40); x.fill();
-    x.lineWidth = 10; x.strokeStyle = css(pal.trim); x.stroke();
-    x.fillStyle = css(pal.dark); x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `700 92px ${FONT}`; x.fillText('Lantern Fair', W / 2, 74);
-    x.font = `500 34px ${FONT}`; x.fillStyle = '#7a6a5a'; x.fillText(g.theme.name + ' · ' + g.theme.tag, W / 2, 132);
-    // who's playing
-    x.textAlign = 'left'; x.font = `700 34px ${FONT}`; x.fillStyle = css(pal.dark); x.fillText("Who's playing?", 50, 196);
-    const active = new Set(P.data.active);
-    P.all.slice(0, 8).forEach((p, i) => {
-      const bx = 50 + (i % 4) * 232, by = 222 + Math.floor(i / 4) * 92, on = active.has(p.id);
-      pn.button('pl' + p.id, bx, by, 220, 80, () => {
-        const ids = [...active];
-        if (on && ids.length > 1) ids.splice(ids.indexOf(p.id), 1); else if (!on && ids.length < ROUND.MAX_PLAYERS) ids.push(p.id);
-        P.setActive(ids); this.edit = p.id; pn.redraw();
-      });
-      x.save(); x.globalAlpha = on ? 1 : 0.5; drawCard(x, p, bx, by, 220, 80, `${p.tickets} tickets · ${p.stats.aces} aces★`); x.restore();
-      if (on) { x.fillStyle = '#2f9e6e'; x.beginPath(); x.arc(bx + 205, by + 14, 13, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = `700 20px ${FONT}`; x.textAlign = 'center'; x.fillText('✓', bx + 205, by + 15); x.textAlign = 'left'; }
-    });
-    btn(x, pn, 'newp', '+ New player', 50, 412, 220, 64, () => { const p = P.add(); const ids = [...P.data.active]; if (ids.length < ROUND.MAX_PLAYERS) ids.push(p.id); P.setActive(ids); this.edit = p.id; pn.redraw(); }, { size: 0.36, color: '#2f9e6e' });
-    x.font = `500 24px ${FONT}`; x.fillStyle = '#8a7a6a'; x.fillText('Names and looks: type them on the page outside VR', 290, 432);
-    const hl = g.lanterns?.count?.(); if (hl?.total) { x.fillStyle = '#b5651d'; x.fillText(`Hidden lanterns found in this fair: ${hl.found} of ${hl.total}  (one hides near every booth)`, 290, 462); }
-    // settings of one player
+    const g = this.game, W = pn.cw, H = pn.ch, P = this.P, M = MENU;
+    panelBg(x, pn, M.amber);
+    x.textAlign = 'left'; x.textBaseline = 'middle';
+    x.fillStyle = M.text; x.font = `700 70px ${FONT}`; x.fillText('Lantern Fair', 50, 70);
+    x.fillStyle = M.muted; x.font = `500 30px ${FONT}`; x.fillText(g.theme.name + (g.theme.isNight ? ' · night' : ' · day'), 50, 122);
+    const tabs = [['play', 'Play'], ['players', 'Players'], ['settings', 'Settings'], ['fair', 'Fair']];
+    this.tab ||= 'play';
+    tabs.forEach(([id, name], i) => btn(x, pn, 'tab' + id, name, 560 + i * 170, 44, 160, 74, () => { this.tab = id; pn.redraw(); }, { on: this.tab === id, color: M.amber, size: 0.42 }));
+    x.fillStyle = M.line; x.fillRect(50, 160, W - 100, 3);
     const ed = P.byId(this.edit) || P.active[0];
     this.edit = ed.id;
-    x.font = `700 32px ${FONT}`; x.fillStyle = css(pal.dark); x.fillText('Settings for', 50, 520); drawName(x, ed, 260, 520, 34, 'left');
-    const row = (label, y, opts, cur, set) => {
-      x.font = `500 28px ${FONT}`; x.fillStyle = '#5a4a3a'; x.textAlign = 'left'; x.fillText(label, 50, y + 30);
-      opts.forEach(([v, name], i) => btn(x, pn, label + v, name, 250 + i * 160, y, 150, 58, () => { set(v); P.save(); g.applySettings?.(); pn.redraw(); }, { on: cur === v, size: 0.4 }));
-    };
-    row('Throw line', 548, Object.entries(LINE_NAMES), ed.settings.line, v => ed.settings.line = v);
-    row('Aim helper', 616, Object.entries(HELP_NAMES), ed.settings.assist, v => ed.settings.assist = v);
-    row('Throwing hand', 684, [['left', 'Left'], ['right', 'Right']], ed.settings.hand, v => ed.settings.hand = v);
-    row('Height boost', 752, COMFORT.HEIGHT_BOOST.map((h, i) => [i, h ? `+${h * 100} cm` : 'None']), ed.settings.height, v => ed.settings.height = v);
-    // play
-    const rx = 780;
-    btn(x, pn, 'r9', 'Play 9 booths', rx, 530, 380, 110, () => g.startRound(9), { color: '#e0662f', size: 0.36, sub: 'about 15 min per player' });
-    btn(x, pn, 'r18', 'Play 18 booths', rx, 652, 380, 110, () => g.startRound(18), { color: '#e0662f', size: 0.36, sub: 'the full evening' });
-    x.font = `700 30px ${FONT}`; x.fillStyle = css(pal.dark); x.textAlign = 'left'; x.fillText('Or wander:', 50, 850);
-    btn(x, pn, 'free', 'Free play', 250, 812, 230, 70, () => g.freeRoam(), { color: '#2f9e6e', size: 0.4 });
-    btn(x, pn, 'shop', 'Prize shop', 495, 812, 230, 70, () => g.goShop(), { color: '#9b59b6', size: 0.4 });
-    // fairs
-    x.font = `700 30px ${FONT}`; x.fillText('Fair:', 50, 930);
-    THEME_IDS.forEach((id, i) => btn(x, pn, 'th' + id, THEMES[id].name, 250 + i * 185, 895, 178, 66, () => g.loadTheme(id), { on: g.theme.id === id, size: 0.26, color: '#3d6fb5' }));
-    btn(x, pn, 'night', g.theme.isNight ? 'Night ☾' : 'Day ☀', 815, 895, 150, 66, () => g.setNight(!g.theme.isNight), { on: g.theme.isNight, size: 0.32, color: '#2a3a7a' });
-    // together online
-    const net = g.net;
-    x.font = `700 30px ${FONT}`; x.fillStyle = css(pal.dark); x.textAlign = 'left'; x.fillText('Together:', 50, 1000 - 20);
-    if (net.online) {
-      x.font = `700 30px ${FONT}`; x.fillStyle = '#2f9e6e'; x.fillText(`Room ${net.room} · ${net.members.size + 1} here${net.isHost ? ' · you host' : ''}`, 250, 980);
-      btn(x, pn, 'leave', 'Leave room', 880, 950, 260, 60, () => { net.leave(); pn.redraw(); }, { size: 0.36, color: '#a04040' });
-    } else {
-      btn(x, pn, 'mkroom', 'Make a room', 250, 950, 260, 60, () => net.connect(''), { size: 0.36, color: '#2f9e6e', enabled: net.status !== 'connecting' });
-      btn(x, pn, 'jnroom', 'Join a room', 525, 950, 260, 60, () => this.keypad(), { size: 0.36, color: '#2f9e6e', enabled: net.status !== 'connecting' });
-      x.font = `500 24px ${FONT}`; x.fillStyle = net.err ? '#b03a2e' : '#8a7a6a';
-      x.fillText(net.status === 'connecting' ? 'Connecting…' : net.err || 'Each person on their own headset', 800, 980);
+    if (this.tab === 'play') {
+      const who = P.active.map(p => p.name).join(', ');
+      x.fillStyle = M.muted; x.font = `500 30px ${FONT}`; x.fillText(`Playing: ${who}`, 50, 205);
+      btn(x, pn, 'free', 'Free Play', 50, 250, 560, 230, () => g.freeRoam(), { color: M.teal, size: 0.2, sub: 'walk the fair, play any booth, sit and relax' });
+      btn(x, pn, 'r9', 'Competition: 9 booths', 640, 250, 560, 108, () => g.startRound(9), { color: M.amber, size: 0.32, sub: 'everyone takes turns, best total wins' });
+      btn(x, pn, 'r18', 'Competition: 18 booths', 640, 372, 560, 108, () => g.startRound(18), { color: M.amber, size: 0.32, sub: 'the full evening' });
+      btn(x, pn, 'shop', 'Prize shop', 50, 510, 360, 96, () => g.goShop(), { color: M.lilac, size: 0.38 });
+      btn(x, pn, 'wheel', 'Ride the wheel', 430, 510, 360, 96, () => g.rideWheel?.(), { color: M.lilac, size: 0.38 });
+      btn(x, pn, 'help', 'How to play', 810, 510, 390, 96, () => { this.tab = 'help'; pn.redraw(); }, { color: M.lilac, size: 0.38 });
+      // together online
+      const net = g.net;
+      x.fillStyle = M.text; x.font = `700 36px ${FONT}`; x.fillText('Play together (own headsets)', 50, 670);
+      if (net.online) {
+        x.fillStyle = M.teal; x.font = `700 40px ${FONT}`; x.fillText(`Room ${net.room}`, 50, 735);
+        x.fillStyle = M.muted; x.font = `500 30px ${FONT}`; x.fillText(`${net.members.size + 1} here${net.isHost ? ' · you are the host' : ''}`, 260, 735);
+        btn(x, pn, 'leave', 'Leave room', 880, 700, 320, 80, () => { net.leave(); pn.redraw(); }, { color: M.rose, size: 0.4 });
+      } else {
+        btn(x, pn, 'mkroom', 'Make a room', 50, 700, 360, 90, () => net.connect(''), { color: M.teal, size: 0.4, enabled: net.status !== 'connecting' });
+        btn(x, pn, 'jnroom', 'Join a room', 430, 700, 360, 90, () => this.keypad(), { color: M.teal, size: 0.4, enabled: net.status !== 'connecting' });
+        x.fillStyle = net.err ? M.rose : M.muted; x.font = `500 28px ${FONT}`;
+        x.fillText(net.status === 'connecting' ? 'Connecting...' : net.err || 'Say the 4-letter code out loud', 810, 745);
+      }
+      const hl = g.lanterns?.count?.();
+      x.fillStyle = M.gold; x.font = `500 30px ${FONT}`;
+      if (hl?.total) x.fillText(`Hidden lanterns found in this fair: ${hl.found} of ${hl.total}. One hides near every booth.`, 50, 850);
+      x.fillStyle = M.muted; x.font = `500 28px ${FONT}`;
+      x.fillText(ed.settings.move === 'teleport' ? 'Move: push a stick forward, aim, let go. Turn: flick a stick. Menu: B or Y.' : 'Walk: left stick. Turn: flick the right stick. Hop: push the right stick forward. Menu: B or Y.', 50, 1010);
+    } else if (this.tab === 'players') {
+      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText("Who's playing? (tap to add or remove)", 50, 215);
+      const active = new Set(P.data.active);
+      P.all.slice(0, 8).forEach((p, i) => {
+        const bx = 50 + (i % 4) * 290, by = 260 + Math.floor(i / 4) * 130, on = active.has(p.id);
+        pn.button('pl' + p.id, bx, by, 270, 110, () => {
+          const ids = [...active];
+          if (on && ids.length > 1) ids.splice(ids.indexOf(p.id), 1); else if (!on && ids.length < ROUND.MAX_PLAYERS) ids.push(p.id);
+          P.setActive(ids); this.edit = p.id; pn.redraw();
+        });
+        x.save(); x.globalAlpha = on ? 1 : 0.45; drawCard(x, p, bx, by, 270, 110, `${p.tickets} tickets · ${p.stats.aces} aces`); x.restore();
+        if (on) { x.fillStyle = M.teal; x.beginPath(); x.arc(bx + 252, by + 18, 16, 0, 7); x.fill(); x.fillStyle = M.bg; x.font = `700 24px ${FONT}`; x.textAlign = 'center'; x.fillText('✓', bx + 252, by + 19); x.textAlign = 'left'; }
+      });
+      btn(x, pn, 'newp', '+ New player', 50, 560, 330, 90, () => { const p = P.add(); const ids = [...P.data.active]; if (ids.length < ROUND.MAX_PLAYERS) ids.push(p.id); P.setActive(ids); this.edit = p.id; pn.redraw(); }, { color: M.teal, size: 0.4 });
+      x.fillStyle = M.muted; x.font = `500 30px ${FONT}`;
+      x.fillText('Families on one headset: pick everyone, then pass it round when', 420, 590);
+      x.fillText('it says whose turn it is. Type names on the page outside VR.', 420, 630);
+    } else if (this.tab === 'settings') {
+      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('Settings for', 50, 215); drawName(x, ed, 300, 215, 40, 'left');
+      if (P.active.length > 1) btn(x, pn, 'nextp', 'Next player', 900, 180, 300, 72, () => { const a = P.active, i = a.findIndex(p => p.id === ed.id); this.edit = a[(i + 1) % a.length].id; pn.redraw(); }, { size: 0.4 });
+      const row = (label, y, opts, cur, set, hint) => {
+        x.fillStyle = M.text; x.font = `500 34px ${FONT}`; x.textAlign = 'left'; x.fillText(label, 50, y + 40);
+        opts.forEach(([v, name], i) => btn(x, pn, label + v, name, 330 + i * 220, y, 205, 80, () => { set(v); P.save(); g.applySettings?.(); pn.redraw(); }, { on: cur === v, size: 0.36 }));
+        if (hint) { x.fillStyle = M.muted; x.font = `500 24px ${FONT}`; x.fillText(hint, 330, y + 100); }
+      };
+      row('Moving', 270, [['walk', 'Walk'], ['teleport', 'Teleport only']], ed.settings.move || 'walk', v => ed.settings.move = v, 'Walk: left stick, with soft dark edges. Teleport only: nothing moves you smoothly.');
+      row('Height', 410, [['auto', 'Auto'], [0, 'None'], [1, '+20 cm'], [2, '+40 cm']], ed.settings.height ?? 'auto', v => ed.settings.height = v, 'Auto lifts kids and seated players so they can see into every booth.');
+      row('Throw line', 550, Object.entries(LINE_NAMES), ed.settings.line, v => ed.settings.line = v, 'Junior stands at the counter, Pro stands further back.');
+      row('Aim helper', 690, Object.entries(HELP_NAMES), ed.settings.assist, v => ed.settings.assist = v, 'Off: throws go exactly where your hand sends them.');
+      row('Hand', 830, [['left', 'Left'], ['right', 'Right']], ed.settings.hand, v => ed.settings.hand = v);
+      x.fillStyle = M.text; x.font = `500 34px ${FONT}`; x.fillText('Music', 50, 990);
+      btn(x, pn, 'm-', '–', 330, 950, 90, 80, () => g.setMusic(g.profiles.global.music - 0.1), { size: 0.5 });
+      btn(x, pn, 'm+', '+', 560, 950, 90, 80, () => g.setMusic(g.profiles.global.music + 0.1), { size: 0.5 });
+      x.textAlign = 'center'; x.font = `700 36px ${FONT}`; x.fillText(Math.round(g.profiles.global.music * 100) + '%', 490, 990); x.textAlign = 'left';
+    } else if (this.tab === 'fair') {
+      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('Which fair?', 50, 215);
+      THEME_IDS.forEach((id, i) => btn(x, pn, 'th' + id, THEMES[id].name, 50 + i * 390, 260, 370, 150, () => g.loadTheme(id), { on: g.theme.id === id, color: M.amber, size: 0.24, sub: THEMES[id].tag }));
+      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('Time of day', 50, 480);
+      const t = g.profiles.global.time || 'auto';
+      [['auto', 'Auto', 'follows your clock'], ['day', 'Day', 'golden hour'], ['night', 'Night', 'lanterns and stars']].forEach(([v, name, sub], i) =>
+        btn(x, pn, 'time' + v, name, 50 + i * 390, 520, 370, 130, () => g.setTimeOfDay?.(v), { on: t === v, color: M.lilac, size: 0.3, sub }));
+      x.fillStyle = M.muted; x.font = `500 28px ${FONT}`;
+      x.fillText('Every booth changes its layout each round, and in free play every time you step up.', 50, 740);
+    } else if (this.tab === 'help') {
+      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('How to play', 50, 215);
+      const lines = ['Pick up: reach and squeeze the grip or the trigger.', 'Or point at a ball from further away and squeeze: it flies to your hand.', 'Throw: swing and let go, like a real throw.',
+        'Toss it up and catch it, or pass it hand to hand: only a throw over the counter counts.', 'Drop something? It goes back to its spot.', 'Point at things for others: hold the trigger with an empty hand.',
+        'Each booth\'s sign says what to do. A perfect booth is an ACE.', 'Sit on any bench or seat: point at it and pull the trigger.'];
+      x.font = `500 32px ${FONT}`; lines.forEach((l, i) => { x.fillStyle = i % 2 ? M.muted : M.text; x.fillText(l, 50, 280 + i * 70); });
+      btn(x, pn, 'back', 'Back', 50, 880, 260, 90, () => { this.tab = 'play'; pn.redraw(); }, { size: 0.42 });
     }
-    // music
-    x.fillStyle = css(pal.dark); x.fillText('Music', 790, 850);
-    btn(x, pn, 'm-', '–', 900, 812, 70, 70, () => g.setMusic(g.profiles.global.music - 0.1));
-    btn(x, pn, 'm+', '+', 1070, 812, 70, 70, () => g.setMusic(g.profiles.global.music + 0.1));
-    x.textAlign = 'center'; x.font = `700 32px ${FONT}`; x.fillText(Math.round(g.profiles.global.music * 100) + '%', 1020, 848);
-    x.textAlign = 'left'; x.font = `500 22px ${FONT}`; x.fillStyle = '#8a7a6a';
-    x.fillText('Move: push a stick forward, aim, let go · Turn: flick a stick sideways · Menu: B or Y', 50, 1052);
   }
 
   // ------------------------------------------------------------------ room code keypad
@@ -178,14 +209,14 @@ export class Menus {
   }
   _drawPad(x, pn) {
     const W = pn.cw, H = pn.ch;
-    x.fillStyle = '#fffaf0'; rrect(x, 0, 0, W, H, 30); x.fill(); x.lineWidth = 6; x.strokeStyle = '#2f9e6e'; x.stroke();
-    x.fillStyle = '#2b3340'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 40px ${FONT}`;
+    panelBg(x, pn, MENU.teal);
+    x.fillStyle = MENU.text; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 40px ${FONT}`;
     x.fillText('Room code: ' + (this.code + '____').slice(0, 4).split('').join(' '), W / 2, 50);
     const L = 'ABCDEFGHJKMNPQRSTUVWXYZ';
     [...L].forEach((ch, i) => btn(x, pn, 'k' + ch, ch, 30 + (i % 8) * 74, 100 + Math.floor(i / 8) * 80, 66, 70, () => { if (this.code.length < 4) this.code += ch; pn.redraw(); }, { size: 0.5 }));
     btn(x, pn, 'kdel', '⌫', 30 + 7 * 74, 260, 66, 70, () => { this.code = this.code.slice(0, -1); pn.redraw(); }, { size: 0.5 });
     btn(x, pn, 'kno', 'Cancel', 30, 360, 280, 70, () => this.pad.show(false), { size: 0.4 });
-    btn(x, pn, 'kgo', 'Join', 330, 360, 280, 70, () => { this.pad.show(false); this.game.net.connect(this.code); }, { size: 0.45, color: '#2f9e6e', enabled: this.code.length === 4 });
+    btn(x, pn, 'kgo', 'Join', 330, 360, 280, 70, () => { this.pad.show(false); this.game.net.connect(this.code); }, { size: 0.45, color: MENU.teal, enabled: this.code.length === 4 });
   }
 
   // ------------------------------------------------------------------ the prize shop
@@ -199,15 +230,15 @@ export class Menus {
   }
   _drawShop(x, pn) {
     const W = pn.cw, H = pn.ch, p = this.shopPlayer(), P = this.P, pal = this.game.theme.pal;
-    x.fillStyle = '#fffaf0'; rrect(x, 0, 0, W, H, 34); x.fill(); x.lineWidth = 8; x.strokeStyle = css(pal.trim); x.stroke();
+    panelBg(x, pn, MENU.lilac);
     // whose tickets
     drawCard(x, p, 30, 24, 300, 96, `${p.tickets} tickets`);
     if (P.active.length > 1) btn(x, pn, 'who', 'Next player', 344, 40, 200, 64, () => { this.shopWho++; this.shopSel = null; this._figLook(); pn.redraw(); }, { size: 0.32 });
-    x.font = `500 24px ${FONT}`; x.fillStyle = '#8a7a6a'; x.textAlign = 'left';
+    x.font = `500 24px ${FONT}`; x.fillStyle = MENU.muted; x.textAlign = 'left';
     x.fillText('Tickets come from playing. Every prize shows its price.', 570, 62);
     x.fillText(`This fair's specials are marked ★`, 570, 96);
     // categories
-    CATS.forEach((c, i) => btn(x, pn, 'cat' + c.id, c.name, 30 + i * 105, 140, 98, 56, () => { this.shopCat = c.id; this.shopPage = 0; this.shopSel = null; this._figLook(); pn.redraw(); }, { on: this.shopCat === c.id, size: 0.24, color: '#9b59b6' }));
+    CATS.forEach((c, i) => btn(x, pn, 'cat' + c.id, c.name, 30 + i * 105, 140, 98, 56, () => { this.shopCat = c.id; this.shopPage = 0; this.shopSel = null; this._figLook(); pn.redraw(); }, { on: this.shopCat === c.id, size: 0.24, color: MENU.lilac }));
     // items: everything in the category except other fairs' specials
     const th = this.game.theme.id;
     const items = CATALOG.filter(c => c.cat === this.shopCat && (!c.theme || c.theme === th || P.owns(p, c.id)));
@@ -217,11 +248,11 @@ export class Menus {
       const bx = 30 + (i % 4) * 210, by = 214 + Math.floor(i / 4) * 150;
       const owned = P.owns(p, it.id), wearing = p.look[it.cat] === it.id, sel = this.shopSel === it.id;
       const hover = pn.button('it' + it.id, bx, by, 200, 140, () => { this.shopSel = it.id; this._figLook(); this.game.audio?.play('pick'); pn.redraw(); });
-      x.fillStyle = sel ? '#ffe9b8' : hover ? '#fff4d6' : '#ffffff'; rrect(x, bx, by, 200, 140, 20); x.fill();
-      x.lineWidth = sel ? 6 : 3; x.strokeStyle = wearing ? '#2f9e6e' : '#d9c9a8'; x.stroke();
+      x.fillStyle = sel ? '#3d3658' : hover ? MENU.cardHi : MENU.card; rrect(x, bx, by, 200, 140, 20); x.fill();
+      x.lineWidth = sel ? 6 : 3; x.strokeStyle = wearing ? MENU.teal : sel ? MENU.lilac : MENU.line; x.stroke();
       this._icon(x, it, bx + 100, by + 48);
-      x.textAlign = 'center'; x.fillStyle = '#2b3340'; x.font = `700 21px ${FONT}`; x.fillText((it.theme ? '★ ' : '') + it.name, bx + 100, by + 100);
-      x.font = `500 20px ${FONT}`; x.fillStyle = wearing ? '#2f9e6e' : owned ? '#3d6fb5' : p.tickets >= it.price ? '#b5651d' : '#a0a0a0';
+      x.textAlign = 'center'; x.fillStyle = MENU.text; x.font = `700 21px ${FONT}`; x.fillText((it.theme ? '★ ' : '') + it.name, bx + 100, by + 100);
+      x.font = `500 20px ${FONT}`; x.fillStyle = wearing ? MENU.teal : owned ? MENU.lilac : p.tickets >= it.price ? MENU.amber : MENU.muted;
       x.fillText(wearing ? 'Wearing' : owned ? 'Owned' : `${it.price} tickets`, bx + 100, by + 124);
     });
     if (pages > 1) { btn(x, pn, 'pg-', '‹', 860, 214, 60, 140, () => { this.shopPage = (this.shopPage + pages - 1) % pages; pn.redraw(); }); btn(x, pn, 'pg+', '›', 860, 364, 60, 140, () => { this.shopPage = (this.shopPage + 1) % pages; pn.redraw(); }); }
@@ -230,10 +261,10 @@ export class Menus {
     x.textAlign = 'left';
     if (sel) {
       const owned = P.owns(p, sel.id), wearing = p.look[sel.cat] === sel.id;
-      x.font = `700 30px ${FONT}`; x.fillStyle = '#2b3340'; x.fillText(sel.name, 30, 548);
-      if (!owned) btn(x, pn, 'buy', `Buy for ${sel.price}`, 440, 512, 290, 70, () => { if (P.buy(p, sel.id)) { this.game.audio?.play('buy'); this.game.fx?.celebrate?.(this.fig.getWorldPosition(new V3()).add(new V3(0, 1.2, 0)), p, false); this.game.applyLook?.(); } pn.redraw(); }, { enabled: p.tickets >= sel.price, color: '#e0662f', size: 0.36 });
-      else btn(x, pn, 'wear', wearing ? 'Wearing it' : 'Wear it', 440, 512, 290, 70, () => { P.wear(p, sel.id); this.game.applyLook?.(); pn.redraw(); }, { enabled: !wearing, color: '#2f9e6e', size: 0.36 });
-      if (!owned && p.tickets < sel.price) { x.font = `500 22px ${FONT}`; x.fillStyle = '#8a7a6a'; x.fillText(`${sel.price - p.tickets} more tickets`, 750, 552); }
+      x.font = `700 30px ${FONT}`; x.fillStyle = MENU.text; x.fillText(sel.name, 30, 548);
+      if (!owned) btn(x, pn, 'buy', `Buy for ${sel.price}`, 440, 512, 290, 70, () => { if (P.buy(p, sel.id)) { this.game.audio?.play('buy'); this.game.fx?.celebrate?.(this.fig.getWorldPosition(new V3()).add(new V3(0, 1.2, 0)), p, false); this.game.applyLook?.(); } pn.redraw(); }, { enabled: p.tickets >= sel.price, color: MENU.amber, size: 0.36 });
+      else btn(x, pn, 'wear', wearing ? 'Wearing it' : 'Wear it', 440, 512, 290, 70, () => { P.wear(p, sel.id); this.game.applyLook?.(); pn.redraw(); }, { enabled: !wearing, color: MENU.teal, size: 0.36 });
+      if (!owned && p.tickets < sel.price) { x.font = `500 22px ${FONT}`; x.fillStyle = MENU.muted; x.fillText(`${sel.price - p.tickets} more tickets`, 750, 552); }
     }
   }
   _icon(x, it, cx, cy) {
@@ -244,7 +275,7 @@ export class Menus {
     else {
       const glyph = { hat: '🎩', pet: '🧸', cursor: '✦', trail: '✧', effect: '🎉' }[it.cat] || '•';
       const special = { 'hat-none': '—', 'pet-none': '—', 'trail-none': '—', 'pet-duck': '🐤', 'pet-bunny': '🐰', 'pet-cat': '🐱', 'pet-owl': '🦉', 'pet-goldfish': '🐠', 'pet-dragon': '🐉', 'pet-crab': '🦀', 'pet-bat': '🦇', 'pet-sheep': '🐑', 'hat-paper': '👑', 'hat-party': '🥳', 'hat-witch': '🧙', 'hat-halo': '😇', 'hat-captain': '⚓', 'hat-ears': '🐰', 'hat-flower': '🌸', 'hat-boater': '👒', 'hat-beanie': '🧢', 'cur-star': '★', 'cur-heart': '♥', 'cur-paw': '🐾', 'cur-flower': '✿', 'cur-moon': '☾', 'cur-note': '♪', 'cur-lantern': '🏮', 'cur-shell': '🐚', 'cur-bat': '🦇', 'cur-cloud': '☁', 'cur-dot': '●', 'fx-fireworks': '🎆', 'fx-bubbles': '🫧', 'fx-petals': '🌸', 'fx-stars': '🌠', 'fx-hearts': '💕', 'fx-butterflies': '🦋', 'fx-lanterns': '🏮', 'trail-sparkle': '✨', 'trail-bubbles': '🫧', 'trail-petals': '🌸', 'trail-stars': '⭐', 'trail-rainbow': '🌈', 'trail-embers': '🔥' }[it.id];
-      x.font = `48px ${FONT}, "Segoe UI Emoji", "Noto Color Emoji"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#5a4a3a'; x.fillText(special || glyph, 0, 0);
+      x.font = `48px ${FONT}, "Segoe UI Emoji", "Noto Color Emoji"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = MENU.text; x.fillText(special || glyph, 0, 0);
     }
     x.restore();
   }
@@ -252,10 +283,10 @@ export class Menus {
   // ------------------------------------------------------------------ round panels
   turnBanner(round, b, p) {
     const at = b.kit.toWorld([0, 2.0, -1.0]);
-    this.game.fx?.popup?.(`${p.name}: ${b.info.name}`, at, p, { color: '#ffffff', size: 0.34, life: 2.6, rise: 0.15, quiet: true });
+    this.game.fx?.popup?.(`${p.name}: ${b.info.name}${b.layoutName ? ' · ' + b.layoutName : ''}`, at, p, { color: '#ffffff', size: 0.34, life: 2.6, rise: 0.15, quiet: true });
     this.game.fx?.say?.(b.info.how, at.clone().add(new V3(0, -0.3, 0)));
     if (b.info.ace) this.game.fx?.popup?.('ACE: ' + b.info.ace, at.clone().add(new V3(0, -0.55, 0)), p, { color: '#ffd54f', size: 0.2, life: 3.2, rise: 0.05, quiet: true });
-    if ((p.stats?.turns || 0) < 3 && !p.remote) this.game.fx?.say?.(b.items[0]?.tool ? 'Reach for it and squeeze the grip to hold it' : 'Reach and squeeze to pick up, swing and let go to throw. Or point at a ball and squeeze.', b.kit.toWorld([0.5 * (b.side || 1), 1.35, b.line - 0.4]));
+    if ((p.stats?.turns || 0) < 3 && !p.remote) this.game.fx?.say?.(b.info.tip || (b.items[0]?.tool ? 'Reach for it and squeeze the grip to hold it' : 'Reach and squeeze to pick up, swing and let go to throw. Or point at a ball and squeeze.'), b.kit.toWorld([0.5 * (b.side || 1), 1.35, b.line - 0.4]));
     this.scorecard(round);
   }
   scorecard(round) {
@@ -270,8 +301,8 @@ export class Menus {
   _drawScorecard(x, pn) {
     const r = this.cardRound; if (!r) return;
     const W = pn.cw, H = pn.ch;
-    x.fillStyle = 'rgba(255,250,240,0.96)'; rrect(x, 0, 0, W, H, 26); x.fill(); x.lineWidth = 5; x.strokeStyle = '#c9b48a'; x.stroke();
-    x.fillStyle = '#2b3340'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = `700 30px ${FONT}`;
+    panelBg(x, pn, MENU.line);
+    x.fillStyle = MENU.text; x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = `700 30px ${FONT}`;
     x.fillText(`Booth ${Math.min(r.i + 1, r.size)} of ${r.size}`, 24, 34);
     x.textAlign = 'right'; x.font = `500 24px ${FONT}`; x.fillText('points · aces', W - 24, 34);
     const n = r.size, colW = Math.min(44, (W - 330) / n);
@@ -279,10 +310,10 @@ export class Menus {
       const y = 86 + j * Math.min(62, (H - 100) / r.players.length);
       x.textAlign = 'left'; drawName(x, p, 24, y, 26, 'left');
       r.scores[p.id].forEach((s, i) => {
-        x.textAlign = 'center'; x.font = `${s.ace ? 700 : 500} ${Math.min(22, colW * 0.7)}px ${FONT}`; x.fillStyle = s.ace ? '#e0a800' : '#5a4a3a';
+        x.textAlign = 'center'; x.font = `${s.ace ? 700 : 500} ${Math.min(22, colW * 0.7)}px ${FONT}`; x.fillStyle = s.ace ? MENU.gold : MENU.text;
         x.fillText(s.ace ? '★' : String(s.points), 210 + i * colW, y);
       });
-      x.textAlign = 'right'; x.font = `700 28px ${FONT}`; x.fillStyle = '#2b3340';
+      x.textAlign = 'right'; x.font = `700 28px ${FONT}`; x.fillStyle = MENU.text;
       x.fillText(`${r.total(p)} · ${r.aces(p)}★`, W - 24, y);
     });
   }
@@ -296,11 +327,11 @@ export class Menus {
   _drawPass(x, pn) {
     const p = this.passWho; if (!p) return;
     const W = pn.cw, H = pn.ch;
-    x.fillStyle = '#fffaf0'; rrect(x, 0, 0, W, H, 30); x.fill();
-    x.fillStyle = '#5a4a3a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `500 34px ${FONT}`;
+    panelBg(x, pn, MENU.teal);
+    x.fillStyle = MENU.text; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `500 34px ${FONT}`;
     x.fillText('Pass the headset to', W / 2, 60);
     drawCard(x, p, W / 2 - 220, 92, 440, 110, this.P.titleName(p));
-    btn(x, pn, 'ready', "I'm ready!", W / 2 - 170, 220, 340, 54, () => { this.pass.show(false); this.game.rig.fadeTo(0); const go = this.passGo; this.passGo = null; go?.(); }, { color: '#2f9e6e', size: 0.5 });
+    btn(x, pn, 'ready', "I'm ready!", W / 2 - 170, 220, 340, 54, () => { this.pass.show(false); this.game.rig.fadeTo(0); const go = this.passGo; this.passGo = null; go?.(); }, { color: MENU.teal, size: 0.5 });
   }
 
   // ------------------------------------------------------------------ results
@@ -318,22 +349,22 @@ export class Menus {
   }
   _drawResults(x, pn) {
     const r = this.resRound, W = pn.cw, H = pn.ch;
-    x.fillStyle = '#fffaf0'; rrect(x, 0, 0, W, H, 30); x.fill(); x.lineWidth = 8; x.strokeStyle = '#c9a14a'; x.stroke();
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#2b3340';
-    if (!r) { x.font = `700 56px ${FONT}`; x.fillText('Tonight\'s best', W / 2, 80); x.font = `500 30px ${FONT}`; x.fillStyle = '#7a6a5a'; wrap(x, 'Finish a round to see the podium here.', W / 2, 180, W - 120, 40); return; }
+    panelBg(x, pn, MENU.gold);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = MENU.text;
+    if (!r) { x.font = `700 56px ${FONT}`; x.fillText('Tonight\'s best', W / 2, 80); x.font = `500 30px ${FONT}`; x.fillStyle = MENU.muted; wrap(x, 'Finish a round to see the podium here.', W / 2, 180, W - 120, 40); return; }
     x.font = `700 52px ${FONT}`; x.fillText(`${r.size} booths: ${r.players.length > 1 ? (r.results[0].p.name + ' wins!') : 'round complete!'}`, W / 2, 62);
     r.results.forEach((s, i) => {
       const rowH = Math.min(72, (H - 250) / r.results.length), y = 140 + i * rowH;
       drawCard(x, s.p, 40, y - 30, 340, 62, this.P.titleName(s.p));
-      x.textAlign = 'left'; x.font = `700 34px ${FONT}`; x.fillStyle = '#2b3340';
+      x.textAlign = 'left'; x.font = `700 34px ${FONT}`; x.fillStyle = MENU.text;
       x.fillText(`${s.total} points`, 410, y);
-      x.font = `500 28px ${FONT}`; x.fillStyle = '#b8860b'; x.fillText(`${s.aces} ace${s.aces === 1 ? '' : 's'} ★`, 620, y);
-      x.fillStyle = '#b5651d'; x.fillText(`+${s.bonus} tickets`, 770, y);
-      if (s.titles?.length) { x.fillStyle = '#2f9e6e'; x.font = `500 22px ${FONT}`; x.fillText('New title: ' + s.titles.map(t => t.name).join(', '), 410, y + 26); }
+      x.font = `500 28px ${FONT}`; x.fillStyle = MENU.gold; x.fillText(`${s.aces} ace${s.aces === 1 ? '' : 's'} ★`, 620, y);
+      x.fillStyle = MENU.amber; x.fillText(`+${s.bonus} tickets`, 770, y);
+      if (s.titles?.length) { x.fillStyle = MENU.teal; x.font = `500 22px ${FONT}`; x.fillText('New title: ' + s.titles.map(t => t.name).join(', '), 410, y + 26); }
     });
-    btn(x, pn, 'again', 'Play again', 60, H - 100, 300, 76, () => this.game.startRound(r.size), { color: '#e0662f', size: 0.4 });
+    btn(x, pn, 'again', 'Play again', 60, H - 100, 300, 76, () => this.game.startRound(r.size), { color: MENU.amber, size: 0.4 });
     btn(x, pn, 'home', 'Back to the board', 380, H - 100, 340, 76, () => this.game.goHome(), { size: 0.36 });
-    btn(x, pn, 'shop2', 'Prize shop', 740, H - 100, 220, 76, () => this.game.goShop(), { color: '#9b59b6', size: 0.36 });
+    btn(x, pn, 'shop2', 'Prize shop', 740, H - 100, 220, 76, () => this.game.goShop(), { color: MENU.lilac, size: 0.36 });
   }
 
   // ------------------------------------------------------------------ pocket menu
@@ -350,12 +381,12 @@ export class Menus {
   }
   _drawPocket(x, pn) {
     const g = this.game, W = pn.cw, H = pn.ch, inRound = g.round && g.round.state === 'playing';
-    x.fillStyle = 'rgba(255,250,240,0.97)'; rrect(x, 0, 0, W, H, 30); x.fill();
-    x.fillStyle = '#2b3340'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 44px ${FONT}`; x.fillText('Lantern Fair', W / 2, 50);
+    panelBg(x, pn, MENU.amber);
+    x.fillStyle = MENU.text; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 44px ${FONT}`; x.fillText('Lantern Fair', W / 2, 50);
     const b = (id, label, y, fn, o = {}) => btn(x, pn, id, label, 50, y, W - 100, 62, () => { fn(); if (id !== 'm-' && id !== 'm+') this.pocket.show(false); }, { size: 0.42, ...o });
     b('resume', 'Resume', 90, () => { });
     if (inRound) { b('skip', 'Finish this turn now', 165, () => g.round.skip()); b('end', 'End the round', 240, () => g.endRound()); }
     b('home2', 'Back to the welcome board', inRound ? 315 : 165, () => g.goHome());
-    b('shop3', 'Prize shop', inRound ? 390 : 240, () => g.goShop(), { color: '#9b59b6' });
+    b('shop3', 'Prize shop', inRound ? 390 : 240, () => g.goShop(), { color: MENU.lilac });
   }
 }

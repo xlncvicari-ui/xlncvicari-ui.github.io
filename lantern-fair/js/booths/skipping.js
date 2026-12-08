@@ -7,6 +7,8 @@
 // with the front edge up; each bounce costs speed (more if the angles are off) and tips the front edge down a little
 // (much less when it spins). Below a walking-pace speed, or nose-down, or on a steep path, it sinks.
 // Points: 3 a skip, +2 for a stone that passes the red buoy, +4 for one past the gold buoy. ACE: 9 skips with one stone.
+// Layouts: 0 Open Water, 1 Breakwater (a line of rocks across the water with one gap to skip through: +3 through it),
+// 2 Floating Rings (three rings float on the water: +2 / +2 / +3 for a skip that touches down inside one).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { Booth, botNoise } from './base.js';
 import { velForSpeed } from '../core/throw.js';
@@ -18,6 +20,11 @@ const BETA_MAX = 34 * Math.PI / 180;                      // steepest path that 
 const A_BEST = 18 * Math.PI / 180, A_MIN = -6 * Math.PI / 180, A_MAX = 48 * Math.PI / 180, ROLL_MAX = 38 * Math.PI / 180;
 const BUOYS = [{ z: -3.2, pts: 0, label: '' }, { z: -5.2, pts: 2, label: 'past the red buoy!' }, { z: -7.2, pts: 4, label: 'past the gold buoy!' }];
 const ACE_SKIPS = 9, SKIP_PTS = 3;
+const LAYOUTS = [
+  { name: 'Open Water' },
+  { name: 'Breakwater', wall: { z: -4.6, x0: -0.08, x1: 0.32, pts: 3 } },
+  { name: 'Floating Rings', rings: [{ x: -0.05, z: -2.75, r: 0.36, pts: 2, col: 'red' }, { x: 0.12, z: -4.35, r: 0.32, pts: 2, col: 'gold' }, { x: 0.27, z: -5.95, r: 0.27, pts: 3, col: 'blue' }] },
+];
 const UPV = new V3(0, 1, 0);
 
 export default class StoneSkipping extends Booth {
@@ -27,6 +34,8 @@ export default class StoneSkipping extends Booth {
     items: 3,
     shell: { w: 3.2, d: 11, lane: true, counter: false },
     settleMax: 8,
+    throwZ: -0.6,                   // the trough starts just past the counter line
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
   };
 
   build() {
@@ -65,6 +74,25 @@ export default class StoneSkipping extends Booth {
       k.cyl(0.006, 0.006, TANK_X * 2 - 0.28, [0, WATER_Y + 0.03, b.z], p.cream, { rot: [0, 0, Math.PI / 2], seg: 4 });
     });
     k.sphere(0.04, [0, 1.3, TANK_Z1 - 0.05], p.gold, { glow: true, seg: 8 });
+    const L = this.L = LAYOUTS[this.variant] || LAYOUTS[0];
+    if (L.wall) {
+      // the breakwater: a line of rocks across the water, one gap marked by two flags
+      const W = L.wall;
+      for (let x = -TANK_X + 0.08, i = 0; x < TANK_X; x += 0.19, i++) {
+        if (x > W.x0 - 0.1 && x < W.x1 + 0.1) continue;
+        const r = 0.12 + (i % 3) * 0.025;
+        k.sphere(r, [x, WATER_Y + 0.06, W.z + ((i * 7) % 3 - 1) * 0.04], i % 2 ? p.metal : p.cream, { seg: 9, scale: [1, 1.15, 0.9], collide: true, mat: 'ground' });
+      }
+      for (const x of [W.x0 - 0.04, W.x1 + 0.04]) {
+        k.cyl(0.015, 0.015, 0.55, [x, WATER_Y + 0.3, W.z], p.post, { seg: 6, collide: true, mat: 'wood' });
+        k.cone(0.07, 0.11, [x + 0.05, WATER_Y + 0.52, W.z], p.gold, { rot: [0, 0, -Math.PI / 2], seg: 3 });
+      }
+    }
+    // floating rings: flat on the water (painted, no collider: a stone skims over them)
+    for (const r of L.rings || []) {
+      k.torus(r.r, 0.025, [r.x, WATER_Y + 0.012, r.z], p[r.col], { rot: [Math.PI / 2, 0, 0], seg: 36, tseg: 6, shade: 0, ground: false });
+      k.torus(r.r + 0.035, 0.006, [r.x, WATER_Y + 0.014, r.z], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 36, tseg: 4, ground: false });
+    }
     // the water itself: one see-through surface (drawn by the booth, not part of the merged wood)
     const wg = new THREE.PlaneGeometry(TANK_X * 2, len); wg.rotateX(-Math.PI / 2);
     // trough water from the palette (blue leaning teal), so it suits every fair (the Cloud Isles' own 'sea' is white cloud)
@@ -98,7 +126,7 @@ export default class StoneSkipping extends Booth {
   restQuat() { return this.kit.quatWorld([0, 0, 0]); }
 
   setup() {
-    for (const s of this.stones) { s.skips = 0; s.sunk = false; s.far = 0; s.sinkTo = null; }
+    for (const s of this.stones) { s.skips = 0; s.sunk = false; s.far = 0; s.sinkTo = null; s.gap = false; s.rings = new Set(); }
     this.counts = [];
     this.rip.length = 0; this.drawRipples(0);
   }
@@ -115,6 +143,7 @@ export default class StoneSkipping extends Booth {
       const l = this.kit.toLocal(p);
       if (Math.abs(l.x) > TANK_X || l.z > TANK_Z0 || l.z < TANK_Z1) continue;
       for (let k = 0; k < BUOYS.length; k++) if (l.z < BUOYS[k].z && s.far <= k) s.far = k + 1;
+      if (this.L.wall && !s.gap && l.z < this.L.wall.z && l.x > this.L.wall.x0 && l.x < this.L.wall.x1 && l.y < WATER_Y + 0.4) s.gap = true;
       const r = b.rotation(), q = new Q(r.x, r.y, r.z, r.w);
       const n = UPV.clone().applyQuaternion(q);
       // a spinning stone holds its tilt (gyroscope); without spin it tumbles freely
@@ -153,6 +182,8 @@ export default class StoneSkipping extends Booth {
     b.setLinvel({ x: hd.x * nvh, y: nvy, z: hd.z * nvh }, true);
     b.setTranslation({ x: p.x, y: at.y + STONE_H + 0.002, z: p.z }, true);
     s.skips++;
+    const lt = this.kit.toLocal(at);
+    (this.L.rings || []).forEach((r, i) => { if (!s.rings.has(i) && Math.hypot(lt.x - r.x, lt.z - r.z) < r.r) { s.rings.add(i); this.game.audio?.play('ding', { pos: at, strength: 0.5 }); this.game.fx?.burst?.('sparkle', at, this.pal[r.col]); } });
     this.ripple(at, 0.6 + 0.08 * vh);
     this.game.audio?.play('skip', { pos: at, strength: clamp(vh / 9, 0.25, 1) });
     if (s.skips >= 3) this.game.fx?.popup?.(`${s.skips}`, at.clone().add(new V3(0, 0.25, 0)), this.player);
@@ -201,6 +232,8 @@ export default class StoneSkipping extends Booth {
     if (s.skips) this.award(s.skips * SKIP_PTS, `${s.skips} skip${s.skips === 1 ? '' : 's'}`, at);
     else this.game.fx?.say?.('Plop! Flatter and lower', at);
     for (let k = 1; k < BUOYS.length; k++) if (s.far > k && BUOYS[k].pts) this.award(BUOYS[k].pts, BUOYS[k].label, at.clone().add(new V3(0, 0.15 * k, 0)));
+    if (s.gap) this.award(this.L.wall.pts, 'through the gap!', at.clone().add(new V3(0, 0.5, 0)));
+    for (const i of s.rings) this.award(this.L.rings[i].pts, 'in the ring!', at.clone().add(new V3(0, 0.6 + 0.12 * i, 0)));
     if (s.skips >= ACE_SKIPS) { this.makeAce(at); this.clear(); }
     this.detail = `skips ${this.counts.join(', ')}`;
   }
@@ -221,7 +254,8 @@ export default class StoneSkipping extends Booth {
       await d.grab(side, it, ready);
       // aim down the middle of the trough, a shallow downward path
       const S = 5.8 + 3.4 * Math.min(1, skill / 0.6);          // grown-ups throw hard enough; the skill is in the angles
-      const tgt = this.kit.toWorld([0, WATER_Y, this.line - 3.2]);
+      const L = this.L, aimX = L.wall ? (L.wall.x0 + L.wall.x1) / 2 : L.rings ? L.rings[1].x : 0, aimZ = L.wall ? L.wall.z : L.rings ? L.rings[1].z : this.line - 3.2;
+      const tgt = this.kit.toWorld([aimX, WATER_Y, aimZ]);
       const flat = tgt.clone().sub(h.holdPoint()); flat.y = 0; flat.normalize();
       const down = (4 + (1 - skill) * 8) * Math.PI / 180;
       let v0 = flat.clone().multiplyScalar(Math.cos(down) * S).setY(-Math.sin(down) * S);

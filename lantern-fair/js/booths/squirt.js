@@ -7,17 +7,27 @@
 // real arc; a droplet that passes through the mouth opening fills the column. A perfect stream fills it in 5.5 s.
 // Points: by finish time, 99 x (6.9 s / your time) to the power 2.6 (8 s about 67, 10 s about 38, 12 s about 24); not
 // full after 30 s: up to 35 for how full it got. Releasing the trigger early never costs anything but time.
-// ACE: fill it in 6.9 s or less (a perfect stream from GO takes 5.5 s).
+// Layouts: OPEN WIDE (one fish, still); BOBBING FISH (it bobs up and down and sways a little: keep the stream on the
+// mouth as it moves); TWO MOUTHS (two smaller fish take turns being hungry every 5 s, the hungry one's lantern lit:
+// only water in that mouth counts). Each layout has its own ace time and point curve to match.
+// ACE: fill it in 6.9 s or less on Open Wide (a perfect stream from GO takes 5.5 s); 7.05 s Bobbing Fish; 8.6 s Two Mouths.
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
 
-const FISH = { x: 0, y: 1.38, z: -2.5 };              // centre of the mouth opening (it faces you, +z)
+const FISH_Z = -2.5;                                   // the mouths' plane (they face you, +z)
 const MOUTH_R = 0.05, FACE_R = 0.3;                    // the opening, the fish's face
-const COL = { x: 0.62, z: -2.45, y0: 0.55, h: 1.35, r: 0.11 };   // the glass column with the boat
+const COL = { x: 0.62, z: -2.45, y0: 0.55, h: 1.35, r: 0.11 };   // the glass column with the boat (x, z per layout)
 const V_WATER = 9.5, RATE = 90, SPREAD = 0.008;        // m/s, droplets per second, cone half-width (rad)
 const FILL_N = Math.round(RATE * 5.5);                 // droplets in the mouth to fill the column (a perfect 5.5 s)
-const T_ACE = 6.9, LIMIT = 30, COUNT = 1.8, CURVE = 2.6;           // ace time, time limit, ready-set-go length (s)
+const LIMIT = 30, COUNT = 1.8, CURVE = 2.6;            // time limit, ready-set-go length (s), point curve
+// Layouts: the fish (mouth x, y, size; bob = [up/down m, period s], sway = [side to side m, period s]), Two Mouths' turn
+// length (s), where the column stands, the ace time (s).
+const LAYOUTS = [
+  { name: 'Open Wide', fish: [{ x: 0, y: 1.38, s: 1 }], col: { x: 0.62, z: -2.45 }, tAce: 6.9 },
+  { name: 'Bobbing Fish', fish: [{ x: 0, y: 1.38, s: 1, bob: [0.075, 3.6], sway: [0.045, 5.3] }], col: { x: 0.62, z: -2.45 }, tAce: 7.05, curve: 2.35 },
+  { name: 'Two Mouths', fish: [{ x: -0.46, y: 1.3, s: 0.75 }, { x: 0.46, y: 1.44, s: 0.75 }], swap: 5, col: { x: 0, z: -2.42 }, tAce: 8.6, curve: 2.2 },
+];
 const POOL = 150, DROP_R = 0.0075;
 const GUN_PITCH = -0.3;                                // barrel tipped down from the grip's forward axis (headset: tune)
 const NOZZLE = new V3(0, 0.045, -0.16);                // in the pistol's own frame (barrel along -z)
@@ -27,72 +37,56 @@ const bySkill = (s, [a, b, c]) => s <= 0.6 ? a + (b - a) * clamp((s - 0.25) / 0.
 const rx = a => new Q().setFromAxisAngle(new V3(1, 0, 0), a);
 // scripted players: first-aim error (rad), hand shake (rad, varies turn to turn x0.45 to x1.55), how fast they correct
 // toward where the water lands (1/s), reaction to GO (s)
-const BOT = { bias: [0.045, 0.025, 0.022], shake: [0.02, 0.013, 0.0075], fix: [1.0, 2.2, 3.5], react: [0.55, 0.38, 0.25] };
+const BOT = { bias: [0.045, 0.025, 0.022], shake: [0.02, 0.013, 0.0075], fix: [1.0, 2.2, 3.5], react: [0.55, 0.38, 0.25], lead: [0.2, 0.6, 1] };
 
 export default class SquirtRace extends Booth {
   static info = {
     id: 'squirt', name: 'Squirt Race', icon: 'water',
-    how: 'Pick up the water pistol. On GO, hold the trigger and keep the water in the fish\'s mouth!', ace: `Float the boat to the top in ${T_ACE} s`,
+    how: 'Pick up the water pistol. On GO, hold the trigger and keep the water in the fish\'s mouth!', ace: 'Float the boat to the top in record time',
     items: 1, shell: { w: 2.6, d: 3.0 }, wrap: 1.4,
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
   };
 
   build() {
     const k = this.kit, p = this.pal;
+    const L = this.L = LAYOUTS[this.variant] || LAYOUTS[0];
+    this.col = { ...COL, ...L.col }; this.tAce = L.tAce;
+    const COLX = this.col.x, COLZ = this.col.z;
     this.root.updateMatrixWorld(true);
     this.inv = this.root.matrixWorld.clone().invert();
     this.rootQ = this.kit.quatWorld([0, 0, 0]);
     this.invQ = this.rootQ.clone().invert();
 
-    // ---- the lantern-fish: a round body, fins, a tail, big eyes, the open mouth, a lure with a lantern
-    const fz = FISH.z - 0.33;          // body centre: its face sits just behind the mouth's lips
-    k.sphere(0.36, [FISH.x, FISH.y + 0.05, fz], p.teal, { seg: 24, scale: [1, 0.9, 0.85], collide: true, mat: 'plastic' });
-    k.sphere(0.27, [FISH.x, FISH.y - 0.06, fz + 0.09], p.cream, { seg: 20, scale: [0.9, 0.7, 0.8] });
-    for (const s of [-1, 1]) {
-      k.cone(0.12, 0.22, [s * 0.38, FISH.y - 0.02, fz], p.accent, { rot: [0, 0, -s * 1.9], seg: 4 });
-      k.sphere(0.075, [s * 0.14, FISH.y + 0.2, FISH.z + 0.02], p.white, { seg: 14 });
-      k.sphere(0.042, [s * 0.14, FISH.y + 0.2, FISH.z + 0.08], p.dark, { seg: 10 });
-      k.sphere(0.014, [s * 0.125, FISH.y + 0.225, FISH.z + 0.115], p.white, { seg: 6, glow: true });
-      k.sphere(0.035, [s * 0.2, FISH.y + 0.05, FISH.z - 0.045], p.pink, { seg: 8, scale: [1, 0.6, 0.5] });
+    // ---- the lantern-fish (each a moving part riding a pole): a round body, fins, a tail, big eyes, the open mouth,
+    // and a lure whose lantern glows (brighter as the column fills; on Two Mouths only the hungry fish's is lit)
+    this.fish = L.fish.map((F, i) => this._fish(F, i));
+    // pipes from still fish to the column
+    if (!L.fish.some(F => F.bob)) for (const F of L.fish) {
+      const y = F.y - 0.25 * F.s, z = FISH_Z - 0.28 * F.s, x0 = F.x, x1 = this.col.x, dx = x1 - x0;
+      if (Math.abs(dx) > 0.05) k.cyl(0.025, 0.025, Math.abs(dx) - 0.1, [(x0 + x1) / 2 - Math.sign(dx) * 0.05 * 0 , y, z], p.metal, { rot: [0, 0, Math.PI / 2], seg: 8 });
+      k.cyl(0.025, 0.025, Math.max(0.05, y - this.col.y0 + 0.05), [x1, (y + this.col.y0) / 2, z], p.metal, { seg: 8 });
+      k.cyl(0.025, 0.025, Math.abs(this.col.z - z), [x1, this.col.y0 + 0.02, (z + this.col.z) / 2], p.metal, { rot: [Math.PI / 2, 0, 0], seg: 8 });
     }
-    k.cone(0.2, 0.28, [FISH.x, FISH.y + 0.05, fz - 0.42], p.accent, { rot: [-Math.PI / 2, 0, 0], seg: 4 });
-    k.torus(MOUTH_R + 0.022, 0.024, [FISH.x, FISH.y, FISH.z + 0.01], p.red, { seg: 24 });
-    k.cyl(MOUTH_R + 0.005, MOUTH_R + 0.005, 0.04, [FISH.x, FISH.y, FISH.z - 0.01], p.dark, { rot: [Math.PI / 2, 0, 0], seg: 20 });
-    // the lure: an arching stalk over the head, a lantern at the end that glows brighter as the column fills
-    const stalk = [[0, 0.33, -0.25], [0, 0.45, -0.12], [0, 0.5, 0.02], [0, 0.47, 0.13]];
-    for (let i = 0; i < stalk.length - 1; i++) {
-      const a = new V3(...stalk[i]).add(new V3(FISH.x, FISH.y, FISH.z)), b = new V3(...stalk[i + 1]).add(new V3(FISH.x, FISH.y, FISH.z));
-      const mid = a.clone().add(b).multiplyScalar(0.5), d = b.clone().sub(a);
-      const q = new Q().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize()), e = new THREE.Euler().setFromQuaternion(q, 'YXZ');
-      k.cyl(0.012, 0.012, d.length(), mid.toArray(), p.dark, { rot: [e.x, e.y, e.z], seg: 6 });
-    }
-    this.lureMat = new THREE.MeshBasicMaterial({ color: p.bulb });
-    this.lure = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), this.lureMat);
-    this.lure.position.set(FISH.x, FISH.y + 0.42, FISH.z + 0.13);
-    this.root.add(this.lure);
-    k.cone(0.045, 0.04, [FISH.x, FISH.y + 0.49, FISH.z + 0.13], p.cloth1, { seg: 8 });
-    // a stand under the fish, a pipe from its back to the column
-    k.cyl(0.05, 0.08, FISH.y - 0.25, [FISH.x, (FISH.y - 0.25) / 2, fz], p.post, { seg: 10, collide: true, mat: 'wood' });
-    k.cyl(0.025, 0.025, COL.x - 0.2, [COL.x / 2 + 0.1, FISH.y - 0.25, fz + 0.05], p.metal, { rot: [0, 0, Math.PI / 2], seg: 8 });
-    k.cyl(0.025, 0.025, FISH.y - 0.25 - COL.y0 + 0.05, [COL.x, (FISH.y - 0.25 + COL.y0) / 2, fz + 0.05], p.metal, { seg: 8 });
 
     // ---- the glass column, its finish flag and bell
-    k.cyl(COL.r + 0.03, COL.r + 0.04, 0.08, [COL.x, COL.y0 - 0.04, COL.z], p.trim, { seg: 18, collide: true, mat: 'wood' });
-    k.cyl(0.03, 0.04, COL.y0 - 0.08, [COL.x, (COL.y0 - 0.08) / 2, COL.z], p.post, { seg: 10 });
-    k.torus(COL.r + 0.012, 0.012, [COL.x, COL.y0 + COL.h, COL.z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20 });
-    for (let i = 1; i < 5; i++) k.box(0.05, 0.008, 0.008, [COL.x - COL.r - 0.01, COL.y0 + COL.h * i / 5, COL.z + 0.03], p.white, {});
-    k.cyl(0.006, 0.006, 0.4, [COL.x + COL.r + 0.03, COL.y0 + COL.h + 0.2, COL.z], p.metal, { seg: 6 });
-    k.box(0.16, 0.1, 0.006, [COL.x + COL.r + 0.115, COL.y0 + COL.h + 0.34, COL.z], p.red, {});
-    k.lathe([[0, 0], [0.03, -0.005], [0.05, -0.05], [0.055, -0.06], [0, -0.06]], [COL.x, COL.y0 + COL.h + 0.17, COL.z], p.gold, { seg: 14 });
+    k.cyl(COL.r + 0.03, COL.r + 0.04, 0.08, [COLX, COL.y0 - 0.04, COLZ], p.trim, { seg: 18, collide: true, mat: 'wood' });
+    k.cyl(0.03, 0.04, COL.y0 - 0.08, [COLX, (COL.y0 - 0.08) / 2, COLZ], p.post, { seg: 10 });
+    k.torus(COL.r + 0.012, 0.012, [COLX, COL.y0 + COL.h, COLZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20 });
+    for (let i = 1; i < 5; i++) k.box(0.05, 0.008, 0.008, [COLX - COL.r - 0.01, COL.y0 + COL.h * i / 5, COLZ + 0.03], p.white, {});
+    k.cyl(0.006, 0.006, 0.4, [COLX + COL.r + 0.03, COL.y0 + COL.h + 0.2, COLZ], p.metal, { seg: 6 });
+    k.box(0.16, 0.1, 0.006, [COLX + COL.r + 0.115, COL.y0 + COL.h + 0.34, COLZ], p.red, {});
+    k.lathe([[0, 0], [0.03, -0.005], [0.05, -0.05], [0.055, -0.06], [0, -0.06]], [COLX, COL.y0 + COL.h + 0.17, COLZ], p.gold, { seg: 14 });
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(COL.r, COL.r, COL.h, 20, 1, true),
       new THREE.MeshPhongMaterial({ color: p.glass, shininess: 110, specular: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false }));
-    glass.position.set(COL.x, COL.y0 + COL.h / 2, COL.z);
+    glass.position.set(COLX, COL.y0 + COL.h / 2, COLZ);
     this.root.add(glass);
     this.waterMat = new THREE.MeshLambertMaterial({ color: p.blue, transparent: true, opacity: 0.92 });
     this.water = new THREE.Mesh(new THREE.CylinderGeometry(COL.r - 0.006, COL.r - 0.006, 1, 18).translate(0, 0.5, 0), this.waterMat);
-    this.water.position.set(COL.x, COL.y0, COL.z);
+    this.water.position.set(COLX, COL.y0, COLZ);
     this.root.add(this.water);
-    // a splash board behind the fish, bubbles on the back wall
+    // a splash board behind the fish on two legs (it stands on its own in the open), bubbles painted on it
     k.box(1.4, 1.1, 0.04, [0, 1.35, -2.95], p.blue, { collide: true, mat: 'wood' });
+    for (const sd of [-1, 1]) k.box(0.06, 0.82, 0.06, [sd * 0.62, 0.41, -2.95], p.post, { collide: true, mat: 'wood' });
     for (const [x, y, r] of [[-0.55, 1.7, 0.05], [-0.45, 1.85, 0.03], [0.5, 1.15, 0.04], [-0.6, 1.05, 0.035], [0.35, 1.8, 0.03]]) k.torus(r, 0.006, [x, y, -2.92], p.white, { seg: 12 });
 
     // ---- the paper boat (rides the water up the column)
@@ -102,7 +96,7 @@ export default class SquirtRace extends Booth {
       { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.08, 4), color: p.dark, pos: [0, 0.08, 0] },
       { geom: new THREE.BoxGeometry(0.04, 0.025, 0.003), color: p.red, pos: [0.02, 0.11, 0] },
     ]);
-    this.boat = k.thing(boatGeo, this.game.material(0, 'vertex'), [COL.x, COL.y0, COL.z], { type: 'box', hx: 0.06, hy: 0.02, hz: 0.03, pos: new V3(0, 0.02, 0) }, { kind: 'kinematic' });
+    this.boat = k.thing(boatGeo, this.game.material(0, 'vertex'), [COLX, COL.y0, COLZ], { type: 'box', hx: 0.06, hy: 0.02, hz: 0.03, pos: new V3(0, 0.02, 0) }, { kind: 'kinematic' });
 
     // ---- the water stream: a pool of droplets drawn as one instanced mesh
     this.drops = Array.from({ length: POOL }, () => ({ p: new V3(), v: new V3(), on: false }));
@@ -115,6 +109,52 @@ export default class SquirtRace extends Booth {
     this.onStep(dt => this._step(dt));
     this._show();
   }
+
+  // One lantern-fish, built round its mouth (local origin), scaled by F.s (the mouth keeps its size).
+  _fish(F, i) {
+    const k = this.kit, p = this.pal, s = F.s, parts = [];
+    const S = (r, w = 14) => new THREE.SphereGeometry(r, w, Math.max(6, w * 0.6 | 0));
+    const fz = -0.33 * s;
+    parts.push({ geom: S(0.36 * s, 24), color: i ? p.purple : p.teal, pos: [0, 0.05 * s, fz], scale: [1, 0.9, 0.85] });
+    parts.push({ geom: S(0.27 * s, 20), color: p.cream, pos: [0, -0.06 * s, fz + 0.09 * s], scale: [0.9, 0.7, 0.8] });
+    for (const sd of [-1, 1]) {
+      parts.push({ geom: new THREE.ConeGeometry(0.12 * s, 0.22 * s, 4), color: p.accent, pos: [sd * 0.38 * s, -0.02 * s, fz], rot: [0, 0, -sd * 1.9] });
+      parts.push({ geom: S(0.075 * s), color: p.white, pos: [sd * 0.14 * s, 0.2 * s, 0.02 * s] });
+      parts.push({ geom: S(0.042 * s, 10), color: p.dark, pos: [sd * 0.14 * s, 0.2 * s, 0.08 * s] });
+      parts.push({ geom: S(0.014 * s, 6), color: p.white, pos: [sd * 0.125 * s, 0.225 * s, 0.115 * s], glow: true });
+      parts.push({ geom: S(0.035 * s, 8), color: p.pink, pos: [sd * 0.2 * s, 0.05 * s, -0.045 * s], scale: [1, 0.6, 0.5] });
+    }
+    parts.push({ geom: new THREE.ConeGeometry(0.2 * s, 0.28 * s, 4), color: p.accent, pos: [0, 0.05 * s, fz - 0.42 * s], rot: [-Math.PI / 2, 0, 0] });
+    parts.push({ geom: new THREE.TorusGeometry(MOUTH_R + 0.022, 0.024, 8, 24), color: p.red, pos: [0, 0, 0.01] });
+    parts.push({ geom: new THREE.CylinderGeometry(MOUTH_R + 0.005, MOUTH_R + 0.005, 0.04, 20), color: p.dark, pos: [0, 0, -0.01], rot: [Math.PI / 2, 0, 0] });
+    const stalk = [[0, 0.33, -0.25], [0, 0.45, -0.12], [0, 0.5, 0.02], [0, 0.47, 0.13]].map(v => new V3(...v).multiplyScalar(s));
+    for (let j = 0; j < stalk.length - 1; j++) {
+      const a = stalk[j], b = stalk[j + 1], mid = a.clone().add(b).multiplyScalar(0.5), d = b.clone().sub(a);
+      const e = new THREE.Euler().setFromQuaternion(new Q().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize()), 'YXZ');
+      parts.push({ geom: new THREE.CylinderGeometry(0.012, 0.012, d.length(), 6), color: p.dark, pos: mid.toArray(), rot: [e.x, e.y, e.z] });
+    }
+    parts.push({ geom: new THREE.ConeGeometry(0.045, 0.04, 8), color: p.cloth1, pos: [0, 0.49 * s, 0.13 * s] });
+    // the fish rides a rod down into a sleeve on its pole (so a bobbing fish slides up and down it)
+    const rodTop = -0.25 * s, rodLen = 0.45;
+    parts.push({ geom: new THREE.CylinderGeometry(0.03, 0.03, rodLen, 8), color: p.metal, pos: [0, rodTop - rodLen / 2, fz] });
+    const thing = k.thing(merged(parts), this.game.material(0, 'vertex'), [F.x, F.y, FISH_Z], { type: 'ball', r: 0.3 * s, pos: new V3(0, 0.05 * s, fz) }, { kind: 'kinematic' });
+    const lureMat = new THREE.MeshBasicMaterial({ color: p.bulb });
+    const lure = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), lureMat);
+    lure.position.set(0, 0.42 * s, 0.13 * s);
+    thing.mesh.add(lure);
+    const sleeveTop = F.y + rodTop - rodLen + 0.12 - (F.bob ? F.bob[0] : 0);
+    k.cyl(0.05, 0.08, sleeveTop, [F.x, sleeveTop / 2, FISH_Z + fz], p.post, { seg: 10, collide: true, mat: 'wood' });
+    return { thing, F, lureMat, i };
+  }
+  // where fish i's mouth is (booth-local), now or at a physics time
+  mouthAt(i, t = this.game.phys.time) {
+    const F = this.fish[i].F, m = new V3(F.x, F.y, FISH_Z);
+    if (F.bob) m.y += F.bob[0] * Math.sin(2 * Math.PI * t / F.bob[1]);
+    if (F.sway) m.x += F.sway[0] * Math.sin(2 * Math.PI * t / F.sway[1] + 1.3);
+    return m;
+  }
+  // which fish is hungry (Two Mouths: they take turns on a fixed beat from GO)
+  hungry(t = this.raceTime) { return this.L.swap ? Math.floor(Math.max(0, t) / this.L.swap) % 2 : 0; }
 
   makeItem() {
     const p = this.pal;
@@ -186,8 +226,15 @@ export default class SquirtRace extends Booth {
       }
       if (this.tool.hand && Math.floor(this.turnTime * 10) !== this._buzz) { this._buzz = Math.floor(this.turnTime * 10); this.tool.hand.pulse(0.12, 25); }
     } else this.emit = 0;
+    // the fish (bobbing ones move)
+    const now = this.game.phys.time;
+    for (const f of this.fish) if (f.F.bob || f.F.sway) {
+      const m = this.mouthAt(f.i, now + dt);
+      f.thing.body.wakeUp(); f.thing.body.setNextKinematicTranslation(this._w(m)); f.thing.body.setNextKinematicRotation(this.rootQ);
+    }
+    const mouths = this.fish.map(f => this.mouthAt(f.i, now)), want = this.hungry();
     // flying droplets
-    const mz = FISH.z + 0.01;
+    const mz = FISH_Z + 0.01;
     for (const d of this.drops) {
       if (!d.on) continue;
       const pz = d.p.z, py = d.p.y, px = d.p.x;
@@ -195,14 +242,17 @@ export default class SquirtRace extends Booth {
       d.p.addScaledVector(d.v, dt);
       if (pz > mz && d.p.z <= mz) {
         const k = (pz - mz) / (pz - d.p.z), x = px + (d.p.x - px) * k, y = py + (d.p.y - py) * k;
-        const off = Math.hypot(x - FISH.x, y - FISH.y);
-        if (off < 1.2) {           // where the water crosses the fish's face plane (what a player watches)
+        const hm = mouths[want], offs = mouths.map(m => Math.hypot(x - m.x, y - m.y));
+        if (Math.hypot(x - hm.x, y - hm.y) < 1.2) {   // where the water crosses the hungry fish's face plane (what a player watches)
           if (this.hits.length > 40) this.hits.shift();
-          this.hits.push({ x: x - FISH.x, y: y - FISH.y, t: this.turnTime }); this.hitN++;
+          this.hits.push({ x: x - hm.x, y: y - hm.y, t: this.turnTime }); this.hitN++;
         }
-        if (off < FACE_R + 0.1) {
+        const fi = offs.findIndex((o, j) => o < (FACE_R + 0.1) * this.fish[j].F.s);
+        if (fi >= 0) {
           d.on = false;
-          if (off < MOUTH_R) { if (running) this._gulp(); }
+          const off = offs[fi];
+          if (off < MOUTH_R && fi === want) { if (running) this._gulp(); }
+          else if (off < MOUTH_R && running && this.turnTime - (this._nope || 0) > 1.2) { this._nope = this.turnTime; this.game.fx?.say?.('Not that one: the lit one is hungry!', this._w(new V3(x, y + 0.35, mz))); }
           else if (this.turnTime - this.lastFx > 0.12) { this.lastFx = this.turnTime; this.game.fx?.burst?.('splash', this._w(new V3(x, y, mz + 0.03)), this.pal.white); this.game.audio?.play('drip', { pos: this._w(new V3(x, y, mz)), strength: 0.25 }); }
           continue;
         }
@@ -212,7 +262,7 @@ export default class SquirtRace extends Booth {
     // the boat bobs on the water
     const top = COL.y0 + COL.h * clamp(this.fill, 0, 1);
     this.boat.body.wakeUp();    // a resting kinematic body falls asleep and stops following its targets
-    this.boat.body.setNextKinematicTranslation(this._w(new V3(COL.x, top + 0.004 * Math.sin(this.turnTime * 3), COL.z)));
+    this.boat.body.setNextKinematicTranslation(this._w(new V3(this.col.x, top + 0.004 * Math.sin(this.turnTime * 3), this.col.z)));
     this.boat.body.setNextKinematicRotation(this.rootQ.clone().multiply(new Q().setFromAxisAngle(new V3(0, 0, 1), 0.06 * Math.sin(this.turnTime * 2.3))));
   }
   _w(v) { return v.clone().applyMatrix4(this.root.matrixWorld); }
@@ -220,20 +270,20 @@ export default class SquirtRace extends Booth {
   _gulp() {
     this.inN++;
     this.fill = this.inN / FILL_N;
-    if (this.turnTime - this.lastFx > 0.25) { this.lastFx = this.turnTime; this.game.audio?.play('splash', { pos: this._w(new V3(COL.x, COL.y0 + COL.h * this.fill, COL.z)), strength: 0.2 }); }
+    if (this.turnTime - this.lastFx > 0.25) { this.lastFx = this.turnTime; this.game.audio?.play('splash', { pos: this._w(new V3(this.col.x, COL.y0 + COL.h * this.fill, this.col.z)), strength: 0.2 }); }
     if (this.fill >= 1 && this.doneT < 0) this._finish();
   }
 
   _finish() {
     const t = this.raceTime;
     this.doneT = t;
-    const at = this._w(new V3(COL.x, COL.y0 + COL.h + 0.3, COL.z));
+    const at = this._w(new V3(this.col.x, COL.y0 + COL.h + 0.3, this.col.z));
     this.game.audio?.play('bell', { pos: at, strength: 1 });
     this.game.fx?.burst?.('confetti', at, this.pal.gold);
     this.log.push({ ev: 'full', t: +t.toFixed(2) });
-    if (t <= T_ACE) { this.makeAce(at); this.detail = `Full in ${t.toFixed(1)} s!`; }
+    if (t <= this.tAce) { this.makeAce(at); this.detail = `Full in ${t.toFixed(1)} s!`; }
     else {
-      const pts = clamp(Math.round(99 * (T_ACE / t) ** CURVE), 1, 99);
+      const pts = clamp(Math.round(99 * (this.tAce / t) ** (this.L.curve || CURVE)), 1, 99);
       this.award(pts, `${t.toFixed(1)} s`, at);
       this.detail = `Full in ${t.toFixed(1)} s`;
     }
@@ -262,7 +312,7 @@ export default class SquirtRace extends Booth {
         this.ended = true;
         this.game.audio?.play('buzzer', { pos: this.kit.toWorld([0, 1.6, -1]) });
         const pts = Math.round(35 * clamp(this.fill, 0, 1));
-        if (pts > 0) this.award(pts, `${Math.round(this.fill * 100)}% full`, this._w(new V3(COL.x, COL.y0 + COL.h * this.fill + 0.2, COL.z)));
+        if (pts > 0) this.award(pts, `${Math.round(this.fill * 100)}% full`, this._w(new V3(this.col.x, COL.y0 + COL.h * this.fill + 0.2, this.col.z)));
         this.detail = `Filled ${Math.round(this.fill * 100)}% in ${LIMIT} s`;
         this.later(1.0, () => this.clear());
       }
@@ -282,7 +332,8 @@ export default class SquirtRace extends Booth {
     this.dropMesh.instanceMatrix.needsUpdate = true;
     const f = clamp(this.fill, 0, 1);
     this.water.scale.y = Math.max(0.001, f * COL.h);
-    this.lureMat.color.set(this.pal.dark).lerp(new THREE.Color(this.pal.bulb), 0.25 + 0.75 * f);
+    const hw = this.hungry(), blink = this.L.swap && this.raceTime >= 0 ? 0.85 + 0.15 * Math.sin(this.turnTime * 9) : 1;
+    for (const fh of this.fish) fh.lureMat.color.set(this.pal.dark).lerp(new THREE.Color(this.pal.bulb), this.L.swap ? (fh.i === hw ? blink : 0.12) : 0.25 + 0.75 * f);
   }
 
   afterThrow(item) { if (item === this.tool) this.toTray(item); }
@@ -292,7 +343,7 @@ export default class SquirtRace extends Booth {
     this.toTray(t);
     super.finish();
   }
-  aimTargets() { return [this._w(new V3(FISH.x, FISH.y, FISH.z))]; }
+  aimTargets() { return this.fish.map(f => this._w(this.mouthAt(f.i))); }
 
   // ------------------------------------------------------------------ a scripted player
   // Picks up the pistol, aims a little above the mouth (the stream arcs), squeezes on GO and holds the trigger, nudging
@@ -300,12 +351,12 @@ export default class SquirtRace extends Booth {
   async bot(d, skill = 0.7, rnd = Math.random) {
     const turn = this.turnId, alive = () => this.turnId === turn && this.state === 'play';
     const g = gaussOf(rnd);
-    const P = { bias: bySkill(skill, BOT.bias), shake: bySkill(skill, BOT.shake) * (0.45 + 1.1 * rnd()), fix: bySkill(skill, BOT.fix), react: bySkill(skill, BOT.react) };
+    const P = { bias: bySkill(skill, BOT.bias), shake: bySkill(skill, BOT.shake) * (0.45 + 1.1 * rnd()), fix: bySkill(skill, BOT.fix), react: bySkill(skill, BOT.react), lead: clamp(bySkill(skill, BOT.lead), 0, 1) };
     const side = this.side === -1 ? 'left' : 'right', sx = this.side === -1 ? -1 : 1;
     const handAt = new V3(0.16 * sx, 1.32, this.line - 0.28);
-    const holdQ = rx(GUN_PITCH), target = new V3(FISH.x, FISH.y, FISH.z);
-    // the barrel direction that sends water through the mouth from here (low arc), and the hand pose that points it
-    const aimDir = () => {
+    const holdQ = rx(GUN_PITCH);
+    // the barrel direction that sends water through a point from here (low arc), and the hand pose that points it
+    const aimDir = target => {
       const p0 = handAt.clone().add(NOZZLE.clone().applyQuaternion(holdQ));
       const dx = target.x - p0.x, dz = target.z - p0.z, dy = target.y - p0.y, x = Math.hypot(dx, dz), v2 = V_WATER * V_WATER;
       const disc = v2 * v2 - 9.81 * (9.81 * x * x + 2 * dy * v2);
@@ -313,30 +364,36 @@ export default class SquirtRace extends Booth {
       return { yaw: Math.atan2(-dx, -dz), pitch: ang };
     };
     const handQ = (yaw, pitch) => this.rootQ.clone().multiply(new Q().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'))).multiply(holdQ.clone().invert());
-    const ideal = aimDir();
-    let yaw = ideal.yaw + P.bias * g(), pitch = ideal.pitch + P.bias * g();
+    // where it aims: the hungry mouth (noticed a reaction time after it changes), led by the water's flight time on a
+    // moving fish, plus its own aim error, which it corrects by watching where the water lands
+    let tgt = 0, offYaw = P.bias * g(), offPitch = P.bias * g();
+    const aimAt = () => aimDir(this.mouthAt(tgt, this.game.phys.time + 0.3 * P.lead));
+    const first = aimAt();
     await d.grab(side, this.tool, this.kit.toWorld(handAt));
-    await d.move(side, this.kit.toWorld(handAt), 0.4, handQ(yaw, pitch));
+    await d.move(side, this.kit.toWorld(handAt), 0.4, handQ(first.yaw + offYaw, first.pitch + offPitch));
     // shake: slow sine waves per axis
     const waves = [0, 1].map(() => [0, 1, 2].map(() => ({ f: 0.6 + rnd() * 3.5, ph: rnd() * 6.3, a: 0.4 + rnd() * 0.6 })));
     const shake = t => waves.map(ax => ax.reduce((s, w) => s + w.a * Math.sin(w.f * 6.283 * t + w.ph), 0) * P.shake / 1.3);
     const reactAt = () => this.tGo >= 0 ? this.tGo + Math.max(0.15, P.react + 0.08 * g()) : Infinity;
-    let fireAt = Infinity, seenHits = 0;
+    let fireAt = Infinity, seenHits = 0, noticeLag = Math.max(0.15, P.react + 0.08 * g());
     await d.custom(side, (h, t, dt) => {
       if (!alive()) { h.trigger = 0; return true; }
       if (fireAt === Infinity && this.tGo >= 0) fireAt = reactAt();
       const firing = this.turnTime >= fireAt && this.doneT < 0 && !this.ended;
       h.trigger = firing ? 1 : 0;
-      // watch the last splashes and nudge toward the mouth
-      if (firing && this.hitN > seenHits) {
+      // Two Mouths: switch target a reaction time after the other fish lights up, with a fresh (smaller) aim error
+      const seen = this.L.swap ? this.hungry(this.raceTime - noticeLag) : 0;
+      if (seen !== tgt) { tgt = seen; offYaw = (tgt ? 0.45 : 0.3) * P.bias * g() + 0.5 * offYaw; offPitch = 0.4 * P.bias * g() + 0.6 * offPitch; noticeLag = Math.max(0.15, P.react + 0.08 * g()); seenHits = this.hitN + 6; }
+      // watch the last splashes (round the hungry mouth) and nudge toward it
+      if (firing && tgt === this.hungry() && this.hitN > seenHits) {
         const recent = this.hits.slice(-8), mx = recent.reduce((s, q) => s + q.x, 0) / recent.length, my = recent.reduce((s, q) => s + q.y, 0) / recent.length;
-        const dist = this.line - FISH.z;
-        yaw += clamp(mx / dist, -0.05, 0.05) * P.fix * dt;
-        pitch -= clamp(my / dist, -0.05, 0.05) * P.fix * dt;
+        const dist = this.line - FISH_Z;
+        offYaw += clamp(mx / dist, -0.05, 0.05) * P.fix * dt;
+        offPitch -= clamp(my / dist, -0.05, 0.05) * P.fix * dt;
         seenHits = this.hitN;
       }
-      const [sy, sp] = shake(t);
-      h.quat.copy(handQ(yaw + sy, pitch + sp));
+      const a = aimAt(), [sy, sp] = shake(t);
+      h.quat.copy(handQ(a.yaw + offYaw + sy, a.pitch + offPitch + sp));
       h.pos.copy(this.kit.toWorld(handAt));
       h.aimPos.copy(h.pos); h.aimQuat.copy(h.quat);
       return this.doneT >= 0 || this.ended;

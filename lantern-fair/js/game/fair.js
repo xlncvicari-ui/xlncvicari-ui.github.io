@@ -5,6 +5,7 @@
 import { THREE, V3, Q, rng, HEADLESS, makeCanvas, rrect, FONT } from '../core/util.js';
 import { Kit, paint } from '../core/kit.js';
 import { mergeGeometries } from '../../lib/addons/BufferGeometryUtils.js';
+import { planDistricts, buildDistricts, FAIR_RADIUS } from './districts.js';
 
 export const OVAL = { a: 21, b: 16 };   // booth ring (x and z half-widths, metres)
 export const SPAWN = { pos: new V3(0, 0, 6.4), yaw: 0 };          // facing -Z: the welcome board, the wheel behind it
@@ -43,26 +44,66 @@ export class Fair {
   async build(BoothClasses) {
     this._sky(); this._lights(); this._ground();
     const ids = Object.keys(BoothClasses);
-    const slots = boothSlots(ids.length);
+    this.plan = planDistricts(BoothClasses);
+    const slots = ids.map(id => this.plan.slots[id]);
+    this.classes = BoothClasses;
     ids.forEach((id, i) => {
-      const before = new Set(this.game.scene.children);
-      const b = new BoothClasses[id](this.game, slots[i]);
-      try { b.init(); } catch (e) { console.error('booth failed to build:', id, e); this.game.scene.remove(b.root); return; }
-      b.dyn = this.game.scene.children.filter(c => !before.has(c) && c !== b.root);
+      const b = this._make(id, slots[i], this.variantFor(id));
+      if (!b) return;
       b.number = this.booths.length + 1;
       this.booths.push(b);
     });
     this.slots = slots;
     this._farSigns();
-    this._betweenBooths(slots);
+    this.seats = [];
+    buildDistricts(this, this.plan);
     this._center();
     this._scenery();
     return this;
   }
   booth(id) { return this.booths.find(b => b.info.id === id); }
 
+  // Free play shows today's layouts (they change every day); rounds draw their own (Round asks setVariants).
+  variantFor(id) {
+    const n = this.classes[id]?.info?.variants || 1, day = Math.floor(Date.now() / 864e5);
+    let h = day * 31; for (const c of id + this.theme.id) h = (h * 33 + c.charCodeAt(0)) >>> 0;
+    return h % n;
+  }
+  _make(id, slot, variant = 0) {
+    const g = this.game, before = new Set(g.scene.children), steps = new Set(g.phys.preStep);
+    const b = new this.classes[id](g, { ...slot, variant });
+    g.phys.owner = b;
+    try { b.init(); }
+    catch (e) { console.error('booth failed to build:', id, e); g.phys.owner = null; b.dyn = []; b._steps = []; b.dispose(); return null; }
+    finally { g.phys.owner = null; }
+    b.dyn = g.scene.children.filter(c => !before.has(c) && c !== b.root);
+    b._steps = [...g.phys.preStep].filter(f => !steps.has(f));
+    // a booth's per-step work (turntables, swings, flight) only runs while you're near it or it's being played
+    if (!g.headless) b._steps = b._steps.map(fn => { g.phys.preStep.delete(fn); const w = (dt, t) => { if (b._near !== false || b.state === 'play' || b.state === 'wrap') fn(dt, t); }; g.phys.preStep.add(w); return w; });
+    return b;
+  }
+  // Rebuild booths in new layouts: { id: variant }. Booths being played are left alone.
+  setVariants(map) {
+    let changed = 0;
+    for (const [id, v] of Object.entries(map)) {
+      const i = this.booths.findIndex(b => b.info.id === id);
+      if (i < 0) continue;
+      const old = this.booths[i];
+      if (old.variant === v || old.state === 'play' || old.state === 'wrap') continue;
+      old.dispose();
+      const nb = this._make(id, old.slot, v);
+      if (!nb) continue;
+      nb.number = old.number; nb._near = undefined;
+      this.booths[i] = nb;
+      this.game.menus?.tagFor?.(nb);
+      changed++;
+    }
+    if (changed) this.game.booths = this.booths;
+    return changed;
+  }
+
   // Teleport rule: you can walk the plaza and the boardwalk in front of the booths, not behind them.
-  walkable(p) { const e = (p.x / (OVAL.a + 1.2)) ** 2 + (p.z / (OVAL.b + 1.2)) ** 2; return e < 1; }
+  walkable(p) { return Math.hypot(p.x, p.z) < FAIR_RADIUS - 3; }
 
   // ------------------------------------------------------------------ sky, light, ground
   _sky() {
@@ -107,8 +148,6 @@ export class Fair {
     for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), n = 0.5 + 0.5 * Math.sin(x * 0.31 + Math.cos(z * 0.23) * 2) * Math.cos(z * 0.27); const c = base.clone().lerp(alt, n); col.setXYZ(i, c.r, c.g, c.b); }
     k.parts.push(ground);
     // the walkway ring in front of the booths, and the plaza disc
-    const ring = new THREE.RingGeometry(0.74, 1.04, 72, 1).rotateX(-Math.PI / 2); ring.scale(OVAL.a, 1, OVAL.b); ring.translate(0, 0.012, 0);
-    k.parts.push(paint(ring, this.theme.style === 'cloud' ? 0xf3ead8 : this.theme.style === 'gothic' ? 0x55505e : 0xd8b88c, { ground: false }));
     const plaza = new THREE.CircleGeometry(7.5, 48).rotateX(-Math.PI / 2); plaza.translate(0, 0.014, 0);
     k.parts.push(paint(plaza, this.theme.style === 'cloud' ? 0xfbf6ee : this.theme.style === 'gothic' ? 0x5e5868 : 0xe6c79c, { ground: false }));
     // a two-tone tile ring round the plaza
@@ -199,7 +238,7 @@ export class Fair {
     k.cone(0.5, 0.9, [0, 9.8, 0], p.cloth1, { seg: 12 });
     k.sphere(0.2, [0, 10.35, 0], p.gold, { glow: true, seg: 10 });
     // benches round the pole
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = Math.sin(a) * 2.4, z = Math.cos(a) * 2.4; k.box(1.4, 0.08, 0.45, [x, 0.45, z], p.wood, { rot: [0, a, 0], collide: true }); k.box(1.4, 0.4, 0.06, [x + Math.sin(a) * 0.22, 0.7, z + Math.cos(a) * 0.22], p.wood, { rot: [0, a, 0] }); for (const s of [-1, 1]) k.box(0.08, 0.45, 0.4, [x + Math.cos(a) * s * 0.6, 0.22, z - Math.sin(a) * s * 0.6], p.metal, { rot: [0, a, 0] }); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = Math.sin(a) * 2.4, z = Math.cos(a) * 2.4; k.box(1.4, 0.08, 0.45, [x, 0.45, z], p.wood, { rot: [0, a, 0], collide: true }); this.seats.push({ pos: new V3(x, 0, z), yaw: a + Math.PI, h: 0.48, kind: 'bench' }); k.box(1.4, 0.4, 0.06, [x + Math.sin(a) * 0.22, 0.7, z + Math.cos(a) * 0.22], p.wood, { rot: [0, a, 0] }); for (const s of [-1, 1]) k.box(0.08, 0.45, 0.4, [x + Math.cos(a) * s * 0.6, 0.22, z - Math.sin(a) * s * 0.6], p.metal, { rot: [0, a, 0] }); }
     k.commit();
     this._wheel(new V3(0, 0, -9.5));
   }
@@ -212,6 +251,7 @@ export class Fair {
     base.box(5, 0.3, 3, [at.x, 0.15, at.z], p.trim, { collide: true });
     base.commit();
     const wheel = new THREE.Group(); wheel.position.set(at.x, AX, at.z); this.root.add(wheel);
+    this.wheel = { group: wheel, at, R, AX, n: 12, speed: 0.035, gondola: i => { const a = wheel.rotation.z + i / 12 * Math.PI * 2; return new V3(at.x + Math.sin(a) * R, AX + Math.cos(a) * R, at.z); } };
     const wk = new Kit(this.game, wheel, null);
     for (const s of [-0.7, 0.7]) {
       wk.torus(R, 0.08, [0, 0, s], p.cloth1, { seg: 48, tseg: 6 });
@@ -230,7 +270,7 @@ export class Fair {
     this.root.add(gon);
     const m = new THREE.Matrix4();
     this.anim.push(dt => {
-      wheel.rotation.z += dt * 0.035;
+      wheel.rotation.z += dt * this.wheel.speed;
       for (let i = 0; i < n; i++) { const a = wheel.rotation.z + i / n * Math.PI * 2; m.makeTranslation(at.x + Math.sin(a) * R, AX + Math.cos(a) * R, at.z); gon.setMatrixAt(i, m); }
       gon.instanceMatrix.needsUpdate = true;
     });
@@ -253,7 +293,9 @@ export class Fair {
       }
     };
     // a ring of trees behind the booths
-    for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2 + r() * 0.1, rr = 1.55 + r() * 0.2; tree(Math.sin(a) * OVAL.a * rr, Math.cos(a) * OVAL.b * rr, 0.9 + r() * 0.5); }
+    // trees round the edge of the fair, and a few between the districts
+    for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2 + r() * 0.08, rr = FAIR_RADIUS - 5 + r() * 4; tree(Math.sin(a) * rr, Math.cos(a) * rr, 0.9 + r() * 0.5); }
+    for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) for (const rr of [16, 30]) tree(Math.sin(a) * rr + (r() - 0.5) * 2, Math.cos(a) * rr + (r() - 0.5) * 2, 0.8 + r() * 0.4);
     if (st === 'boardwalk') {
       const sea = new THREE.Mesh(new THREE.CircleGeometry(440, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: this.theme.water }));
       sea.position.y = -0.4; this.root.add(sea);
@@ -271,8 +313,8 @@ export class Fair {
       for (let i = 0; i < 12; i++) k.box(1.2, 1.8, 0.2, [mx - 10 + (i % 6) * 4, 8 + Math.floor(i / 6) * 5, mz + 5.1], 0xffb15c, { glow: true });
       const moon = new THREE.Mesh(new THREE.SphereGeometry(14, 24, 16), new THREE.MeshBasicMaterial({ color: 0xf4f0dc, fog: false }));
       moon.position.copy(new V3(...this.theme.sky.sunDir).normalize().multiplyScalar(380)); this.root.add(moon);
-      for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2; k.box(0.06, 1.2, 0.06, [Math.sin(a) * 44, 0.6, Math.cos(a) * 34], 0x1e1a26); }
-      for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2; k.cone(0.06, 0.2, [Math.sin(a) * 44, 1.3, Math.cos(a) * 34], 0x1e1a26, { seg: 4 }); }
+      for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2; k.box(0.06, 1.2, 0.06, [Math.sin(a) * (FAIR_RADIUS - 1), 0.6, Math.cos(a) * (FAIR_RADIUS - 1)], 0x1e1a26); }
+      for (let i = 0; i < 45; i++) { const a = i / 45 * Math.PI * 2; k.cone(0.06, 0.2, [Math.sin(a) * (FAIR_RADIUS - 1), 1.3, Math.cos(a) * (FAIR_RADIUS - 1)], 0x1e1a26, { seg: 4 }); }
     } else {
       // the island's rocky underside, a sea of clouds below, small floating islands, balloons
       k.cone(60, 40, [0, -20.05, 0], 0x9a8a7a, { seg: 24, rot: [Math.PI, 0, 0] });
@@ -294,13 +336,20 @@ export class Fair {
   // ------------------------------------------------------------------ per frame
   update(dt, head) {
     for (const f of this.anim) f(dt);
+    // embers rising from the campfires
+    if (this.fires?.length && this.game.fx?.add) {
+      this._ember = (this._ember || 0) - dt;
+      if (this._ember <= 0) { this._ember = 0.09; for (const c of this.fires) if (c.distanceTo(head) < 30) this.game.fx.add({ pos: c.clone().add(new V3((Math.random() - 0.5) * 0.3, 0.5, (Math.random() - 0.5) * 0.3)), vel: new V3((Math.random() - 0.5) * 0.15, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.15), life: 1.6, size: 0.03, color: Math.random() < 0.5 ? '#ffb04a' : '#ffe08a', shape: 'dot', flicker: 0.7, wobble: 0.3, drag: 0.3 }); }
+    }
     const playing = this.game.round?.state === 'playing';
     for (const b of this.booths) {
       const d = b.root.position.distanceTo(head);
-      const near = d < this.dynRange || b.state === 'play' || b.state === 'wrap' || b.remote;
+      const near = !!(d < this.dynRange || b.state === 'play' || b.state === 'wrap' || b.remote);
       if (b._near !== near) { b._near = near; for (const o of b.dyn) o.visible = near; if (b.tray) b.tray.visible = near; }
-      if (b.sign?.mesh) b.sign.mesh.visible = d < SIGN_RANGE || b.state === 'play' || b.state === 'wrap' || b.state === 'done' && d < 14 || b.remote;
+      if (b.sign?.mesh) b.sign.mesh.visible = !!(d < SIGN_RANGE || b.state === 'play' || b.state === 'wrap' || (b.state === 'done' && d < 14) || b.remote);
       if (b.tag?.mesh) b.tag.mesh.visible = d < TAG_RANGE && !playing;
+      // played in free play and now left behind: a new layout for next time
+      if (b.freshNeeded && d > 12 && b.state !== 'play' && b.state !== 'wrap') { const n = b.info.variants || 1; b.freshNeeded = false; if (n > 1) { this.setVariants({ [b.info.id]: (b.variant + 1 + Math.floor(Math.random() * (n - 1))) % n }); break; } }
     }
   }
 }

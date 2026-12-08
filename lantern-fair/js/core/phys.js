@@ -24,9 +24,9 @@ export const MATERIALS = {
 };
 
 // Collision groups (16-bit membership << 16 | 16-bit filter).
-export const G = { STATIC: 1, PROP: 2, ITEM: 4, HELD: 8, TOOL: 16, SENSOR: 32 };
+export const G = { STATIC: 1, PROP: 2, ITEM: 4, HELD: 8, TOOL: 16, SENSOR: 32, PLAYER: 64 };
 export const groups = (member, filter) => ((member & 0xffff) << 16) | (filter & 0xffff);
-export const GROUP_STATIC = groups(G.STATIC, G.PROP | G.ITEM | G.TOOL);
+export const GROUP_STATIC = groups(G.STATIC, G.PROP | G.ITEM | G.TOOL | G.PLAYER);   // walking players slide along static scenery
 export const GROUP_PROP = groups(G.PROP, G.STATIC | G.PROP | G.ITEM | G.TOOL);
 export const GROUP_ITEM = groups(G.ITEM, G.STATIC | G.PROP | G.ITEM | G.TOOL);
 export const GROUP_HELD = groups(G.HELD, 0);                         // a held ball passes through everything
@@ -46,6 +46,7 @@ export class Phys {
     this.onSound = null;         // (soundName, strength 0..1, position, info) -> void
     this.onCollide = null;       // (infoA, infoB, started) -> void for sensors
     this.acc = 0;
+    this.owner = null;           // while a booth is being built, everything made is marked as its own (for rebuilds)
     this.time = 0;               // physics clock (seconds)
     this.lastSound = new Map();
   }
@@ -119,7 +120,7 @@ export class Phys {
   }
 
   // shape: { type, ...dims, pos?: V3 (offset in body), quat?: Q }
-  _attach(shape, body, { mat = 'wood', owner = null, tag = null, group = GROUP_STATIC, sensor = false, density = 1, events = true, worldPos, worldQuat } = {}) {
+  _attach(shape, body, { mat = 'wood', owner = this.owner, tag = null, group = GROUP_STATIC, sensor = false, density = 1, events = true, worldPos, worldQuat } = {}) {
     const m = MATERIALS[mat] || MATERIALS.wood;
     const d = this._desc(shape)
       .setFriction(shape.friction ?? m.friction)
@@ -152,6 +153,7 @@ export class Phys {
     t.setTranslation(pos.x, pos.y, pos.z).setLinearDamping(linDamp).setAngularDamping(angDamp).setCcdEnabled(ccd).setCanSleep(sleep);
     if (quat) t.setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w });
     const b = this.world.createRigidBody(t);
+    owner = owner ?? this.owner;
     const list = Array.isArray(shapes) ? shapes : [shapes];
     const cols = list.map(s => this._attach(s, b, { mat: s.mat || mat, owner, tag, group, density }));
     if (mass != null) {
@@ -167,6 +169,19 @@ export class Phys {
   link(body, obj) { this.links.push({ body, obj }); }
   unlink(body) { this.links = this.links.filter(l => l.body !== body); }
 
+  // Take away every collider and body a booth made (rebuilding it in another layout).
+  removeOwned(owner) {
+    const bodies = new Set(), loose = [];
+    for (const [h, inf] of this.info) {
+      if (inf.owner !== owner) continue;
+      const c = inf.collider, p = c?.parent?.();
+      if (p) bodies.add(p); else if (c) loose.push(c);
+      this.info.delete(h);
+    }
+    for (const b of this.world.bodies.getAll?.() || []) if (b.userData?.owner === owner) bodies.add(b);
+    for (const b of bodies) { this.unlink(b); try { this.world.removeRigidBody(b); } catch { } }
+    for (const c of loose) { try { this.world.removeCollider(c, false); } catch { } }
+  }
   remove(body) {
     this.unlink(body);
     for (const c of body.userData?.cols || []) this.info.delete(c.handle);

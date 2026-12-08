@@ -3,36 +3,97 @@
 // The way to beat it is a soft lob that lands on the BACK wall of the basket (the upper, far side), rolls down and dies.
 // Here it's all shown openly: the basket leans toward you, the bottom is a bouncy board, the slatted wicker walls soak up
 // a ball, and every ball that stays in makes the next one easier (it soaks up the bounce, like the real demo trick).
-// Points: 24 a ball that stays in. ACE: all four balls in the basket.
+// Points: 24 a ball that stays in (near / far baskets 20 / 28 in Two Baskets). ACE: all four balls stay in.
+// Layouts: 0 Bushel (one basket), 1 Two Baskets (a near one leaning less and a far one leaning more: pick your basket),
+// 2 Over the Hedge (the basket sits lower and farther back behind a low hedge: loft it over, then onto the back wall).
 import { RAPIER, V3, Q } from '../core/util.js';
 import { Booth } from './base.js';
 
-const RB = 0.16, RT = 0.23, DEP = 0.3, WALL = 0.02;    // bottom radius, top radius, depth, slat thickness (m)
-const OPEN = [0, 1.0, -2.55];                           // centre of the basket's mouth (booth-local)
+const RB = 0.16, RT = 0.27, DEP = 0.3, WALL = 0.02;    // bottom radius, top radius, depth, slat thickness (m)
 const STAVES = 20, BALL_R = 0.045;
-const PER_BALL = 24;
+
+// baskets: open (centre of the mouth, booth-local), tilt (degrees toward you), pts a ball; hedge: a low blocker
+const LAYOUTS = [
+  { baskets: [{ open: [0, 1.0, -2.55], tilt: 35, pts: 24 }] },
+  { baskets: [{ open: [-0.42, 0.95, -2.3], tilt: 30, pts: 20 }, { open: [0.42, 1.05, -2.95], tilt: 40, pts: 28 }] },
+  { baskets: [{ open: [0, 0.88, -2.7], tilt: 30, pts: 24 }], hedge: { z: -1.7, h: 1.05, w: 1.5 }, time: 0.6, up: 0.6 },
+];
 
 export default class BushelBasket extends Booth {
   static info = {
     id: 'bucket', name: 'Bushel Basket', icon: 'basket',
     how: 'Lob softly onto the back wall. Balls that stay in score.', ace: 'All four balls stay in',
     items: 4, shell: { w: 2.8, d: 4.0 }, settleMax: 6,
+    variants: 3, variantNames: ['Bushel', 'Two Baskets', 'Over the Hedge'],
   };
 
-  // tilt: how far the basket leans toward you (degrees); bottomE / wallE: bounce of the springy bottom and the wicker walls
-  // wicker: share of its speed a ball keeps when it lands on the inside of a wall
-  static tune = { tilt: 35, bottomE: 0.82, wallE: 0.12, wallF: 0.9, ballE: null, wicker: 0.58 };
+  // bottomE / wallE: bounce of the springy bottom and the wicker walls; wicker: share of its speed a ball keeps when it
+  // lands on the inside of a wall
+  static tune = { bottomE: 0.82, wallE: 0.12, wallF: 0.9, ballE: null, wicker: 0.58 };
 
   build() {
-    const k = this.kit, p = this.pal, T = this.constructor.tune;
-    this.qT = new Q().setFromAxisAngle(new V3(1, 0, 0), T.tilt * Math.PI / 180);
-    this.qTi = this.qT.clone().invert();
-    this.axis = new V3(0, 1, 0).applyQuaternion(this.qT);
-    this.B = new V3(...OPEN).addScaledVector(this.axis, -DEP);          // centre of the basket's bottom (booth-local)
+    const k = this.kit, p = this.pal, T = this.constructor.tune, L = this.L = LAYOUTS[this.variant] || LAYOUTS[0];
+    this.baskets = L.baskets.map(b => this._basket(b, T));
 
-    // basket-local -> booth-local
-    const P = (x, y, z) => new V3(x, y, z).applyQuaternion(this.qT).add(this.B);
-    const Qb = q => this.qT.clone().multiply(q);
+    // a catch net behind (see-through: the fair is open to the sky) with a bulb string
+    const bz = Math.min(...L.baskets.map(b => b.open[2])) - 0.85;
+    this._net(1.8, 1.6, [0, 1.0, bz]);
+    k.stripes(1.7, 0.2, 0.012, 9, [0, 1.72, bz + 0.03], [p.cloth1, p.cloth2]);
+    for (let i = 0; i <= 8; i++) k.sphere(0.02, [-0.8 + i * 0.2, 1.92, bz + 0.03], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    // a painted arrow over each basket pointing at its back wall: "aim here"
+    for (const b of L.baskets) {
+      k.box(0.3, 0.04, 0.015, [b.open[0], 1.5, bz + 0.04], p.gold, {});
+      k.cone(0.05, 0.09, [b.open[0], 1.43, bz + 0.04], p.gold, { rot: [Math.PI, 0, 0] });
+    }
+    // straw on the floor around the stands (balls that bounce out stop here)
+    k.box(1.7, 0.03, 1.8, [0, 0.115, -2.55], p.yellow, { collide: true, mat: 'felt', shade: 0.05 });
+    // the hedge: a low clipped box hedge in a wooden planter, round bushes on top
+    if (L.hedge) {
+      const H = L.hedge;
+      k.box(H.w, 0.25, 0.3, [0, 0.225, H.z], p.wood, { collide: true, mat: 'wood' });
+      k.box(H.w - 0.04, H.h - 0.35, 0.26, [0, 0.35 + (H.h - 0.35) / 2, H.z], p.green, { collide: true, mat: 'cloth' });
+      for (let i = 0; i < 7; i++) k.sphere(0.1, [-H.w / 2 + 0.12 + i * (H.w - 0.24) / 6, H.h - 0.02, H.z], p.green, { seg: 10, scale: [1.2, 0.8, 1.2] });
+      for (let i = 0; i < 6; i++) k.sphere(0.025, [-H.w / 2 + 0.25 + i * (H.w - 0.5) / 5, H.h + 0.04, H.z + 0.1], [p.pink, p.yellow, p.white][i % 3], { seg: 6 });
+    }
+
+    this.onStep(() => {
+      if (this.state !== 'play' && this.state !== 'wrap') return;
+      const wick = this.constructor.tune.wicker;
+      for (const it of this.items) {
+        if (it.state !== 'flying') continue;
+        let deep = false;
+        for (const bk of this.baskets) {
+          const l = this.basketLocal(bk, it.position);
+          // the slatted wicker gives: a ball that lands on the inside of the wall loses most of its speed (along the wall
+          // too, which a rigid wall can't do), so a lob onto the back wall dribbles down instead of rebounding
+          const rho = Math.hypot(l.x, l.z), rw = RB + (RT - RB) * Math.max(0, l.y) / DEP;
+          const touch = l.y > 0.0 && l.y < DEP - 0.02 && rho > rw - BALL_R - 0.006 && rho < rw + 0.02;
+          const was = it._wick === bk;
+          if (touch && !was) {
+            const v = it.body.linvel(), w = it.body.angvel();
+            it.body.setLinvel({ x: v.x * wick, y: v.y * wick, z: v.z * wick }, true);
+            it.body.setAngvel({ x: w.x * 0.3, y: w.y * 0.3, z: w.z * 0.3 }, true);
+          }
+          if (touch || (was && rho > rw - BALL_R - 0.016)) it._wick = bk; else if (was) it._wick = null;
+          if (this.inside(l, -0.06)) deep = true;
+        }
+        // wicker and straw soak up a ball's spin once it is deep in a basket or down on the floor
+        if (!it._soft && (deep || it.position.y < this.root.position.y + 0.25)) {
+          it.body.setAngularDamping(3); it.body.setLinearDamping(it.position.y < this.root.position.y + 0.25 ? 3 : 0.6); it._soft = true;
+        }
+      }
+    });
+  }
+
+  // one basket on its A-frame: colliders and painted parts. Returns its frame (bottom centre B, tilt qT).
+  _basket(cfg, T) {
+    const k = this.kit, p = this.pal;
+    const qT = new Q().setFromAxisAngle(new V3(1, 0, 0), cfg.tilt * Math.PI / 180);
+    const axis = new V3(0, 1, 0).applyQuaternion(qT);
+    const B = new V3(...cfg.open).addScaledVector(axis, -DEP);          // centre of the basket's bottom (booth-local)
+    const bk = { ...cfg, qT, qTi: qT.clone().invert(), B };
+    const P = (x, y, z) => new V3(x, y, z).applyQuaternion(qT).add(B);
+    const Qb = q => qT.clone().multiply(q);
     // a fixed collider with its own bounce; rule 'dead' always uses the lower bounce and the higher grip of the pair
     // (wicker swallows a ball), 'spring' always uses the higher bounce (the springy bottom board)
     const CR = RAPIER.CoefficientCombineRule;
@@ -45,9 +106,9 @@ export default class BushelBasket extends Booth {
     };
 
     // the springy bottom board
-    k.cyl(RB + 0.012, RB + 0.012, 0.024, P(0, -0.012, 0), p.deck, { rot: this.qT, seg: 24 });
-    fix({ type: 'cyl', r: RB + 0.012, hh: 0.012 }, P(0, -0.012, 0), this.qT, 'board', T.bottomE, 0.5, 'spring');
-    k.cyl(0.05, 0.05, 0.01, P(0, 0.002, 0), p.cloth1, { rot: this.qT, seg: 12 });
+    k.cyl(RB + 0.012, RB + 0.012, 0.024, P(0, -0.012, 0), p.deck, { rot: qT, seg: 24 });
+    fix({ type: 'cyl', r: RB + 0.012, hh: 0.012 }, P(0, -0.012, 0), qT, 'board', T.bottomE, 0.5, 'spring');
+    k.cyl(0.05, 0.05, 0.01, P(0, 0.002, 0), p.cloth1, { rot: qT, seg: 12 });
 
     // slatted walls: each slat is a thin board along the slant, two tones like woven wood
     const slant = Math.atan2(RT - RB, DEP), L = Math.hypot(DEP, RT - RB) + 0.012, rm = (RB + RT) / 2;
@@ -61,7 +122,7 @@ export default class BushelBasket extends Booth {
       fix({ type: 'box', hx: WALL / 2, hy: L / 2, hz: sw / 2 }, pos, Qb(q), 'cloth', T.wallE, T.wallF, 'dead');
     }
     // hoops round the outside and a thick rim (the rim is a real ring of colliders, so balls can rattle on it)
-    for (const [h, col, tube] of [[0.04, p.trim, 0.008], [0.16, p.trim, 0.008], [DEP - 0.004, p.cloth1, 0.016]]) {
+    for (const [h, col, tube] of [[0.04, p.trim, 0.008], [0.16, p.trim, 0.008], [DEP - 0.004, cfg.pts > 24 ? p.gold : p.cloth1, 0.016]]) {
       const r = RB + (RT - RB) * h / DEP + WALL * 0.8;
       k.torus(r, tube, P(0, h, 0), col, { rot: Qb(new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2)), seg: 32 });
     }
@@ -73,49 +134,13 @@ export default class BushelBasket extends Booth {
     }
 
     // the A-frame stand: a centre post, two splayed legs, a back brace and a mounting block
-    const under = P(0, -0.03, 0);
-    k.box(0.1, 0.08, 0.1, under, p.post, { rot: this.qT });
-    for (const s of [-1, 1]) {
-      const foot = new V3(s * 0.36, 0.1, under.z + 0.12), top = new V3(s * 0.04, under.y - 0.02, under.z);
-      this._beam(foot, top, 0.045, p.post);
-    }
-    this._beam(new V3(0, 0.1, under.z - 0.45), new V3(0, under.y - 0.02, under.z - 0.02), 0.045, p.post);
-    this._beam(new V3(-0.25, 0.4, under.z + 0.08), new V3(0.25, 0.4, under.z + 0.08), 0.03, p.trim);
-    k.box(0.08, under.y - 0.1, 0.08, [0, (under.y + 0.1) / 2, under.z], p.post, { collide: true, mat: 'wood' });
-
-    // a soft backdrop and a striped skirt so missed balls drop and stay
-    k.box(1.8, 1.6, 0.05, [0, 1.0, -3.4], p.cloth2, { collide: true, mat: 'cloth' });
-    k.stripes(1.7, 0.25, 0.012, 9, [0, 1.65, -3.37], [p.cloth1, p.cloth2]);
-    k.box(1.9, 0.06, 0.08, [0, 1.82, -3.4], p.trim, {});
-    for (let i = 0; i <= 8; i++) k.sphere(0.02, [-0.8 + i * 0.2, 1.87, -3.37], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
-    // a painted target arrow on the backdrop pointing at the back wall: "aim here"
-    k.box(0.36, 0.05, 0.015, [0, 1.42, -3.36], p.gold, {});
-    k.cone(0.06, 0.1, [0, 1.34, -3.36], p.gold, { rot: [Math.PI, 0, 0] });
-    // straw on the floor around the stand (balls that bounce out stop here)
-    k.box(1.7, 0.03, 1.5, [0, 0.115, -2.6], p.yellow, { collide: true, mat: 'felt', shade: 0.05 });
-
-    this.onStep(() => {
-      if (this.state !== 'play' && this.state !== 'wrap') return;
-      const wick = this.constructor.tune.wicker;
-      for (const it of this.items) {
-        if (it.state !== 'flying') continue;
-        const l = this.basketLocal(it.position);
-        // the slatted wicker gives: a ball that lands on the inside of the wall loses most of its speed (along the wall
-        // too, which a rigid wall can't do), so a lob onto the back wall dribbles down instead of rebounding
-        const rho = Math.hypot(l.x, l.z), rw = RB + (RT - RB) * Math.max(0, l.y) / DEP;
-        const touch = l.y > 0.0 && l.y < DEP - 0.02 && rho > rw - BALL_R - 0.006 && rho < rw + 0.02;
-        if (touch && !it._wick) {
-          const v = it.body.linvel(), w = it.body.angvel();
-          it.body.setLinvel({ x: v.x * wick, y: v.y * wick, z: v.z * wick }, true);
-          it.body.setAngvel({ x: w.x * 0.3, y: w.y * 0.3, z: w.z * 0.3 }, true);
-        }
-        it._wick = touch || (it._wick && rho > rw - BALL_R - 0.016);
-        // wicker and straw soak up a ball's spin once it is deep in the basket or down on the floor
-        if (!it._soft && (this.inside(l, -0.06) || it.position.y < this.root.position.y + 0.25)) {
-          it.body.setAngularDamping(3); it.body.setLinearDamping(it.position.y < this.root.position.y + 0.25 ? 3 : 0.6); it._soft = true;
-        }
-      }
-    });
+    const under = P(0, -0.03, 0), x = under.x;
+    k.box(0.1, 0.08, 0.1, under, p.post, { rot: qT });
+    for (const s of [-1, 1]) this._beam(new V3(x + s * 0.36, 0.1, under.z + 0.12), new V3(x + s * 0.04, under.y - 0.02, under.z), 0.045, p.post);
+    this._beam(new V3(x, 0.1, under.z - 0.45), new V3(x, under.y - 0.02, under.z - 0.02), 0.045, p.post);
+    this._beam(new V3(x - 0.25, 0.4, under.z + 0.08), new V3(x + 0.25, 0.4, under.z + 0.08), 0.03, p.trim);
+    k.box(0.08, under.y - 0.1, 0.08, [x, (under.y + 0.1) / 2, under.z], p.post, { collide: true, mat: 'wood' });
+    return bk;
   }
 
   // a round beam between two booth-local points
@@ -123,6 +148,15 @@ export default class BushelBasket extends Booth {
     const d = b.clone().sub(a), len = d.length();
     const q = new Q().setFromUnitVectors(new V3(0, 1, 0), d.normalize());
     this.kit.cyl(r, r, len, a.clone().add(b).multiplyScalar(0.5), color, { rot: q, seg: 8, collide: false });
+  }
+  // a see-through catch net in a frame (one soft collider), facing the player
+  _net(w, h, [x, y, z]) {
+    const k = this.kit, p = this.pal;
+    for (const s of [-1, 1]) k.box(0.06, h + 0.1, 0.06, [x + s * w / 2, y + 0.05, z], p.trim, {});
+    k.box(w + 0.1, 0.06, 0.06, [x, y + h / 2 + 0.1, z], p.trim, {});
+    for (let i = 1; i < 12; i++) k.box(0.006, h, 0.006, [x - w / 2 + w * i / 12, y, z], p.cloth2, {});
+    for (let j = 0; j < 10; j++) k.box(w, 0.006, 0.006, [x, y - h / 2 + h * (j + 0.5) / 10, z], p.cloth2, {});
+    k.colBox(w, h, 0.05, [x, y, z], null, 'cloth');
   }
 
   makeItem() {
@@ -132,39 +166,46 @@ export default class BushelBasket extends Booth {
     return it;
   }
 
-  setup() { this.inCount = 0; }
-  onThrow(it) { it.body.setLinearDamping(0.05); it.body.setAngularDamping(0.3); it._soft = false; it._wick = false; }
+  setup() { this.inCount = 0; this.inPts = 0; }
+  onThrow(it) { it.body.setLinearDamping(0.05); it.body.setAngularDamping(0.3); it._soft = false; it._wick = null; }
 
-  basketLocal(worldPos) { return this.kit.toLocal(worldPos).sub(this.B).applyQuaternion(this.qTi); }
+  basketLocal(bk, worldPos) { return this.kit.toLocal(worldPos).sub(bk.B).applyQuaternion(bk.qTi); }
   // inside the basket's cone (margin > 0 is more forgiving, < 0 only counts deep inside)
   inside(l, margin = 0.01) {
     if (l.y < -0.02 || l.y > DEP + margin) return false;
     return Math.hypot(l.x, l.z) < RB + (RT - RB) * Math.max(0, l.y) / DEP + margin;
   }
-  ballsIn() { return this.items.filter(it => (it.state === 'flying' || it.state === 'done') && it.throwN && this.inside(this.basketLocal(it.position))); }
+  basketOf(it) { return this.baskets.find(bk => this.inside(this.basketLocal(bk, it.position))) || null; }
+  ballsIn() { return this.items.filter(it => (it.state === 'flying' || it.state === 'done') && it.counted && this.basketOf(it)); }
 
   afterThrow(item, n) {
-    const inNow = this.ballsIn().length;
-    const at = this.kit.toWorld([OPEN[0], OPEN[1] + 0.45, OPEN[2]]);
-    if (inNow > this.inCount) this.award(PER_BALL * (inNow - this.inCount), 'it stayed!', at);
+    const inside = this.ballsIn(), inNow = inside.length;
+    const pts = inside.reduce((s, it) => s + this.basketOf(it).pts, 0);
+    const bk = (item && this.basketOf(item)) || this.baskets[this.baskets.length - 1];
+    const at = this.kit.toWorld([bk.open[0], bk.open[1] + 0.45, bk.open[2]]);
+    if (pts > this.inPts) this.award(pts - this.inPts, 'it stayed!', at);
     else this.game.fx?.say?.(['Boing! Softer!', 'Lob it on the back wall!', 'Nearly!'][n % 3], at);
+    this.inPts = Math.max(this.inPts, pts);
     this.inCount = Math.max(this.inCount, inNow);
     if (n === this.info.items && inNow === this.info.items) { this.makeAce(at); this.game.fx?.burst?.('confetti', at); }
     this.detail = `${this.inCount} of ${this.info.items} in`;
   }
 
-  // the back wall of the basket, a little above halfway up
-  backWall(up = 0.65, deep = 0.85) {
+  // the back wall of a basket, a little above halfway up
+  backWall(bk, up = 0.65, deep = 0.85) {
     const r = (RB + (RT - RB) * up - BALL_R) * deep;       // deep 1: the ball touches the wall
-    return this.kit.toWorld(new V3(0, DEP * up, -r * deep).applyQuaternion(this.qT).add(this.B));
+    return this.kit.toWorld(new V3(0, DEP * up, -r * deep).applyQuaternion(bk.qT).add(bk.B));
   }
-  aimTargets() { return [this.backWall()]; }
+  aimTargets() { return this.baskets.map(bk => this.backWall(bk)); }
 
   async bot(d, skill, rnd) {
+    const t0 = this.L.time || 0.55;
     while (this.state === 'play' && this.left > 0) {
-      // most people follow the painted arrow and toss onto the back wall; first-timers often aim at the middle instead
+      // with two baskets the better players go for the far one; most people follow the painted arrow and toss onto
+      // the back wall, first-timers often aim at the middle instead
+      const bk = this.baskets.length === 1 ? this.baskets[0] : this.baskets[rnd() < skill ? 1 : 0];
       const back = rnd() < 0.5 + 0.5 * skill;
-      const plan = back ? { target: this.backWall(0.5, 1), time: 0.55 } : { target: this.backWall(0.2, 0.2), time: 0.6 };
+      const plan = back ? { target: this.backWall(bk, this.L.up || 0.5, 1), time: t0 } : { target: this.backWall(bk, 0.2, 0.2), time: t0 + 0.05 };
       await this.botThrow(d, plan.target, { time: plan.time, skill, rnd });
       await this.botWaitSettled(d);
     }

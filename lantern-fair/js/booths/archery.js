@@ -1,23 +1,29 @@
-// SUCTION-CUP ARCHERY: a toy bow and three suction-cup arrows at a painted round target.
+// SUCTION-CUP ARCHERY: a toy bow and three suction-cup arrows at painted round targets.
 // Hold the bow in one hand (grip). With the other hand take an arrow from the quiver, bring its end to the string (it
 // clicks on), pull back and let go. The further you pull, the faster it flies: the string shows how far you have drawn.
 // Real-life trick: archers aim with the bow hand and keep the drawing hand still at the same spot by the cheek every time,
 // so every arrow gets the same power. Short draws drop low, so you aim a little higher.
 // Flight: the fletching turns the arrow to face where it flies, with a little drag. The suction cup sticks only when it
 // meets the smooth target face square enough and fast enough; anything else bounces off.
-// Points per arrow: X 30, gold 25, red 18, blue 12, black 7, white 3. ACE: an arrow in the tiny X at the heart of the gold.
+// Points per arrow (Straw Target): X 30, gold 25, red 18, blue 12, black 7, white 3. ACE: an arrow in the tiny X.
+// Layouts: 0 Straw Target (one target on an easel), 1 Rail Rider (the target rides slowly to and fro on an overhead
+// rail: lead it), 2 Near and Far (a big near target for safe points, a far one higher up that pays more and holds the X).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged, Kit } from '../core/kit.js';
 import { GROUP_HELD } from '../core/phys.js';
 import { Booth, botNoise } from './base.js';
 import { velForSpeed, assist } from '../core/throw.js';
 
-const T_Z = -4.4, T_Y = 1.35;                                   // target face centre (booth-local)
-const RINGS = [                                                 // outer radius, points, label, colour key
-  [0.027, 30, 'X!', 'yellow'], [0.07, 25, 'gold', 'gold'], [0.14, 18, 'red', 'red'],
-  [0.21, 12, 'blue', 'blue'], [0.28, 7, 'black', 'dark'], [0.35, 3, 'white', 'white'],
+// rings: outer radius, points, label, colour key (an 'X!' ring is the ACE)
+const MAIN = [[0.027, 30, 'X!', 'yellow'], [0.07, 25, 'gold', 'gold'], [0.14, 18, 'red', 'red'], [0.21, 12, 'blue', 'blue'], [0.28, 7, 'black', 'dark'], [0.35, 3, 'white', 'white']];
+const RIDER = [[0.028, 30, 'X!', 'yellow'], [0.075, 25, 'gold', 'gold'], [0.15, 18, 'red', 'red'], [0.225, 12, 'blue', 'blue'], [0.3, 7, 'black', 'dark'], [0.36, 3, 'white', 'white']];
+const NEAR = [[0.065, 22, 'gold', 'gold'], [0.13, 16, 'red', 'red'], [0.195, 11, 'blue', 'blue'], [0.26, 7, 'black', 'dark'], [0.32, 4, 'white', 'white']];
+const FAR = [[0.033, 30, 'X!', 'yellow'], [0.08, 30, 'gold', 'gold'], [0.16, 22, 'red', 'red'], [0.24, 15, 'blue', 'blue'], [0.32, 9, 'black', 'dark'], [0.4, 5, 'white', 'white']];
+const LAYOUTS = [
+  { name: 'Straw Target', d: 5, targets: [{ x: 0, y: 1.35, z: -4.4, rings: MAIN }] },
+  { name: 'Rail Rider', d: 5, targets: [{ x: 0, y: 1.35, z: -4.3, rings: RIDER, slide: { A: 0.7, P: 9 } }] },
+  { name: 'Near and Far', d: 6.6, targets: [{ x: -0.62, y: 1.2, z: -3.0, rings: NEAR, near: true }, { x: 0.48, y: 1.55, z: -5.9, rings: FAR }] },
 ];
-const FACE_R = 0.35;
 const NOCK0 = new V3(0, 0.035, 0.09), REST = new V3(0, 0.035, -0.03), BRACE = 0.12;   // bow-local string and arrow rest
 const TIP_TOP = new V3(0, 0.42, 0.075), TIP_BOT = new V3(0, -0.42, 0.075);
 const MAX_DRAW = 0.5, MIN_DRAW = 0.07, V_MIN = 4, V_MAX = 15;   // draw (m past brace) -> arrow speed (m/s)
@@ -38,37 +44,33 @@ export default class Archery extends Booth {
     items: 3,                       // arrows; the bow is an extra item made in build() (a tool), the turn ends after the third arrow
     shell: { w: 3, d: 5 },
     settleMax: 5,
+    variants: 3, variantNames: LAYOUTS.map(l => l.name),
   };
 
+  constructor(game, slot) {
+    super(game, slot);
+    // Near and Far needs a longer booth
+    const d = LAYOUTS[this.variant]?.d;
+    if (d && d !== this.info.shell.d) this.info = { ...this.info, shell: { ...this.info.shell, d } };
+  }
+
   build() {
-    const k = this.kit, p = this.pal;
-    // the target: a painted round face on a straw boss, on an easel
-    k.box(0.86, 0.86, 0.2, [0, T_Y, T_Z - 0.12], p.cream, { collide: true, mat: 'cloth' });
-    k.box(0.9, 0.04, 0.22, [0, T_Y + 0.25, T_Z - 0.12], p.yellow, { collide: false });
-    k.box(0.9, 0.04, 0.22, [0, T_Y - 0.25, T_Z - 0.12], p.yellow, { collide: false });
-    for (let i = RINGS.length - 1; i >= 0; i--) {
-      const [r, , , ck] = RINGS[i];
-      k.cyl(r, r, 0.02, [0, T_Y, T_Z - 0.01 + (RINGS.length - 1 - i) * 0.0015], p[ck], { rot: [Math.PI / 2, 0, 0], seg: 40, collide: i === RINGS.length - 1, mat: 'plastic' });
+    const k = this.kit, p = this.pal, L = this.L = LAYOUTS[this.variant] || LAYOUTS[0];
+    this.tg = L.targets.map(t => ({ ...t, R: t.rings[t.rings.length - 1][0], t0: 0, cur: new V3(t.x, t.y, t.z) }));
+    for (const t of this.tg) {
+      if (t.slide) this.buildSlider(t); else this.buildTarget(t);
     }
-    // the X: a little cross in the middle
-    for (const a of [Math.PI / 4, -Math.PI / 4]) k.box(0.03, 0.005, 0.003, [0, T_Y, T_Z + 0.012], p.dark, { rot: [0, 0, a], collide: false });
-    // ring borders, so the colours read at a distance
-    for (const [r] of RINGS.slice(1)) k.torus(r, 0.0025, [0, T_Y, T_Z + 0.011], p.dark, { seg: 48 });
-    // easel legs
-    for (const s of [-1, 1]) k.box(0.05, 1.5, 0.05, [s * 0.32, 0.75, T_Z - 0.2], p.post, { rot: [0.18, 0, s * 0.08], collide: true, mat: 'wood' });
-    k.box(0.05, 1.3, 0.05, [0, 0.65, T_Z - 0.55], p.post, { rot: [-0.35, 0, 0], collide: false });
-    // little flags on the boss corners and a lamp
-    for (const s of [-1, 1]) {
-      k.cyl(0.006, 0.006, 0.3, [s * 0.43, T_Y + 0.56, T_Z - 0.12], p.post, { seg: 6 });
-      k.cone(0.06, 0.12, [s * 0.43 + s * 0.05, T_Y + 0.66, T_Z - 0.12], s > 0 ? p.cloth1 : p.accent, { rot: [0, 0, -s * Math.PI / 2], seg: 3 });
-    }
-    k.sphere(0.035, [0, T_Y + 0.52, T_Z - 0.05], p.bulb, { glow: true, seg: 8 });
-    // hay bales either side of the target (a low one and a stack), with twine
+    // a soft backstop curtain behind it all (catches what misses), and the hay bales
+    const back = Math.min(...this.tg.map(t => t.z)) - 0.55;
+    k.box(2.7, 2.3, 0.05, [0, 1.15, back], p.cloth2, { collide: true, mat: 'cloth' });
+    k.stripes(2.6, 0.7, 0.01, 9, [0, 1.85, back + 0.03], [p.cloth1, p.cloth2]);
+    for (const s of [-1, 1]) k.box(0.08, 2.45, 0.08, [s * 1.38, 1.22, back], p.post, { collide: true, mat: 'wood' });
     const bale = (x, y, z, ry) => {
       k.box(0.62, 0.36, 0.4, [x, y + 0.18, z], p.yellow, { rot: [0, ry, 0], collide: true, mat: 'cloth' });
       for (const o of [-0.17, 0.17]) k.box(0.025, 0.37, 0.41, [x + Math.cos(ry) * o, y + 0.18, z - Math.sin(ry) * o], p.wood, { rot: [0, ry, 0], collide: false });
     };
-    bale(-0.95, 0.1, T_Z - 0.1, 0.12); bale(-0.95, 0.46, T_Z - 0.12, -0.08); bale(0.98, 0.1, T_Z - 0.05, -0.15);
+    const bz = back + 0.35;
+    bale(-0.95, 0.1, bz, 0.12); bale(-0.95, 0.46, bz - 0.02, -0.08); bale(0.98, 0.1, bz + 0.05, -0.15);
     // strings of flags across the booth
     for (const z of [-1.7, -3.1]) {
       k.cyl(0.005, 0.005, 2.9, [0, 2.25, z], p.cream, { rot: [0, 0, Math.PI / 2], seg: 4 });
@@ -91,6 +93,67 @@ export default class Archery extends Booth {
     this.items.push(this.makeBow());
     this.bow.index = 0;
     this.onStep(dt => this.flight(dt));
+  }
+
+  // the painted face, ring by ring: parts for merged() (centred on the face, facing +z)
+  faceParts(rings, z0 = 0) {
+    const p = this.pal, out = [], n = rings.length;
+    for (let i = n - 1; i >= 0; i--) {
+      const [r, , , ck] = rings[i];
+      out.push({ geom: new THREE.CylinderGeometry(r, r, 0.02, 40), color: p[ck], rot: [Math.PI / 2, 0, 0], pos: [0, 0, z0 - 0.01 + (n - 1 - i) * 0.0015] });
+    }
+    for (const [r] of rings.slice(1)) out.push({ geom: new THREE.TorusGeometry(r, 0.0025, 4, 48), color: p.dark, pos: [0, 0, z0 + 0.011] });
+    if (rings[0][2] === 'X!') for (const a of [Math.PI / 4, -Math.PI / 4]) out.push({ geom: new THREE.BoxGeometry(0.03, 0.005, 0.003), color: p.dark, rot: [0, 0, a], pos: [0, 0, z0 + 0.012] });
+    return out;
+  }
+
+  // a target on an easel (static): the straw boss, the painted face, legs, flags and a lamp
+  buildTarget(t) {
+    const k = this.kit, p = this.pal, R = t.R, s2 = R / 0.35;
+    k.box(0.86 * s2, 0.86 * s2, 0.2, [t.x, t.y, t.z - 0.12], p.cream, { collide: true, mat: 'cloth' });
+    for (const sy of [-1, 1]) k.box(0.9 * s2, 0.04, 0.22, [t.x, t.y + sy * 0.25 * s2, t.z - 0.12], p.yellow, { collide: false });
+    const g = merged(this.faceParts(t.rings));
+    g.translate(t.x, t.y, t.z);
+    k.parts.push(g);
+    k.colCyl(R, 0.02, [t.x, t.y, t.z - 0.01], [Math.PI / 2, 0, 0], 'plastic');
+    const legH = t.y + 0.15;
+    for (const s of [-1, 1]) k.box(0.05, legH, 0.05, [t.x + s * 0.32 * s2, legH / 2, t.z - 0.2], p.post, { rot: [0.18, 0, s * 0.08], collide: true, mat: 'wood' });
+    k.box(0.05, legH * 0.87, 0.05, [t.x, legH * 0.43, t.z - 0.55], p.post, { rot: [-0.35, 0, 0], collide: false });
+    for (const s of [-1, 1]) {
+      k.cyl(0.006, 0.006, 0.3, [t.x + s * 0.43 * s2, t.y + 0.56 * s2, t.z - 0.12], p.post, { seg: 6 });
+      k.cone(0.06, 0.12, [t.x + s * 0.43 * s2 + s * 0.05, t.y + 0.56 * s2 + 0.1, t.z - 0.12], s > 0 ? p.cloth1 : p.accent, { rot: [0, 0, -s * Math.PI / 2], seg: 3 });
+    }
+    k.sphere(0.035, [t.x, t.y + 0.52 * s2, t.z - 0.05], p.bulb, { glow: true, seg: 8 });
+  }
+
+  // a target that rides an overhead rail (Rail Rider): a trolley, two straps and the target, moved every physics step
+  buildSlider(t) {
+    const k = this.kit, p = this.pal, railY = 2.35;
+    k.box(2.7, 0.07, 0.1, [0, railY, t.z - 0.1], p.trim, { collide: false });
+    for (const s of [-1, 1]) {
+      k.box(0.09, railY + 0.05, 0.09, [s * 1.36, (railY + 0.05) / 2, t.z - 0.1], p.post, { collide: true, mat: 'wood' });
+      k.sphere(0.045, [s * 1.36, railY + 0.1, t.z - 0.1], p.bulb, { glow: true, seg: 8 });
+      k.box(0.05, 0.25, 0.14, [s * 1.18, railY - 0.1, t.z - 0.1], p.wood, { collide: false });   // end stops
+    }
+    const hang = railY - t.y;
+    const parts = [
+      { geom: new THREE.BoxGeometry(0.86, 0.86, 0.2), color: p.cream, pos: [0, 0, -0.12] },
+      { geom: new THREE.BoxGeometry(0.9, 0.04, 0.22), color: p.yellow, pos: [0, 0.25, -0.12] },
+      { geom: new THREE.BoxGeometry(0.9, 0.04, 0.22), color: p.yellow, pos: [0, -0.25, -0.12] },
+      { geom: new THREE.BoxGeometry(0.3, 0.1, 0.16), color: p.wood, pos: [0, hang - 0.06, -0.1] },
+      { geom: new THREE.SphereGeometry(0.035, 8, 6), color: p.dark, pos: [-0.09, hang, -0.1] },
+      { geom: new THREE.SphereGeometry(0.035, 8, 6), color: p.dark, pos: [0.09, hang, -0.1] },
+      ...this.faceParts(t.rings),
+    ];
+    for (const s of [-1, 1]) parts.push({ geom: new THREE.BoxGeometry(0.03, hang - 0.45, 0.02), color: p.cloth1, pos: [s * 0.3, 0.43 + (hang - 0.45) / 2 - 0.02, -0.12] });
+    const shapes = [{ type: 'box', hx: 0.43, hy: 0.43, hz: 0.1, pos: new V3(0, 0, -0.12) }, { type: 'cyl', r: t.R, hh: 0.01, pos: new V3(0, 0, -0.01), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }];
+    t.thing = k.thing(merged(parts), this.game.material(0, 'vertex'), [t.x, t.y, t.z], shapes, { kind: 'kinematic', mat: 'cloth' });
+  }
+
+  // where target t is (booth-local face centre) at physics time `time`
+  centerAt(t, time) {
+    if (!t.slide) return new V3(t.x, t.y, t.z);
+    return new V3(t.x + t.slide.A * Math.sin(2 * Math.PI * (time - t.t0) / t.slide.P), t.y, t.z);
   }
 
   makeItem(i) { return this.makeArrow(i); }
@@ -130,7 +193,7 @@ export default class Archery extends Booth {
     const shapes = [{ type: 'capsule', r: 0.014, hh: 0.33, pos: new V3(0, 0, -0.35), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }];
     const t = this.kit.thing(merged(parts), this.game.material(0, 'vertex'), [0, 1, 0], shapes, { mat: 'plastic', mass: 0.03, ccd: true, linDamp: 0, angDamp: 0.5 });
     const a = this.item(t, { kind: 'arrow', holdOffset: new V3(0, -0.01, -0.03), holdRot: [0, 0, 0], radius: 0.06 });
-    a.stuck = false;
+    a.stuck = null;
     this.arrows.push(a);
     return a;
   }
@@ -164,7 +227,8 @@ export default class Archery extends Booth {
     const sp = this.standLocal();
     this.stand.position.copy(sp); this.stand.updateMatrixWorld(true);
     this.bow.rest(this.slotPos(0, 4), this.restQuat(this.bow));
-    for (const a of this.arrows) a.stuck = false;
+    for (const a of this.arrows) a.stuck = null;
+    for (const t of this.tg) t.t0 = this.game.phys.time;    // every player meets the rail at the same moment
     this.nocked = null; this.nockHand = null; this.lastDraw = 0;
     this.hits = [];
     this.drawString(null);
@@ -180,11 +244,8 @@ export default class Archery extends Booth {
 
   tick() {
     const bow = this.bow;
-    // let go of the bow: it goes back on its stand
-    if (bow.state === 'flying' || bow.state === 'done') {
-      if (this.nocked) this.unnock();
-      this.toTray(bow);
-    }
+    // let go of the bow: the arrow comes off the string (the base puts the bow back on its stand once it lands)
+    if (bow.state !== 'held' && this.nocked) this.unnock();
     const bp = this.bowPose();
     const restW = REST.clone().applyQuaternion(bp.q).add(bp.p);
     if (this.nocked) {
@@ -271,8 +332,13 @@ export default class Archery extends Booth {
     });
   }
 
-  // ------------------------------------------------------------------ arrows in flight (120 Hz)
+  // ------------------------------------------------------------------ targets and arrows in flight (120 Hz)
   flight(dt) {
+    const now = this.game.phys.time + dt;
+    for (const t of this.tg) {
+      t.cur.copy(this.centerAt(t, now));
+      if (t.thing) { const w = this.kit.toWorld(t.cur); t.thing.body.setNextKinematicTranslation({ x: w.x, y: w.y, z: w.z }); }
+    }
     for (const a of this.arrows) {
       if (a.state !== 'flying' || a.stuck) continue;
       const b = a.body, lv = b.linvel();
@@ -297,36 +363,48 @@ export default class Archery extends Booth {
       const c = b.translation();
       const tip0 = new V3(c.x, c.y, c.z).addScaledVector(f, ARROW_L), tip1 = tip0.clone().addScaledVector(v, dt);
       const l0 = this.kit.toLocal(tip0), l1 = this.kit.toLocal(tip1);
-      if (l0.z < T_Z - 0.01 || l1.z > T_Z + 0.025 || l0.z - l1.z < 1e-5) continue;
-      const s = (l0.z - (T_Z + 0.012)) / (l0.z - l1.z), at = l0.clone().lerp(l1, s);
-      const rr = Math.hypot(at.x, at.y - T_Y);
-      if (rr > FACE_R) continue;
-      const square = -this.kit.toLocal(tip0.clone().add(f)).sub(l0).z;
-      if (V < 2.5 || square < 0.55) continue;        // glancing or weak: the cup won't grip, it bounces
-      // it sticks: cup flat on the face
-      const atW = this.kit.toWorld(at), pos = atW.clone().addScaledVector(f, -ARROW_L);
-      b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
-      b.setBodyType(2, true);
-      b.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
-      a.stuck = true;
-      a._groups(GROUP_HELD);   // a stuck one no longer bumps later throws (kinder than real life)
-      this.game.audio?.play('thunk', { pos: atW, strength: clamp(V / 12, 0.3, 1) });
-      this.scoreHit(a, rr, atW);
+      for (const t of this.tg) {
+        const fz = t.z + 0.012;
+        if (l0.z < t.z - 0.01 || l1.z > t.z + 0.025 || l0.z - l1.z < 1e-5) continue;
+        const s = (l0.z - fz) / (l0.z - l1.z), at = l0.clone().lerp(l1, s);
+        const rr = Math.hypot(at.x - t.cur.x, at.y - t.cur.y);
+        if (rr > t.R) continue;
+        const square = -this.kit.toLocal(tip0.clone().add(f)).sub(l0).z;
+        if (V < 2.5 || square < 0.55) break;        // glancing or weak: the cup won't grip, it bounces
+        // it sticks: cup flat on the face (and rides along if the target moves)
+        const atW = this.kit.toWorld(at), pos = atW.clone().addScaledVector(f, -ARROW_L);
+        b.setLinvel({ x: 0, y: 0, z: 0 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        b.setBodyType(2, true);
+        b.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+        a.stuck = { t, off: pos.clone().sub(this.kit.toWorld(t.cur)) };
+        a._groups(GROUP_HELD);   // a stuck one no longer bumps later throws (kinder than real life)
+        this.game.audio?.play('thunk', { pos: atW, strength: clamp(V / 12, 0.3, 1) });
+        this.scoreHit(a, t, rr, atW);
+        break;
+      }
+    }
+  }
+  // arrows stuck in a moving target ride with it (their bodies stay put and touch nothing: only the picture moves)
+  afterPhysics() {
+    super.afterPhysics();
+    for (const a of this.arrows) {
+      if (!a.stuck?.t.slide || a.state === 'rest' || a.state === 'held' || a.state === 'nocked') continue;
+      a.obj.position.copy(this.kit.toWorld(a.stuck.t.cur)).add(a.stuck.off);
     }
   }
 
-  scoreHit(a, rr, atW) {
-    const ring = RINGS.findIndex(([r]) => rr <= r);
+  scoreHit(a, t, rr, atW) {
+    const ring = t.rings.findIndex(([r]) => rr <= r);
     if (ring < 0) return;
-    const [, pts, label] = RINGS[ring];
+    const [, pts, label] = t.rings[ring];
     this.hits.push(label);
     const pop = atW.clone().add(new V3(0, 0.22, 0.1));
     this.award(pts, label, pop);
-    if (ring === 0) { this.makeAce(pop); this.game.fx?.burst?.('confetti', atW, this.pal.gold); }
-    else if (ring === 1) this.game.fx?.burst?.('sparkle', atW, this.pal.gold);
+    if (label === 'X!') { this.makeAce(pop); this.game.fx?.burst?.('confetti', atW, this.pal.gold); }
+    else if (ring <= 1) this.game.fx?.burst?.('sparkle', atW, this.pal.gold);
   }
 
-  afterThrow(item, n) {
+  afterThrow(item) {
     if (item.kind !== 'arrow') return;
     if (!item.stuck) this.hits.push('miss');
     this.detail = this.hits.join(', ');
@@ -334,38 +412,45 @@ export default class Archery extends Booth {
     else if (this.used >= this.info.items && !this.arrows.some(a => a.state === 'flying' || a.state === 'nocked')) this.clear();
   }
 
-  aimTargets() { return [this.kit.toWorld([0, T_Y, T_Z])]; }
+  aimTargets() { return this.tg.map(t => this.kit.toWorld(this.centerAt(t, this.game.phys.time + 0.35))); }
 
   // ------------------------------------------------------------------ a scripted archer, both hands through the driver
-  // Picks up the bow, points it, takes an arrow, nocks it on the string, draws back to an anchor and lets go.
-  // Aim error and draw length vary with skill; small children draw less (so they must aim higher).
+  // Picks up the bow, takes an arrow, nocks it on the string, then points the bow while drawing back to an anchor, holds
+  // and lets go. Aim error and draw length vary with skill; small children draw less (so they must aim higher). At a
+  // moving target they aim where it will be when the arrow arrives (a little early or late by skill). At Near and Far,
+  // small children shoot the near target and everyone else the far one (it holds the X).
   async bot(d, skill, rnd) {
     const sx = this.side || 1;
     const drawSide = sx === -1 ? 'left' : 'right', bowSide = drawSide === 'left' ? 'right' : 'left';
     const dh = d.hand(drawSide);
+    const g = () => { let u = 0, w = 0; while (!u) u = rnd(); while (!w) w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
     const bowAt = this.kit.toWorld([-sx * 0.05, 1.45, this.line - 0.52]);
     await d.grab(bowSide, this.bow, bowAt);
-    const target = this.kit.toWorld([0, T_Y, T_Z]);
+    const toHand = n => n.clone().sub(new V3(0, -0.01, -0.03).applyQuaternion(dh.quat));
     while (this.state === 'play' && this.used < this.info.items) {
       const arrow = this.arrows.find(a => a.state === 'rest');
       if (!arrow) { await d.wait(drawSide, 0.2); continue; }
-      // where it should go: speed for the planned draw, then the launch direction for that speed
+      // take an arrow and click it onto the string where the bow is pointing now
+      await d.grab(drawSide, arrow, this.kit.toWorld([sx * 0.25, 1.25, this.line - 0.1]));
+      const bp = this.bowPose(), rest0 = REST.clone().applyQuaternion(bp.q).add(bp.p), f0 = new V3(0, 0, -1).applyQuaternion(bp.q);
+      await d.move(drawSide, toHand(rest0.clone().addScaledVector(f0, -(BRACE + 0.03))), 0.45);
+      if (!this.nocked) { await d.set(drawSide, 'grip', 0); await d.wait(drawSide, 0.8); continue; }
+      // the shot: which target, how far to draw, when it will fly
+      const t = this.tg.length > 1 ? (skill < 0.4 ? this.tg.find(x => x.near) : this.tg.find(x => !x.near)) : this.tg[0];
       const plan = MAX_DRAW * clamp(0.7 + 0.22 * skill, 0, 0.95);
-      const bowQ = this.bowAim(bowAt, target, plan);
-      const v0 = this.solve(bowAt, bowQ, target, plan);
-      const v = botNoise(v0, skill, rnd);
+      const drawDur = 0.75 + rnd() * 0.3, hold = 0.25 + rnd() * 0.35;
+      const release = this.game.phys.time + Math.max(drawDur, 0.3) + hold + 2 / 72;
+      const flightT = this.flightTime(bowAt, t, plan) + (t.slide ? g() * (0.02 + (1 - skill) * 0.12) : 0);
+      const target = this.kit.toWorld(this.centerAt(t, release + flightT));
+      const bowQ = this.bowAim(bowAt, target, plan, t.z);
+      const v = botNoise(this.solve(bowAt, bowQ, target, plan, t.z), skill, rnd);
       const draw = drawFor(v.length()), dir = v.clone().normalize();
       const q = lookQ(dir);
       const restW = this.restFor(bowAt, q);
-      // point the bow, take an arrow, bring it to the string, draw, hold, let go
-      await d.move(bowSide, bowAt, 0.25, q);
-      await d.grab(drawSide, arrow, this.kit.toWorld([sx * 0.25, 1.25, this.line - 0.1]));
-      const toHand = n => n.clone().sub(new V3(0, -0.01, -0.03).applyQuaternion(dh.quat));
-      await d.move(drawSide, toHand(restW.clone().addScaledVector(dir, -(BRACE + 0.03))), 0.45);
-      if (this.nocked) {
-        await d.move(drawSide, toHand(restW.clone().addScaledVector(dir, -(BRACE + draw))), 0.75 + rnd() * 0.3);
-        await d.wait(drawSide, 0.25 + rnd() * 0.35);
-      }
+      // point the bow while drawing back, hold, let go
+      d.move(bowSide, bowAt, 0.3, q);
+      await d.move(drawSide, toHand(restW.clone().addScaledVector(dir, -(BRACE + draw))), drawDur);
+      await d.wait(drawSide, hold);
       await d.set(drawSide, 'grip', 0);
       await d.wait(drawSide, 0.15);
       await d.move(drawSide, this.kit.toWorld([sx * 0.25, 1.15, this.line]), 0.25);
@@ -374,15 +459,20 @@ export default class Archery extends Booth {
     await d.set(bowSide, 'grip', 0);
   }
   // the bow hand's orientation for an aim (one refinement step is plenty)
-  bowAim(bowAt, target, draw) {
+  bowAim(bowAt, target, draw, tz) {
     let q = lookQ(target.clone().sub(bowAt));
-    for (let k = 0; k < 2; k++) q = lookQ(this.solve(bowAt, q, target, draw));
+    for (let k = 0; k < 2; k++) q = lookQ(this.solve(bowAt, q, target, draw, tz));
     return q;
   }
   restFor(handPos, q) { return this.bow.holdOffset.clone().add(REST).applyQuaternion(q).add(handPos); }
+  flightTime(bowAt, t, draw) {
+    const target = this.kit.toWorld([t.x, t.y, t.z]), q = lookQ(target.clone().sub(bowAt));
+    const restW = this.restFor(bowAt, q), v = this.solve(bowAt, q, target, draw, t.z);
+    return this.predict(restW.clone().addScaledVector(v.clone().normalize(), -(BRACE + draw)), v, t.z)?.t ?? 0.35;
+  }
   // the launch velocity that puts the cup on the target for this draw: aim at a point, fly the arrow in your head, move the
   // aim point by the miss, repeat (what a person does over a few practice shots)
-  solve(handPos, q, target, draw) {
+  solve(handPos, q, target, draw, tz) {
     const restW = this.restFor(handPos, q), S = speedFor(draw);
     const aim = target.clone();
     let dir = target.clone().sub(restW).normalize(), v = dir.clone().multiplyScalar(S);
@@ -390,14 +480,14 @@ export default class Archery extends Booth {
       const tip = restW.clone().addScaledVector(dir, ARROW_L - BRACE - draw);
       v = velForSpeed(tip, aim, S) || dir.clone().multiplyScalar(S);
       dir = v.clone().normalize();
-      const hit = this.predict(restW.clone().addScaledVector(dir, -(BRACE + draw)), v);
+      const hit = this.predict(restW.clone().addScaledVector(dir, -(BRACE + draw)), v, tz);
       if (!hit) break;
-      aim.add(target.clone().sub(hit));
+      aim.add(target.clone().sub(hit.tip));
     }
     return v;
   }
-  // the same flight as flight(): gravity, drag, the arrow turning into the airflow. Returns where the cup meets the face.
-  predict(nk, v0) {
+  // the same flight as flight(): gravity, drag, the arrow turning into the airflow. Where (and when) the cup meets the face.
+  predict(nk, v0, tz) {
     const p = nk.clone(), v = v0.clone(), f = v0.clone().normalize(), dt = 1 / 120;
     for (let i = 0; i < 240; i++) {
       const V = v.length(), vd = v.clone().divideScalar(V), ang = f.angleTo(vd);
@@ -406,7 +496,7 @@ export default class Archery extends Booth {
       v.y -= 9.81 * dt;
       p.addScaledVector(v, dt);
       const tip = p.clone().addScaledVector(f, ARROW_L);
-      if (this.kit.toLocal(tip).z <= T_Z + 0.012) return tip;
+      if (this.kit.toLocal(tip).z <= tz + 0.012) return { tip, t: (i + 1) * dt };
     }
     return null;
   }

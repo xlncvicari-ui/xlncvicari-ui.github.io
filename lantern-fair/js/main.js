@@ -66,7 +66,9 @@ export class Game extends Core {
 
   // (Re)build everything that lives in the scene: used at start and when you switch fairs.
   async buildWorld(themeId) {
-    const base = THEMES[themeId] || THEMES.boardwalk, night = this.profiles.global.night && base.night;
+    const base = THEMES[themeId] || THEMES.boardwalk, t = this.profiles.global.time || 'auto', hr = new Date().getHours();
+    // Auto (default): the fair follows your clock, day from 7 to 17, lanterns and stars in the evening and at night
+    const night = base.night && (t === 'night' || (t === 'auto' && (hr >= 17 || hr < 7)));
     // night: the same fair after dark (its own sky, fog and light; booths keep their colors, lanterns glow brighter)
     this.theme = night ? { ...base, ...base.night, night: base.night, isNight: true, tag: base.tag + ', after dark' } : base;
     if (this.phys) { try { this.phys.world.free(); } catch { } }
@@ -85,7 +87,7 @@ export class Game extends Core {
     this.setActivePlayer(this.activePlayer || this.profiles.active[0]);
     if (this.audio.ctx) this.music.start(this.theme.music);
   }
-  setNight(on) { if (this.round?.state === 'playing') return; this.profiles.global.night = !!on; this.profiles.save(); this.loadTheme(this.theme.id, true); }
+  setTimeOfDay(t) { if (this.round?.state === 'playing') return; this.profiles.global.time = t; this.profiles.save(); this.loadTheme(this.theme.id, true); }
   async loadTheme(id, force = false) {
     if (this.round?.state === 'playing' || (id === this.theme.id && !force)) return;
     this.profiles.global.theme = id; this.profiles.save();
@@ -100,6 +102,7 @@ export class Game extends Core {
   frame(dt) {
     // the Quest menu is open or the headset is off: everything waits (a store requirement), sound is paused too
     if (this.paused) return;
+    this._rideFrame();
     this.time += dt; this.stats.frames++; if (dt > 1 / 60) this.stats.slow++;
     this._keepFrameRate(dt);
     this.tickTimers(dt);
@@ -108,11 +111,13 @@ export class Game extends Core {
     if (!xr) this._desktopFrame(dt);
     this.input.update(dt);
     if (!xr) this._desktopAim();
-    for (const h of this.input.hands) if (h.down('b')) this.menus.togglePocket();
+    for (const h of this.input.hands) if (h.down('b')) { if (this.riding) this.leaveWheel(); else this.menus.togglePocket(); }
     this.ui.update();
+    this._walkUpAndPlay();
     this.rig.update(dt);
     for (const b of this.booths) if (b.state !== 'idle') b.update(dt);
     this.phys.step(dt);
+    for (const b of this.booths) if (b.state !== 'idle') b.afterPhysics?.();
     const head = this.rig.head();
     this.fair.update(dt, head);
     this.fx.update(dt);
@@ -120,6 +125,7 @@ export class Game extends Core {
     this._handsFrame(); this._petFrame(dt, head);
     this.net.update(dt);
     this.lanterns?.update(dt, this.time);
+    this._seatsFrame();
     const right = new V3(1, 0, 0).applyQuaternion(this.rig.camera.getWorldQuaternion(new Q()));
     this.audio.setListener(head, right);
   }
@@ -142,7 +148,8 @@ export class Game extends Core {
     if (!p) return;
     this.activePlayer = p;
     const s = p.settings;
-    this.rig.setBoost(COMFORT.HEIGHT_BOOST[s.height] || 0);
+    this.rig.walk = s.move !== 'teleport';
+    this.fitHeight(this.renderer.xr.isPresenting);
     this.rig.snapDeg = s.snap || COMFORT.SNAP_DEFAULT;
     this.input.dominant = s.hand === 'left' ? 0 : 1;
     this._pet();
@@ -150,32 +157,117 @@ export class Game extends Core {
     this.lanterns?.refresh();
   }
   applySettings() { this.setActivePlayer(this.activePlayer); }
+  // Height. 'auto' (the default): whoever is wearing the headset gets their eyes to about 1.55 m if they are shorter or
+  // sitting (eyes under 1.35 m), so every counter sits at chest height and they can see into every booth. Measured at
+  // each turn and when VR starts; changed only behind a fade. A number picks a fixed boost instead.
+  fitHeight(withFade = false) {
+    const s = this.activePlayer?.settings || {};
+    let boost = 0;
+    if (s.height === 'auto' || s.height == null) {
+      if (this.renderer.xr.isPresenting) {
+        const eye = this.rig.head().y - this.rig.group.position.y;
+        boost = eye > 0.3 && eye < 1.35 ? Math.min(0.7, 1.55 - eye) : 0;
+      }
+    } else boost = COMFORT.HEIGHT_BOOST[s.height] || 0;
+    this.seated = null;
+    if (Math.abs(boost - this.rig.boost) < 0.04) return;
+    if (withFade) this.rig.fadeTo(1, () => { this.rig.setBoost(boost); this.rig.fadeTo(0); }); else this.rig.setBoost(boost);
+  }
   applyLook() { this._pet(); this.net.shareLook(); }
   setMusic(v) { v = clamp(Math.round(v * 10) / 10, 0, 1); this.profiles.global.music = v; this.profiles.save(); this.audio.setVolume('music', v); }
+
+  // ------------------------------------------------------------------ sitting, and the Ferris wheel
+  // Point at any bench, log, lounger, bleacher, hammock or blanket and pull the trigger: you sit there (your eyes at a
+  // seated height). Walking or hopping away stands you back up.
+  _seatsFrame() {
+    if (!this.fair?.seats?.length || this.riding) return;
+    const b = this.round?.state === 'playing' ? this.round.booth : null;
+    if (b && (b.state === 'play' || b.state === 'wrap')) return;
+    for (const h of this.input.hands) {
+      if (!h.connected || h.held || !h.down('trigger') || this.ui?.wants?.(h)) continue;
+      let best = null, bd = 0.5;
+      for (const s of this.fair.seats) {
+        const c = s.pos.clone(); c.y += s.h + 0.15;
+        const to = c.sub(h.aimPos), along = to.dot(h.aimDir);
+        if (along < 0.3 || along > 9) continue;
+        const d = to.addScaledVector(h.aimDir, -along).length();
+        if (d < bd) { bd = d; best = s; }
+      }
+      if (best) { this.sit(best); break; }
+    }
+  }
+  sit(s) {
+    this.audio.play('ui');
+    this.rig.fadeTo(1, () => {
+      const eye = this.rig.head().y - this.rig.group.position.y;
+      this.rig.setBoost(s.h + 0.72 - eye);
+      this.rig.place(s.pos, s.yaw);
+      this.seated = s;
+      this.rig.fadeTo(0);
+    });
+  }
+  standUp() { if (this.seated) this.fitHeight(false); }
+  // One slow loop on the Ferris wheel (about two minutes), in a gondola that stays level, soft edges on. B or Y gets off.
+  rideWheel() {
+    const W = this.fair?.wheel;
+    if (!W || this.riding || (this.round?.state === 'playing' && !this.round.free)) return;
+    this.menus?.pocket?.show(false);
+    this.rig.fadeTo(1, () => {
+      let best = 0, by = Infinity;
+      for (let i = 0; i < W.n; i++) { const p = W.gondola(i); if (p.y < by) { by = p.y; best = i; } }
+      this.seated = null;
+      this.rig.setBoost(0);
+      const gp = W.gondola(best), eye = this.rig.head().y - this.rig.group.position.y;
+      this.rig.place(new V3(gp.x, gp.y - 0.22 - eye, gp.z), Math.PI);
+      this.riding = { i: best, off: this.rig.group.position.clone().sub(gp), turned: 0, last: W.group.rotation.z };
+      this.rig.teleportOn = false; W.speed = 0.055; this.rig.extraEdges = 0.3;
+      this.rig.fadeTo(0);
+      this.fx.say('Enjoy the view. B or Y gets you off.', this.rig.head().add(this.rig.forward().multiplyScalar(1.4)));
+    });
+  }
+  _rideFrame() {
+    const r = this.riding, W = this.fair?.wheel;
+    if (!r || !W) return;
+    this.rig.group.position.copy(W.gondola(r.i)).add(r.off);
+    this.rig.group.updateMatrixWorld(true);
+    r.turned += W.group.rotation.z - r.last; r.last = W.group.rotation.z;
+    if (r.turned >= Math.PI * 2) this.leaveWheel();
+  }
+  leaveWheel() {
+    const W = this.fair?.wheel;
+    if (!this.riding || !W) return;
+    this.rig.fadeTo(1, () => {
+      this.riding = null; W.speed = 0.035; this.rig.extraEdges = 0; this.rig.teleportOn = true;
+      this.rig.setBoost(0);
+      this.rig.place(new V3(W.at.x, 0, W.at.z + 3.4), 0 + Math.PI);
+      this.fitHeight(false);
+      this.rig.fadeTo(0);
+    });
+  }
 
   // ------------------------------------------------------------------ rounds
   startRound(size) {
     if (this.net.online) {
       if (!this.net.isHost) { this.fx.say("The room's host starts the round", this.rig.head().add(this.rig.forward().multiplyScalar(1.4))); return; }
       const order = [{ id: this.net.id, name: this.activePlayer.onlineName, look: this.activePlayer.look, color: this.activePlayer.color, skin: this.activePlayer.skin }, ...[...this.net.members.values()].map(m => m.info)];
-      const ids = new Round(this, { size, players: [] }).ids;
-      this.net.send('event', { e: 'round', size, ids, order, hostOnly: true });
-      return this._onlineRound(ids, order);
+      const draw = new Round(this, { size, players: [] });
+      this.net.send('event', { e: 'round', size, ids: draw.ids, variants: draw.variants, order, hostOnly: true });
+      return this._onlineRound(draw.ids, order, draw.variants);
     }
     if (this.round?.state === 'playing') this.round.quit();
     this.menus.card.show(false);
     this.round = new Round(this, { size, players: this.profiles.active });
     this.round.start();
   }
-  _onlineRound(ids, order) {
+  _onlineRound(ids, order, variants = null) {
     if (this.round?.state === 'playing') this.round.quit();
     this.menus.card.show(false);
     const players = order.map(o => o.id === this.net.id ? this.activePlayer : { id: o.id, name: o.name, look: o.look || {}, color: o.color, skin: o.skin, remote: true, settings: { line: 'regular' } });
-    this.round = new Round(this, { size: ids.length, players, ids, online: true });
+    this.round = new Round(this, { size: ids.length, players, ids, online: true, variants });
     this.round.start();
   }
   onNetEvent(m) {
-    if (m.e === 'round') this._onlineRound(m.ids, m.order);
+    if (m.e === 'round') this._onlineRound(m.ids, m.order, m.variants);
     else if (m.e === 'turnDone') this.round?.remoteDone?.(m);
     else if (m.e === 'endRound') { this.round?.quit(); this.net.endRemote(); this.goHome(); }
   }
@@ -183,6 +275,27 @@ export class Game extends Core {
     if (this.round?.state === 'playing') return;
     this.round = new Round(this, { size: 1, players: [this.activePlayer], free: true, only: booth.info.id });
     this.round.start();
+  }
+  // Free play the natural way: walk up to any booth and pick something up; a free turn starts right there (same layout,
+  // no teleport). When you've played it and walked away, the booth quietly changes its layout for next time.
+  _walkUpAndPlay() {
+    if (this.riding || (this.round?.state === 'playing')) return;
+    const head = this.rig.head();
+    for (const h of this.input.hands) {
+      if (!h.connected || h.held || !(h.down('grip') || h.down('trigger')) || this.ui?.wants?.(h)) continue;
+      for (const b of this.booths) {
+        if (b.state === 'play' || b.state === 'wrap') continue;
+        if (b.kit.toWorld([0, 0, b.lines.regular]).distanceTo(new V3(head.x, 0, head.z)) > 2.8) continue;
+        const it = b.items.find(i => i.state === 'rest' && i.position.distanceTo(h.holdPoint()) < 0.25);
+        if (!it) continue;
+        this.round = new Round(this, { size: 1, players: [this.activePlayer], free: true, only: b.info.id, variants: { [b.info.id]: b.variant } });
+        this.round.state = 'playing'; this.round.i = 0; this.round.turn = 0;
+        b.onDone = res => this.round.turnDone(b, this.activePlayer, res);
+        b.beginTurn(this.activePlayer);
+        this.menus.turnBanner?.(this.round, b, this.activePlayer);
+        return;
+      }
+    }
   }
   freeRoam() { this.rig.teleportOn = true; this.fx.say('Walk up to any booth and press Play', this.rig.head().add(this.rig.forward().multiplyScalar(1.5))); }
   endRound() { if (this.round?.online) this.net.send('event', { e: 'endRound' }); this.round?.quit(); this.net.endRemote(); this.goHome(); }
@@ -312,6 +425,7 @@ export class Game extends Core {
     this.dk.pitch = 0;
     this.rig.camera.rotation.set(0, 0, 0);
     setTimeout(() => this.rig.place(SPAWN.pos, SPAWN.yaw), 300);
+    setTimeout(() => this.fitHeight(true), 1500);
     session.addEventListener('visibilitychange', () => {
       this.paused = session.visibilityState !== 'visible';
       try { if (this.paused) this.audio.ctx?.suspend(); else this.audio.ctx?.resume(); } catch { }
