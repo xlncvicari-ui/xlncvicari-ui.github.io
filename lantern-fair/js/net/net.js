@@ -141,6 +141,7 @@ export class Net {
   // Each frame: send my pose 15 times a second, the booth I'm playing (if any), and move everyone's avatar.
   update(dt) {
     for (const m of this.members.values()) m.avatar?.update(dt);
+    this._expireRemote();
     if (!this.online) return;
     this.t += dt;
     if (this.t >= RATE) {
@@ -151,8 +152,9 @@ export class Net {
       const pt = i => { const P = g.pointer?.parts?.[i]; return P?.cur?.visible ? [r3(P.cur.position.x), r3(P.cur.position.y), r3(P.cur.position.z)] : 0; };
       this.send('pose', { h: pack(hp, hq), l: hand(g.input.hands[0]), r: hand(g.input.hands[1]), pl: pt(0), pr: pt(1) });
       // the booth I'm playing: its moving parts, for the others to watch
-      const b = g.round?.online && g.round.booth;
-      if (b && (b.state === 'play' || b.state === 'wrap') && !g.round.player?.remote) {
+      // the booth I'm playing (in a room round or in free play): its moving parts, for the others to watch
+      const b = g.booths?.find(x => (x.state === 'play' || x.state === 'wrap') && !x.player?.remote);
+      if (b) {
         const things = [...b.items, ...b.targets];
         this.send('sync', { b: b.info.id, o: things.map(t => pack(t.obj.position, t.obj.quaternion)) });
       }
@@ -160,12 +162,16 @@ export class Net {
   }
   _applySync(m) {
     const b = this.game.fair?.booth(m.b);
-    if (!b) return;
-    if (this.remoteBooth !== b) { this.remoteBooth = b; b.remote = true; }
+    if (!b || b.state === 'play' || b.state === 'wrap') return;   // I'm playing this one myself
+    (this.remote ||= new Map()).set(b, performance.now());
+    b.remote = true; this.remoteBooth = b;
     const things = [...b.items, ...b.targets];
     m.o.forEach((a, i) => { const t = things[i]; if (!t) return; t.obj.position.set(a[0], a[1], a[2]); t.obj.quaternion.set(a[3], a[4], a[5], a[6]); });
   }
-  endRemote() { const b = this.remoteBooth; if (b) { b.remote = false; for (const t of b.targets) t.reset(); for (const it of b.items) b.toTray(it); this.remoteBooth = null; } }
+  _endOne(b) { b.remote = false; for (const t of b.targets) t.reset(); for (const it of b.items) b.toTray(it); this.remote?.delete(b); if (this.remoteBooth === b) this.remoteBooth = null; }
+  endRemote() { for (const b of [...(this.remote?.keys() || [])]) this._endOne(b); }
+  // someone stopped playing a booth (their turn ended, they walked off): put it back after a quiet moment
+  _expireRemote() { const now = performance.now(); for (const [b, t] of this.remote || []) if (now - t > 2500 && !(this.game.round?.online && this.game.round.booth === b && this.game.round.player?.remote)) this._endOne(b); }
 
   // A popup or celebration that should show for everyone in the room.
   fx(kind, pos, text = '') { if (this.online) this.send('fx', { kind, pos: [r3(pos.x), r3(pos.y), r3(pos.z)], text }); }

@@ -34,6 +34,7 @@ export class Thing {
   constructor(game, obj, body, owner = null) {
     this.game = game; this.obj = obj; this.body = body; this.owner = owner;
     this.home = { p: Phys.pos(body), q: Phys.quat(body) };
+    this.born = game.phys.time;
   }
   get position() { return this.obj.position; }
   get quaternion() { return this.obj.quaternion; }
@@ -43,7 +44,9 @@ export class Thing {
     if (b.bodyType() !== 0) b.setBodyType(0, true);   // 0 = dynamic
     Phys.place(b, this.home.p, this.home.q);
     this.obj.position.copy(this.home.p); this.obj.quaternion.copy(this.home.q);
-    b.sleep();
+    // a body that has never been through a physics step has no contacts yet: put to sleep now, it could fall through a
+    // thin surface when something wakes it (a helper found the bocce jack sinking). Let it settle and sleep on its own.
+    if (this.game.phys.time > this.born) b.sleep(); else b.wakeUp();
   }
   speed() { const v = this.body.linvel(); return Math.hypot(v.x, v.y, v.z); }
   spinRate() { const w = this.body.angvel(); return Math.hypot(w.x, w.y, w.z); }
