@@ -1,0 +1,503 @@
+// FROG BOG: a pond full of lily pads; three ride a slow turntable round a big pad with a golden lotus in its middle. On the counter sits a seesaw
+// launcher with a rubber frog in its cup. Hit the pad end with the mallet and the frog flies: the harder the hit, the
+// farther it goes. Turn the launcher by its knob with your free hand (or squeeze the trigger near it with the mallet
+// hand), and a hit on the left or right side of the pad tips the shot a little that way.
+// Real-life trick: distance is all in how hard you hit, so the winners watch where the first frog lands and adjust the
+// next swing by feel ("a bit softer"), and they lead the turntable instead of aiming where a pad is now.
+// Here: the launcher always throws at 52 degrees up; its rubber stop soaks up hard hits, so the launch speed grows with
+// the hit speed to the power 0.6 (a 6 m/s chop reaches the lotus, a gentle 2.8 m/s tap the near pads, 8 m/s the back).
+// Points by pad (the pad's color shows its value): near green 18, middle yellow 24 (the big centre pad too), turntable
+// pink 28, far purple 33; all three frogs on pads +9 (a turn without the ACE tops out at 99). ACE: a frog on the golden lotus in the middle of the big pad.
+import { THREE, V3, Q, clamp } from '../core/util.js';
+import { merged } from '../core/kit.js';
+import { Booth } from './base.js';
+
+const STAND = 0.15;                                 // you stand here on every line: the launcher has to be in reach
+const P = new V3(0, 0.975, -0.56);                  // launcher pivot: top of its turntable base, on the counter
+const AXLE = 0.07;                                  // seesaw axle height above the base
+const PAD_L = 0.15, CUP_L = -0.24;                  // pad and cup along the beam (+z toward you)
+const TH_REST = -0.24, TH_FIRE = 0.42;              // beam tilt: pad end up at rest, flipped when fired
+const PAD_R = 0.058;
+const YAW_MAX = 0.55;                               // how far the launcher turns each way (rad)
+const KNOB = new V3(-0.13, 0.05, 0.07);             // steering knob on the launcher (its own frame)
+const V_REF = 6, S_REF = 3.8, GAMMA = 0.6, S_MAX = 5.4, EL = 52 * Math.PI / 180, NUDGE = 1.6;
+const launchSpeed = v => Math.min(S_MAX, S_REF * Math.pow(Math.max(0, v) / V_REF, GAMMA));
+const hitFor = s => V_REF * Math.pow(s / S_REF, 1 / GAMMA);
+const HEAD_D = 0.32, HEAD_R = 0.05, HEAD_L = 0.12;
+const WATER_Y = 0.62, TANK = { x: 1.15, z0: -0.98, z1: -3.45 };
+const TT = { x: 0, z: -2.4, R: 0.52, r: 0.14, w: 0.12 };   // turntable centre, orbit radius, pad radius, turn rate (rad/s)
+const BIG_R = 0.25, GOLD_R = 0.065;                 // the big still pad in the middle, the golden lotus on it
+const FROGS = 3;
+
+const gaussOf = rnd => () => { let u = 0, w = 0; while (!u) u = rnd(); while (!w) w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
+const bySkill = (s, [a, b, c]) => s <= 0.6 ? a + (b - a) * clamp((s - 0.25) / 0.35, -0.7, 1) : b + (c - b) * clamp((s - 0.6) / 0.35, 0, 1.15);
+const rx = a => new Q().setFromAxisAngle(new V3(1, 0, 0), a);
+const ry = a => new Q().setFromAxisAngle(new V3(0, 1, 0), a);
+// scripted players: launcher turn error (rad), hit-speed error (fraction), sideways aim on the pad (m), lead the turntable
+const BOT = { yaw: [0.08, 0.04, 0.024], speed: [0.14, 0.075, 0.062], side: [0.022, 0.012, 0.005], lead: [0, 0.6, 1], learn: [0.15, 0.5, 0.8] };
+
+export default class FrogBog extends Booth {
+  static info = {
+    id: 'frogbog', name: 'Frog Bog', icon: 'frog',
+    how: 'Whack the launcher pad to fling the frog onto a lily pad. Turn it by the knob.', ace: 'A frog on the golden lotus',
+    items: 1 + FROGS, shell: { w: 2.6, d: 3.8 }, settleMax: 6, wrap: 1.0,
+    lines: { junior: STAND, regular: STAND, pro: STAND },
+  };
+
+  build() {
+    const k = this.kit, p = this.pal;
+    this.root.updateMatrixWorld(true);
+    this.inv = this.root.matrixWorld.clone().invert();
+    this.rootQ = this.kit.quatWorld([0, 0, 0]);
+    this.invQ = this.rootQ.clone().invert();
+
+    // ---- the pond: a wooden tank, water, reeds, stones
+    const tw = TANK.x * 2, td = TANK.z0 - TANK.z1, tz = (TANK.z0 + TANK.z1) / 2;
+    k.box(tw, WATER_Y - 0.14, td, [0, (WATER_Y - 0.14) / 2, tz], p.dark, { collide: true, mat: 'ground' });
+    k.box(tw - 0.02, 0.02, td - 0.02, [0, WATER_Y - 0.01, tz], p.blue, { ground: false, shade: 0 });
+    for (const [w, d, x, z] of [[tw + 0.1, 0.06, 0, TANK.z0 + 0.03], [tw + 0.1, 0.06, 0, TANK.z1 - 0.03], [0.06, td, -TANK.x - 0.03, tz], [0.06, td, TANK.x + 0.03, tz]])
+      k.box(w, WATER_Y + 0.08, d, [x, (WATER_Y + 0.08) / 2, z], p.wood, { collide: true, mat: 'wood' });
+    for (const [x, z] of [[-1.0, -1.1], [-1.05, -3.3], [1.02, -3.25], [0.98, -1.2], [-0.95, -2.2]]) {
+      for (let i = 0; i < 4; i++) {
+        const dx = (i % 2 - 0.5) * 0.06, dz = (i > 1 ? 0.04 : -0.03), h = 0.35 + i * 0.06;
+        k.cyl(0.005, 0.006, h, [x + dx, WATER_Y + h / 2, z + dz], p.green, { seg: 5 });
+        k.cyl(0.013, 0.013, 0.07, [x + dx, WATER_Y + h - 0.02, z + dz], p.wood, { seg: 6 });
+      }
+      k.sphere(0.07, [x + 0.05, WATER_Y, z + 0.06], p.metal, { seg: 8, scale: [1.3, 0.6, 1] });
+    }
+
+    // ---- lily pads (static), values by size and color; a notch shows each is a leaf
+    this.pads = [];
+    const ang = d => d * Math.PI / 180;
+    const cupZ = P.z + CUP_L;
+    const fan = (D, deg) => [-(Math.sin(ang(deg)) * D), cupZ - Math.cos(ang(deg)) * D];
+    const leaf = (x, z, r, color, opts = {}) => {
+      const g = new THREE.CylinderGeometry(r, r, 0.012, 22, 1, false, 0.35, Math.PI * 2 - 0.5);
+      k.add(g, [x, WATER_Y + 0.006, z], color, { rot: [0, opts.turn || 0, 0], ground: false });
+      if (opts.collide !== false) k.colCyl(r, 0.012, [x, WATER_Y + 0.006, z], null, 'felt');
+    };
+    for (const deg of [-24, 0, 24]) { const [x, z] = fan(0.85, deg); leaf(x, z, 0.17, p.green, { turn: deg / 40 }); this.pads.push({ x, z, r: 0.17, pts: 18, name: 'lily pad' }); }
+    for (const deg of [-24, 24]) { const [x, z] = fan(1.3, deg); leaf(x, z, 0.16, p.yellow, { turn: 2 + deg / 30 }); this.pads.push({ x, z, r: 0.16, pts: 24, name: 'lily pad' }); }
+    for (const deg of [-21, 0, 21]) { const [x, z] = fan(2.36, deg); leaf(x, z, 0.16, p.purple, { turn: 1 + deg / 30 }); this.pads.push({ x, z, r: 0.16, pts: 33, name: 'far pad' }); }
+    for (const pd of this.pads) if (pd.pts >= 24) k.sphere(0.028, [pd.x + 0.06, WATER_Y + 0.025, pd.z - 0.05], pd.pts === 33 ? p.white : p.cream, { seg: 8, scale: [1, 0.7, 1], ground: false });
+    // the big still pad in the middle (a post holds it) with the golden lotus on it
+    leaf(TT.x, TT.z, BIG_R, p.yellow, { turn: 0.6 });
+    this.pads.push({ x: TT.x, z: TT.z, r: BIG_R, pts: 24, name: 'big pad' });
+    k.cyl(GOLD_R, GOLD_R, 0.016, [TT.x, WATER_Y + 0.02, TT.z], p.gold, { collide: true, mat: 'felt', seg: 24, ground: false });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(0.016, 0.04, [TT.x + Math.cos(a) * 0.06, WATER_Y + 0.045, TT.z + Math.sin(a) * 0.06], p.pink, { seg: 6, rot: [Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6], ground: false }); }
+    k.sphere(0.02, [TT.x, WATER_Y + 0.05, TT.z], p.bulb, { glow: true, seg: 10 });
+    this.gold = { x: TT.x, z: TT.z, r: GOLD_R, top: WATER_Y + 0.028 };
+
+    // ---- the launcher's base on the counter, the frogs' log, a backdrop of willow
+    k.cyl(0.13, 0.14, 0.025, [P.x, P.y - 0.0125, P.z], p.metal, { collide: true, mat: 'metal', seg: 20 });
+    k.cyl(0.07, 0.04, 0.16, [0.42, 1.03, -0.68], p.wood, { rot: [0, 0, Math.PI / 2], seg: 12, collide: true, mat: 'wood' });
+    for (let i = 0; i < 9; i++) {
+      const x = -1.1 + i * 0.275;
+      k.cyl(0.006, 0.006, 1.0, [x, 1.95, -3.7], p.green, { seg: 4 });
+      k.sphere(0.05, [x, 1.42, -3.7], i % 2 ? p.green : p.teal, { seg: 6, scale: [1, 1.6, 0.5] });
+    }
+
+    // ---- moving parts
+    const mat = this.game.material(0, 'vertex');
+    // the turntable: three pads riding a slow circle under the lotus
+    const ttParts = [], ttShapes = [];
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * Math.PI * 2, x = Math.cos(a) * TT.R, z = Math.sin(a) * TT.R;
+      ttParts.push({ geom: new THREE.CylinderGeometry(TT.r, TT.r, 0.012, 22, 1, false, 0.35, Math.PI * 2 - 0.5), color: p.pink, pos: [x, 0, z], rot: [0, -a, 0] });
+      ttParts.push({ geom: new THREE.SphereGeometry(0.022, 8, 6), color: p.white, pos: [x - 0.05, 0.012, z + 0.04] });
+      ttShapes.push({ type: 'cyl', r: TT.r, hh: 0.006, pos: new V3(x, 0, z) });
+    }
+    ttParts.push({ geom: new THREE.TorusGeometry(TT.R, 0.008, 4, 40), color: p.green, rot: [Math.PI / 2, 0, 0], pos: [0, -0.01, 0] });
+    this.turntable = k.thing(merged(ttParts), mat, [TT.x, WATER_Y + 0.012, TT.z], ttShapes, { kind: 'kinematic', mat: 'felt' });
+    this.ttA = 0;
+
+    // launcher yoke (turns) and seesaw beam (turns and tips)
+    this.yoke = k.thing(merged([
+      { geom: new THREE.CylinderGeometry(0.11, 0.11, 0.02, 20), color: p.trim, pos: [0, 0.01, 0] },
+      { geom: new THREE.BoxGeometry(0.02, AXLE + 0.02, 0.06), color: p.metal, pos: [-0.055, AXLE / 2 + 0.01, 0] },
+      { geom: new THREE.BoxGeometry(0.02, AXLE + 0.02, 0.06), color: p.metal, pos: [0.055, AXLE / 2 + 0.01, 0] },
+      { geom: new THREE.CylinderGeometry(0.008, 0.008, 0.13, 8), color: p.metal, pos: [0, AXLE, 0], rot: [0, 0, Math.PI / 2] },
+      { geom: new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), color: p.metal, pos: [KNOB.x, KNOB.y - 0.025, KNOB.z] },
+      { geom: new THREE.SphereGeometry(0.028, 12, 10), color: p.red, pos: [KNOB.x, KNOB.y, KNOB.z] },
+    ]), mat, [P.x, P.y, P.z], { type: 'cyl', r: 0.11, hh: 0.01, pos: new V3(0, 0.01, 0) }, { kind: 'kinematic' });
+    const bl = PAD_L - CUP_L + 0.06;
+    this.beam = k.thing(merged([
+      { geom: new THREE.BoxGeometry(0.05, 0.022, bl), color: p.wood, pos: [0, 0, (PAD_L + CUP_L) / 2] },
+      { geom: new THREE.BoxGeometry(0.012, 0.024, bl * 0.7), color: p.cloth1, pos: [0, 0.001, (PAD_L + CUP_L) / 2 - 0.02] },
+      { geom: new THREE.CylinderGeometry(PAD_R, PAD_R, 0.03, 20), color: p.red, pos: [0, 0.026, PAD_L] },
+      { geom: new THREE.CylinderGeometry(PAD_R * 0.45, PAD_R * 0.45, 0.032, 16), color: p.cream, pos: [0, 0.026, PAD_L] },
+      { geom: new THREE.CylinderGeometry(0.05, 0.035, 0.03, 16, 1, true), color: p.green, pos: [0, 0.026, CUP_L] },
+      { geom: new THREE.CylinderGeometry(0.035, 0.035, 0.006, 16), color: p.green, pos: [0, 0.014, CUP_L] },
+    ]), mat, [P.x, P.y + AXLE, P.z], { type: 'box', hx: 0.025, hy: 0.011, hz: bl / 2, pos: new V3(0, 0, (PAD_L + CUP_L) / 2) }, { kind: 'kinematic' });
+    this.yaw = 0; this.th = TH_REST; this.fireT = -1;
+
+    this.prevHead = null; this.steer = null;
+    this.onStep(dt => this._step(dt));
+  }
+
+  _frogGeo(c) {
+    const p = this.pal, S = (r, w = 12) => new THREE.SphereGeometry(r, w, Math.max(6, w * 0.6 | 0));
+    return merged([
+      { geom: S(0.032, 16), color: c, pos: [0, 0.02, 0.004], scale: [1.1, 0.62, 1.25] },
+      { geom: S(0.024, 12), color: c, pos: [0, 0.028, -0.026], scale: [1.1, 0.8, 1] },
+      { geom: S(0.022, 10), color: p.cream, pos: [0, 0.012, -0.012], scale: [1, 0.5, 1.2] },
+      { geom: S(0.011, 8), color: p.white, pos: [-0.016, 0.046, -0.03] },
+      { geom: S(0.011, 8), color: p.white, pos: [0.016, 0.046, -0.03] },
+      { geom: S(0.0062, 8), color: p.dark, pos: [-0.016, 0.048, -0.039] },
+      { geom: S(0.0062, 8), color: p.dark, pos: [0.016, 0.048, -0.039] },
+      { geom: S(0.015, 8), color: c, pos: [-0.032, 0.012, 0.022], scale: [0.8, 0.7, 1.4] },
+      { geom: S(0.015, 8), color: c, pos: [0.032, 0.012, 0.022], scale: [0.8, 0.7, 1.4] },
+      { geom: S(0.009, 6), color: c, pos: [-0.022, 0.004, -0.036] },
+      { geom: S(0.009, 6), color: c, pos: [0.022, 0.004, -0.036] },
+      { geom: S(0.005, 6), color: p.pink, pos: [-0.022, 0.032, -0.044] },
+      { geom: S(0.005, 6), color: p.pink, pos: [0.022, 0.032, -0.044] },
+    ]);
+  }
+
+  makeItem(i) {
+    const p = this.pal, mat = this.game.material(0, 'vertex');
+    if (i === 0) {
+      const hl = HEAD_D + 0.06;
+      const geo = merged([
+        { geom: new THREE.CylinderGeometry(0.014, 0.017, hl, 10), color: p.wood, pos: [0, 0, 0.06 - hl / 2], rot: [Math.PI / 2, 0, 0] },
+        { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.1, 10), color: p.cloth1, pos: [0, 0, 0.005], rot: [Math.PI / 2, 0, 0] },
+        { geom: new THREE.CylinderGeometry(HEAD_R, HEAD_R, HEAD_L, 18), color: p.green, pos: [0, 0, -HEAD_D] },
+        { geom: new THREE.CylinderGeometry(HEAD_R * 1.04, HEAD_R * 1.04, 0.022, 18), color: p.cream, pos: [0, HEAD_L / 2 - 0.011, -HEAD_D] },
+        { geom: new THREE.CylinderGeometry(HEAD_R * 1.04, HEAD_R * 1.04, 0.022, 18), color: p.cream, pos: [0, -HEAD_L / 2 + 0.011, -HEAD_D] },
+      ]);
+      const t = this.kit.thing(geo, mat, [0.4, 1.2, STAND - 0.1], [
+        { type: 'capsule', r: 0.018, hh: hl / 2, pos: new V3(0, 0, 0.06 - hl / 2), quat: rx(Math.PI / 2) },
+        { type: 'cyl', r: HEAD_R, hh: HEAD_L / 2, pos: new V3(0, 0, -HEAD_D) },
+      ], { mat: 'wood', mass: 0.5 });
+      this.tool = this.item(t, { kind: 'mallet', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [0, 0, 0], radius: 0.1 });
+      return this.tool;
+    }
+    const col = [p.green, p.yellow, p.teal][(i - 1) % 3];
+    const t = this.kit.thing(this._frogGeo(col), mat, [0, 1.2, -0.7], [{ type: 'box', hx: 0.033, hy: 0.017, hz: 0.04, pos: new V3(0, 0.018, 0), friction: 1.0, restitution: 0.05 }],
+      { mat: 'rubber', mass: 0.06, ccd: true, linDamp: 0.05, angDamp: 0.6 });
+    const it = this.item(t, { kind: 'frog', radius: 0.04, settleTime: 0.4 });
+    (this.frogs ||= []).push(it);
+    return it;
+  }
+
+  // the mallet stands on the tray; frogs wait on the log; the next one sits in the launcher's cup
+  slotPos(i, n) {
+    if (i === 0) { const v = super.slotPos(0, 1); v.y += 0.08; return v; }
+    return this.kit.toWorld([0.3 + (i - 1) * 0.06, 1.1, -0.68]);
+  }
+  restQuat(it) { return it === this.tool ? this.kit.quatWorld([Math.PI / 2, 0, 0]) : this.kit.quatWorld([0, -0.4, 0]); }
+  // only the mallet can be picked up: frogs go by launcher
+  nearestItem(h) { const it = super.nearestItem(h); return it === this.tool ? it : null; }
+  pointedItem(h) { const it = super.pointedItem(h); return it === this.tool ? it : null; }
+
+  setup() {
+    this.turnId = (this.turnId || 0) + 1;
+    this.launched = 0; this.settled = 0; this.onPads = 0; this.loaded = null; this.hop = null; this.fireT = -1;
+    this.yaw = 0; this.th = TH_REST; this.steer = null; this.prevHead = null; this.heldSince = -1; this.lastTap = -9;
+    this.results = [];
+    for (const f of this.frogs) { f.wet = false; f.down = null; f.caught = false; f.body.setLinearDamping(0.05); f.body.setAngularDamping(0.6); }
+    this.lastDown = null;
+    this._poseLauncher(true);
+    this.later(0.4, () => this._load());
+    this.detail = '';
+  }
+
+  // ------------------------------------------------------------------ launcher geometry (booth-local)
+  _beamQ(th = this.th) { return ry(this.yaw).multiply(rx(th)); }
+  _beamPt(local, th = this.th) { return local.clone().applyQuaternion(this._beamQ(th)).add(new V3(P.x, P.y + AXLE, P.z)); }
+  cupLocal(th = TH_REST) { return this._beamPt(new V3(0, 0.03, CUP_L), th); }
+  padLocal() { return this._beamPt(new V3(0, 0.042, PAD_L), TH_REST); }
+  knobLocal() { return KNOB.clone().applyQuaternion(ry(this.yaw)).add(P); }
+  _w(v) { return v.clone().applyMatrix4(this.root.matrixWorld); }
+  _poseLauncher(now = false) {
+    const set = (thing, pos, q) => {
+      const wp = this._w(pos), wq = this.rootQ.clone().multiply(q);
+      if (now) { thing.body.setTranslation(wp, true); thing.body.setRotation(wq, true); thing.obj.position.copy(wp); thing.obj.quaternion.copy(wq); }
+      else { thing.body.wakeUp(); thing.body.setNextKinematicTranslation(wp); thing.body.setNextKinematicRotation(wq); }
+    };
+    set(this.yoke, P, ry(this.yaw));
+    set(this.beam, new V3(P.x, P.y + AXLE, P.z), this._beamQ());
+  }
+  // where the launcher sends a frog from its cup, for a launch speed s (booth-local)
+  launchVel(s, yaw = this.yaw) { return new V3(-Math.sin(yaw) * Math.cos(EL), Math.sin(EL), -Math.cos(yaw) * Math.cos(EL)).multiplyScalar(s); }
+
+  _load() {
+    if (this.state !== 'play' || this.launched >= FROGS || this.loaded) return;
+    const f = this.frogs[this.launched];
+    if (!f || f.state !== 'rest') return;
+    this.hop = { f, t: 0, from: f.position.clone() };
+    this.game.audio?.play('ribbit', { pos: f.position });
+  }
+
+  // ------------------------------------------------------------------ per frame: steering, the frog hopping in
+  tick(dt) {
+    const tool = this.tool;
+    if (tool.state === 'flying' && tool.position.y < this.root.position.y + 0.15) this.toTray(tool);
+    if (this.state !== 'play') return;
+    // steering: squeeze grip or trigger with a hand at the knob, then move the hand round the launcher
+    const ang = h => { const l = this.kit.toLocal(h.pos); return Math.atan2(l.x - P.x, l.z - P.z); };
+    if (this.steer) {
+      const h = this.steer.h;
+      if (!h.connected || h.up(this.steer.btn) || !(this.steer.btn === 'grip' ? h.gripOn : h.triggerOn)) this.steer = null;
+      else {
+        let d = ang(h) - this.steer.a0; d = Math.atan2(Math.sin(d), Math.cos(d));
+        const y = clamp(this.steer.y0 + d, -YAW_MAX, YAW_MAX);
+        if (Math.abs(y - this.yaw) > 0.02) { this.game.audio?.play('creak', { pos: this._w(P), strength: 0.15 }); }
+        this.yaw = y;
+      }
+    } else {
+      for (const h of this.game.input.hands) {
+        const btn = h.down('grip') ? 'grip' : h.down('trigger') ? 'trigger' : null;
+        if (!btn || (h.held && h.held !== tool) || (h.held === tool && btn === 'grip')) continue;
+        if (this.kit.toLocal(h.pos).distanceTo(this.knobLocal()) > 0.11) continue;
+        this.steer = { h, btn, a0: ang(h), y0: this.yaw };
+        h.pulse(0.25, 25);
+      }
+    }
+    // the next frog hops from the log into the cup
+    if (this.hop) {
+      const hp = this.hop; hp.t += dt;
+      const k = clamp(hp.t / 0.35, 0, 1), to = this._w(this.cupLocal());
+      const p = new V3().lerpVectors(hp.from, to, k); p.y += Math.sin(k * Math.PI) * 0.12;
+      hp.f.rest(p, this.rootQ.clone().multiply(ry(this.yaw)));
+      if (k >= 1) { this.loaded = hp.f; this.hop = null; }
+    } else if (this.loaded) {
+      this.loaded.rest(this._w(this.cupLocal()), this.rootQ.clone().multiply(ry(this.yaw)));
+    }
+  }
+
+  // ------------------------------------------------------------------ physics rate: turntable, beam, the strike, water
+  headLocal(out = new V3()) {
+    const b = this.tool.body, t = b.translation(), r = b.rotation();
+    return out.set(0, 0, -HEAD_D).applyQuaternion(new Q(r.x, r.y, r.z, r.w)).add(new V3(t.x, t.y, t.z)).applyMatrix4(this.inv);
+  }
+  headVel(out = new V3()) {
+    const it = this.tool;
+    const a = new V3(0, 0, -HEAD_D).applyQuaternion(it.to.q).add(it.to.p);
+    const b = new V3(0, 0, -HEAD_D).applyQuaternion(it.from.q).add(it.from.p);
+    return out.copy(a.sub(b)).multiplyScalar(1 / it.fdt).applyQuaternion(this.invQ);
+  }
+  ttPads() {
+    return [0, 1, 2].map(i => { const a = i / 3 * Math.PI * 2 - this.ttA; return { x: TT.x + Math.cos(a) * TT.R, z: TT.z + Math.sin(a) * TT.R, r: TT.r, pts: 28, name: 'turntable pad' }; });
+  }
+
+  _step(dt) {
+    // turntable (always turning, even between turns)
+    this.ttA += TT.w * dt;
+    this.turntable.body.wakeUp();
+    this.turntable.body.setNextKinematicTranslation(this._w(new V3(TT.x, WATER_Y + 0.012, TT.z)));
+    this.turntable.body.setNextKinematicRotation(this.rootQ.clone().multiply(ry(this.ttA)));
+    // beam flip
+    if (this.fireT >= 0) {
+      this.fireT += dt;
+      const t = this.fireT;
+      this.th = t < 0.045 ? TH_REST + (TH_FIRE - TH_REST) * (t / 0.045) : TH_FIRE + (TH_REST - TH_FIRE) * clamp((t - 0.2) / 0.5, 0, 1);
+      if (t > 0.75) { this.fireT = -1; this.th = TH_REST; }
+    }
+    this._poseLauncher();
+    // frogs in the water sink slowly; note where each first comes down
+    for (const f of this.frogs || []) {
+      if (f.state !== 'flying' || f.wet) continue;
+      const l = this._local(f.position.clone());
+      if (!f.down && l.y < WATER_Y + 0.05 && f.body.linvel().y < 0) { f.down = l.clone(); this.lastDown = { at: l.clone(), n: f.throwN }; }
+      // soft pads: a frog that comes down well inside a pad is caught (one near the rim can still slide off)
+      if (!f.caught && l.y < WATER_Y + 0.07) {
+        const pad = this._padUnder(l, -0.03);
+        if (pad) { f.caught = true; f.body.setLinearDamping(14); f.body.setAngularDamping(10); this.game.audio?.play('squeak', { pos: f.position, strength: 0.4 }); }
+      }
+      if (l.y < WATER_Y + 0.004 && Math.abs(l.x) < TANK.x && l.z < TANK.z0 && l.z > TANK.z1 && !this._onSomething(l)) {
+        f.wet = true;
+        f.body.setLinearDamping(9); f.body.setAngularDamping(6);
+        const wp = this._w(new V3(l.x, WATER_Y + 0.01, l.z));
+        this.game.audio?.play('splash', { pos: wp, strength: 0.6 });
+        this.game.fx?.burst?.('splash', wp, this.pal.white);
+      }
+    }
+    // the mallet against the pad
+    if (this.tool?.state !== 'held') { this.prevHead = null; this.heldSince = -1; return; }
+    const now = this.game.phys.time;
+    if (this.heldSince < 0) this.heldSince = now;
+    const cur = this.headLocal(), prev = this.prevHead;
+    this.prevHead = cur;
+    if (!prev || this.state !== 'play' || this.fireT >= 0 || now - this.heldSince < 0.2) return;
+    const C = this.padLocal(), plane = C.y + HEAD_R;
+    if (!(prev.y > plane && cur.y <= plane)) return;
+    const s = (prev.y - plane) / Math.max(1e-6, prev.y - cur.y);
+    const hit = new V3().lerpVectors(prev, cur, s).sub(C).applyQuaternion(ry(-this.yaw));
+    if (Math.abs(hit.x) > PAD_R + 0.025 || Math.abs(hit.z) > PAD_R + 0.025) return;
+    this._fire(this.headVel(), hit.x);
+  }
+  _local(v) { return v.applyMatrix4(this.inv); }
+  _padUnder(l, margin = 0) {
+    for (const p of [...this.pads, ...this.ttPads(), this.gold]) if (Math.hypot(l.x - p.x, l.z - p.z) < p.r + margin) return p;
+    return null;
+  }
+  _onSomething(l) {
+    for (const p of [...this.pads, ...this.ttPads(), this.gold]) if (Math.hypot(l.x - p.x, l.z - p.z) < p.r + 0.02) return true;
+    return false;
+  }
+
+  _fire(vel, side) {
+    const v = vel.length(), down = clamp(-vel.y / Math.max(1e-6, v), 0, 1);
+    const veff = v * clamp(0.4 + 0.6 * down / 0.8, 0.4, 1);
+    this.fireT = 0;
+    const padW = this._w(this.padLocal());
+    this.game.audio?.play('thunk', { pos: padW, strength: clamp(v / 7, 0.3, 1) });
+    this.tool.hand?.pulse(clamp(0.4 + v / 12, 0.4, 0.9), 50);
+    const f = this.loaded;
+    if (!f) return;
+    const s = launchSpeed(veff);
+    const yaw = this.yaw - side * NUDGE;
+    const pos = this._w(this.cupLocal().add(new V3(0, 0.012, 0)));
+    const vw = this.launchVel(s, yaw).applyQuaternion(this.rootQ);
+    this.loaded = null;
+    f.wet = false; f.caught = false; f.down = null; f.body.setLinearDamping(0.05); f.body.setAngularDamping(0.6);
+    this.launch(f, pos, vw, this.rootQ.clone().multiply(ry(yaw)), new V3(-1.2, 0, 0).applyQuaternion(this.rootQ.clone().multiply(ry(yaw))));
+    this.launched++;
+    this.log.push({ ev: 'fire', v: +v.toFixed(2), down: +down.toFixed(2), s: +s.toFixed(2), yaw: +(yaw * 180 / Math.PI).toFixed(1), side: +(side * 100).toFixed(1), t: this.turnTime });
+    this.game.audio?.play('boing', { pos, strength: clamp(s / S_MAX, 0.3, 1) });
+    if (this.launched < FROGS) this.later(1.0, () => this._load());
+  }
+
+  // ------------------------------------------------------------------ scoring
+  afterThrow(item) {
+    if (item === this.tool) { this.toTray(item); return; }
+    const l = this._local(item.position.clone());
+    let where = null;
+    if (!item.wet && l.y > WATER_Y - 0.01 && l.y < WATER_Y + 0.12) {
+      if (Math.hypot(l.x - this.gold.x, l.z - this.gold.z) < GOLD_R + 0.01) where = 'gold';
+      else for (const p of [...this.ttPads(), ...this.pads]) if (Math.hypot(l.x - p.x, l.z - p.z) < p.r + 0.012) { where = p; break; }
+    }
+    this.settled++;
+    const dn = item.down || l;
+    this.log.push({ ev: 'land', x: +dn.x.toFixed(2), z: +dn.z.toFixed(2), wet: !!item.wet, on: where === 'gold' ? 'gold' : where?.pts || 0, t: this.turnTime });
+    const at = this._w(new V3(l.x, WATER_Y + 0.25, l.z));
+    if (where === 'gold') {
+      this.makeAce(at);
+      this.game.fx?.burst?.('confetti', at, this.pal.gold);
+      this.game.audio?.play('ribbit', { pos: at, strength: 1 });
+      this.detail = 'On the golden lotus!';
+      this.clear();
+      return;
+    }
+    if (where) {
+      this.onPads++;
+      this.award(where.pts, where.name, at);
+      this.game.audio?.play('ribbit', { pos: at });
+    } else this.game.fx?.say?.(item.wet ? ['Splash!', 'Plop!', 'Swim, froggy!'][this.settled % 3] : 'Missed the pads', at);
+    this.results.push(where ? where.pts : 0);
+    if (this.settled >= FROGS) {
+      if (this.onPads === FROGS) this.award(Math.min(9, 99 - this.points), 'all three on pads!', at);
+      this.clear();
+    }
+    this.detail = `${this.onPads} of ${this.settled} frogs on pads`;
+  }
+
+  finish() {
+    const t = this.tool;
+    if (t.hand) { t.hand.held = null; t.hand.holdBtn = null; }
+    this.toTray(t);
+    this.steer = null;
+    super.finish();
+  }
+  aimTargets() { return [this._w(new V3(this.gold.x, this.gold.top, this.gold.z)), ...this.pads.map(p => this._w(new V3(p.x, WATER_Y, p.z)))]; }
+
+  // ------------------------------------------------------------------ a scripted player
+  // Mallet in the right hand. For each frog: pick a pad, turn the launcher with the left hand at the knob, work out how
+  // hard to hit for that distance, and chop down on the pad. Errors in turn, hit speed and where on the pad by skill.
+  async bot(d, skill = 0.7, rnd = Math.random) {
+    const turn = this.turnId, alive = () => this.turnId === turn && this.state === 'play';
+    const g = gaussOf(rnd);
+    const E = { yaw: bySkill(skill, BOT.yaw), speed: bySkill(skill, BOT.speed), side: bySkill(skill, BOT.side), lead: clamp(bySkill(skill, BOT.lead), 0, 1), learn: clamp(bySkill(skill, BOT.learn), 0, 1) };
+    const ready = this.kit.toWorld([0.16, 1.3, STAND - 0.15]), qUp = this.kit.quatWorld([0.9, 0, 0]);
+    await d.grab('right', this.tool, ready);
+    await d.move('right', ready, 0.2, qUp);
+    let feel = 1, aimD = 0;              // the bot's feel for how hard to hit, tuned after each frog
+    while (alive() && this.launched < FROGS) {
+      while (alive() && !this.loaded) await d.wait('right', 0.1);
+      if (!alive()) break;
+      // choose a target: practised players go for the lotus, others for a pad they think they can reach
+      const pick = arr => arr[Math.floor(rnd() * arr.length)];
+      const of = pts => this.pads.filter(p => p.pts === pts && p.name !== 'big pad');
+      let tgt, moving = false;
+      const r = rnd();
+      if (skill >= 0.8) tgt = this.gold;                                         // aiming at the lotus: the big pad is a safe miss
+      else if (skill < 0.4) tgt = r < 0.6 ? pick(of(18)) : r < 0.93 ? pick(of(24)) : this.gold;
+      else if (r < 0.36) tgt = this.gold;
+      else if (r < 0.58) tgt = pick(of(33));
+      else if (r < 0.7) { tgt = pick(this.ttPads()); moving = true; }
+      else tgt = pick(of(24));
+      // where it will be when the frog lands (better players lead the turntable)
+      const yawFor = (x, z) => Math.atan2(-(x - P.x), -(z - P.z));
+      const plan = (x, z) => {
+        const yaw = clamp(yawFor(x, z), -YAW_MAX, YAW_MAX);
+        const cup = new V3(P.x, P.y + AXLE, P.z).add(new V3(0, 0.03, CUP_L).applyQuaternion(ry(yaw).multiply(rx(TH_REST))));
+        const D = Math.hypot(x - cup.x, z - cup.z), dy = cup.y + 0.012 - (WATER_Y + 0.02);
+        const s2 = 9.81 * D * D / (2 * Math.cos(EL) ** 2 * (D * Math.tan(EL) + dy));
+        const s = Math.sqrt(Math.max(0.1, s2));
+        return { yaw, s, x, z, T: D / (s * Math.cos(EL)) };
+      };
+      let pl = plan(tgt.x, tgt.z);
+      if (moving) {
+        const lead = (pl.T + 2.2) * E.lead;   // ~2.2 s to steer and swing
+        const i = this.ttPads().indexOf(this.ttPads().find(p => p.x === tgt.x && p.z === tgt.z));
+        const a = (i < 0 ? 0 : i) / 3 * Math.PI * 2 - (this.ttA + TT.w * lead);
+        pl = plan(TT.x + Math.cos(a) * TT.R, TT.z + Math.sin(a) * TT.R);
+      }
+      const yawGoal = clamp(pl.yaw + E.yaw * g(), -YAW_MAX, YAW_MAX);
+      if (Math.abs(yawGoal - this.yaw) > 0.012) await this.botSteer(d, yawGoal);
+      if (!alive()) break;
+      // learn from the last frog: it came down short or long of where we meant it to
+      if (this.lastDown && this.lastDown.n === this.launched && aimD) {
+        const c = this.cupLocal(), got = Math.hypot(this.lastDown.at.x - c.x, this.lastDown.at.z - c.z);
+        if (got > 0.2) feel *= Math.pow(clamp(aimD / got, 0.6, 1.6), E.learn / (2 * GAMMA));
+      }
+      const cupNow = this.cupLocal();
+      aimD = Math.hypot(pl.x - cupNow.x, pl.z - cupNow.z);
+      const vHit = hitFor(pl.s) * feel * (1 + E.speed * g());
+      await d.wait('right', 0.2 + rnd() * 0.3);
+      await this.botStrike(d, vHit, E.side * g());
+      await d.move('right', ready, 0.4, qUp);
+      // watch it land
+      let w = 0;
+      while (alive() && this.frogs.some(f => f.state === 'flying') && w < 5) { await d.wait('right', 0.1); w += 0.1; }
+    }
+  }
+
+  async botSteer(d, yawGoal) {
+    const k0 = this._w(this.knobLocal());
+    await d.move('left', k0, 0.45);
+    await d.set('left', 'grip', 1);
+    await d.wait('left', 0.06);
+    const y0 = this.yaw, dur = 0.25 + Math.abs(yawGoal - y0) * 0.8;
+    await d.custom('left', (h, t) => {
+      const k = Math.min(1, t / dur), e = k * k * (3 - 2 * k);
+      const y = y0 + (yawGoal - y0) * e;
+      h.pos.copy(this._w(KNOB.clone().applyQuaternion(ry(y)).add(P)));
+      h.aimPos.copy(h.pos);
+      return k >= 1 && t > dur + 0.05;
+    });
+    await d.set('left', 'grip', 0);
+    await d.move('left', this.kit.toWorld([-0.25, 1.05, STAND - 0.1]), 0.35);
+  }
+
+  // A short chop: the head swings round the elbow and meets the pad going down at speed v, `side` m off its centre line.
+  async botStrike(d, v, side) {
+    const aHit = -0.3, Rf = 0.28, Rh = Rf + HEAD_D, D = 0.8;
+    const dir = a => new V3(0, Math.sin(a), -Math.cos(a));
+    const C = this.padLocal(), xAx = new V3(1, 0, 0).applyQuaternion(ry(this.yaw));
+    const T = C.clone().addScaledVector(xAx, side).add(new V3(0, HEAD_R, 0));
+    const Eb = T.clone().addScaledVector(dir(aHit), -Rh);
+    const pose = a => ({ p: this._w(Eb.clone().addScaledVector(dir(a), Rf)), q: this.rootQ.clone().multiply(rx(a)) });
+    const a0 = aHit + D, w = Math.max(0.5, v) / Rh, dur = Math.PI * D / w;
+    const s = pose(a0);
+    await d.move('right', s.p, 0.45, s.q);
+    await d.custom('right', (h, t) => {
+      const k = Math.min(t, dur);
+      const a = a0 - (w * dur / Math.PI) * (1 - Math.cos(Math.PI * k / dur));
+      const ps = pose(a);
+      h.pos.copy(ps.p); h.quat.copy(ps.q); h.aimPos.copy(h.pos); h.aimQuat.copy(h.quat);
+      return t >= dur + 0.04;
+    });
+  }
+}

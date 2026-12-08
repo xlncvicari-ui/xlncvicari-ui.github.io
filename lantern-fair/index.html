@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Fair</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1c2a4a">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  @font-face { font-family: 'Fredoka'; font-weight: 500; src: url(fonts/fredoka-latin-500-normal.woff2) format('woff2'); }
+  @font-face { font-family: 'Fredoka'; font-weight: 700; src: url(fonts/fredoka-latin-700-normal.woff2) format('woff2'); }
+  html, body { margin: 0; height: 100%; background: #20283a; font-family: Fredoka, system-ui, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #panel { position: fixed; left: 14px; top: 14px; z-index: 5; width: min(420px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto;
+           background: rgba(255, 250, 240, 0.95); color: #3a3026; padding: 16px 18px; border-radius: 18px; box-sizing: border-box; box-shadow: 0 8px 30px #0005; }
+  #panel h1 { margin: 0; font-size: 30px; color: #2b3340; }
+  #panel .sub { color: #b5651d; font-weight: 700; font-size: 13px; letter-spacing: .05em; margin: 2px 0 10px; }
+  #panel p { margin: 6px 0; font-size: 14px; line-height: 1.45; font-family: system-ui, sans-serif; }
+  #panel h2 { font-size: 16px; margin: 14px 0 6px; color: #3d6fb5; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+  .row input { flex: 1; padding: 6px 9px; border-radius: 9px; border: 2px solid #e2d4b8; font: 500 15px Fredoka, system-ui; }
+  .row .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+  button { font: 700 16px Fredoka, system-ui; border: 0; border-radius: 12px; padding: 9px 14px; cursor: pointer; background: #3d6fb5; color: white; }
+  button.big { font-size: 22px; padding: 14px 20px; background: #e0662f; width: 100%; margin-top: 8px; }
+  button.ghost { background: #efe4cf; color: #3a3026; }
+  #status { font-size: 13px; color: #8a5a2a; margin-top: 8px; white-space: pre-wrap; font-family: system-ui; }
+  details summary { cursor: pointer; color: #3d6fb5; font-weight: 700; margin-top: 10px; }
+  #hide { position: absolute; right: 12px; top: 12px; padding: 4px 9px; font-size: 13px; }
+  kbd { background: #efe4cf; border-radius: 4px; padding: 0 4px; font-size: 12px; }
+  #tapToPlay { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+               background: radial-gradient(circle at 50% 40%, #3a3f7a, #141a33 70%); color: #e8dcc8; font-size: 20px; text-align: center; }
+  #tapToPlay button.play { font: 700 46px Fredoka, system-ui; padding: 26px 56px; border-radius: 24px; background: #ffb347; color: #3a2414; }
+  #tapToPlay button.ghost { font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="tapToPlay"><button class="play">Play Lantern Fair</button><p>Press the Meta button to leave.</p><button class="ghost">Names and settings</button></div>
+<div id="panel">
+  <button id="hide" class="ghost">Hide</button>
+  <h1>Lantern Fair</h1>
+  <div class="sub">A CALM CARNIVAL FOR THE WHOLE FAMILY · VR</div>
+  <p>Wander a lantern-lit fair, play carnival booths with real throwing, and win tickets for hats, pets, pointer styles and more. Play a round of <b>9 or 18 booths</b> drawn at random: best total wins, and every perfect booth is an <b>ACE</b>.</p>
+  <button id="vr" class="big">Enter VR</button>
+  <div id="status">Loading the fair…</div>
+  <h2>Players on this headset</h2>
+  <div id="players"></div>
+  <div class="row"><button id="add" class="ghost">+ Add a player</button></div>
+  <details>
+    <summary>Play together online</summary>
+    <p>Each person on their own headset. One makes a room on the welcome board in VR and reads the 4-letter code out; the others join with it. Online names come from a word list.</p>
+    <div class="row"><input id="netUrl" placeholder="ws://192.168.1.20:8791"></div>
+    <p style="font-size:12px;color:#8a7a6a">Room server address. Start one with <kbd>node server/rooms.mjs</kbd> on a computer everyone can reach.</p>
+  </details>
+  <details>
+    <summary>How to play</summary>
+    <p><b>Pick things up:</b> reach and squeeze the grip or the trigger. Or point at a ball from further away and squeeze: it flies to your hand.</p>
+    <p><b>Throw:</b> swing and let go, like a real throw. Each booth's sign says what to do.</p>
+    <p><b>Move:</b> push a thumbstick forward, aim the arc, let go. <b>Turn:</b> flick a thumbstick sideways. Nothing else ever moves you.</p>
+    <p><b>Menu:</b> B or Y. Point at buttons and pull the trigger.</p>
+    <p><b>Families:</b> pick everyone on the welcome board, then pass the headset when it says whose turn it is. Kids can stand at the <b>Junior</b> line (closer), and the <b>aim helper</b> can be turned up per player.</p>
+    <p><b>Clear a space</b> about a metre round you before you throw.</p>
+  </details>
+  <details>
+    <summary>On a PC (testing)</summary>
+    <p>Drag to look, <kbd>W A S D</kbd> to walk, click the ground to hop there, click menus to use them. In a booth, click where to throw, or press <kbd>P</kbd> to let a helper play your turn. <kbd>M</kbd> opens the menu.</p>
+  </details>
+</div>
+<script type="module">
+import { createGame } from './js/main.js';
+const $ = s => document.querySelector(s);
+const status = t => { $('#status').textContent = t; };
+const game = await createGame($('#c'));
+window.LF = game;
+function players() {
+  const P = game.profiles, box = $('#players'); box.innerHTML = '';
+  for (const p of P.all) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<span class="dot" style="background:${p.color}"></span><input value="${p.name.replace(/"/g, '&quot;')}" maxlength="18"><span style="font-size:13px;color:#8a7a6a">${p.tickets} 🎟</span>`;
+    const inp = row.querySelector('input');
+    inp.addEventListener('change', () => { P.rename(p.id, inp.value); game.menus?.board?.redraw(); });
+    if (P.all.length > 1) { const del = document.createElement('button'); del.className = 'ghost'; del.textContent = '✕'; del.title = 'Remove'; del.onclick = () => { if (confirm(`Remove ${p.name} and their prizes?`)) { P.remove(p.id); players(); game.menus?.board?.redraw(); } }; row.append(del); }
+    box.append(row);
+  }
+}
+$('#netUrl').value = game.profiles.global.netUrl || '';
+$('#netUrl').addEventListener('change', e => { game.profiles.global.netUrl = e.target.value.trim(); game.profiles.save(); });
+$('#add').onclick = () => { game.profiles.add(); players(); game.menus?.board?.redraw(); };
+$('#hide').onclick = () => { $('#panel').style.display = 'none'; };
+players();
+game.start().then(async () => {
+  const ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+  status(ok ? 'Ready. Put the headset on and press Enter VR.' : 'Ready. No VR headset found: you can look around and test on this screen.');
+  if (!ok) $('#vr').textContent = 'VR not available here';
+}).catch(e => { console.error(e); status('Something went wrong: ' + e.message); });
+$('#vr').onclick = async () => { try { await game.enterVR(); } catch (e) { status(e.message); } };
+
+// Opened as the installed Lantern Fair app (?app=1): no page, straight into VR. If the headset isn't on yet (or VR
+// can't start without a press), a big Play button waits, and it tries again whenever the window comes into view.
+if (new URLSearchParams(location.search).has('app')) {
+  const tap = $('#tapToPlay');
+  let leftOnPurpose = false, starting = false;
+  $('#panel').style.display = 'none';
+  tap.style.display = 'flex';
+  const enter = async () => {
+    if (starting || game.renderer.xr.isPresenting) return;
+    starting = true;
+    try {
+      const s = await game.enterVR();
+      tap.style.display = 'none';
+      s.addEventListener('end', () => { tap.style.display = 'flex'; leftOnPurpose = true; });
+    } catch { tap.style.display = 'flex'; }
+    starting = false;
+  };
+  const auto = () => {
+    if (!navigator.xr || leftOnPurpose || document.hidden || !game.fair || game.renderer.xr.isPresenting) return;
+    navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok) enter(); }, () => {});
+  };
+  tap.querySelector('.play').onclick = () => { leftOnPurpose = false; enter(); };
+  tap.querySelector('.ghost').onclick = () => { tap.style.display = 'none'; $('#panel').style.display = ''; };
+  document.addEventListener('visibilitychange', auto);
+  addEventListener('focus', auto);
+  const wait = setInterval(() => { if (game.fair) { clearInterval(wait); auto(); } }, 300);
+}
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body>
+</html>

@@ -10,5 +10,17 @@
         "BF:67:3D:E5:4E:B1:EB:A3:67:8C:88:0F:71:36:0B:4E:5D:C3:2A:EF:0F:AC:F7:A5:61:F8:AC:E8:61:A8:DE:EA"
       ]
     }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.funprojects.lanternfair",
+      "sha256_cert_fingerprints": [
+        "FA:11:25:09:1B:34:A0:29:D2:27:A1:CE:84:31:CE:E9:4B:40:48:E4:B8:05:72:F6:24:64:BE:4F:FC:F4:BB:1C"
+      ]
+    }
   }
 ]

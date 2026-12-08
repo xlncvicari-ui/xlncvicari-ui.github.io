@@ -1,0 +1,366 @@
+// WHACK-A-CRITTER: nine holes in a mossy board right in front of you. Round moss-gophers in tiny lantern hats pop up
+// and duck again; bonk them with the soft mallet before they hide. The 30 s round starts when you pick up the mallet.
+// Real-life trick: the pace rises through the round and two or three pop up at once near the end, so the winners keep
+// the mallet low and hovering over the middle instead of lifting it high between bonks.
+// Here: every turn plays the same pattern of pops (a fixed choreography, so a family can compare scores fairly and a
+// practised player can learn it). Nothing is random during a turn.
+// Points: a bonk is worth 2, plus up to 1 more for a quick one (full bonus at 0.28 s from popping up, none at 0.75 s).
+// The total is scaled so bonking every critter as fast as possible would be 99. Bonking an empty hole costs nothing.
+// ACE: bonk the golden critter. It pops up once (about 18 s in, the board goes quiet just before) and ducks fast.
+import { THREE, V3, Q, clamp, rng } from '../core/util.js';
+import { merged } from '../core/kit.js';
+import { Booth } from './base.js';
+
+const STAND = 0.35;                                  // you stand here on every line: the board has to be in reach
+const BOARD_Y = 0.8, BOARD_Z = STAND - 0.62;         // board top, board centre (z)
+const COLS = [-0.21, 0, 0.21], ROWS = [BOARD_Z + 0.16, BOARD_Z, BOARD_Z - 0.16];
+const HOLE_R = 0.068, CR = 0.055;                    // hole radius, critter body radius
+const DOWN_Y = BOARD_Y - 0.115, UP_Y = BOARD_Y + 0.05;   // critter centre hidden (hat below the board) / up
+const RISE = 0.14, DUCK = 0.17;
+const HEAD_D = 0.3, HEAD_R = 0.058, HEAD_L = 0.13;   // soft mallet: head distance from the grip, radius, barrel length
+const ROUND = 30;
+const UP = [1.15, 0.62], GAP = [0.85, 0.42];             // how long a critter stays up, time to the next pop: start of round, end
+const QUICK = [0.28, 0.75];                          // reaction (s): full quick bonus at or under, none at or over
+const BONK_PTS = 2;
+const GOLD_T = 18, GOLD_UP = 0.48;                   // the golden critter: when it pops, how long it stays up
+
+const rx = a => new Q().setFromAxisAngle(new V3(1, 0, 0), a);
+const gaussOf = rnd => () => { let u = 0, w = 0; while (!u) u = rnd(); while (!w) w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
+const bySkill = (s, [a, b, c]) => s <= 0.6 ? a + (b - a) * clamp((s - 0.25) / 0.35, -0.7, 1) : b + (c - b) * clamp((s - 0.6) / 0.35, 0, 1.15);
+// scripted players: reaction (s), hand speed (m/s), aim error (m), strike speed (m/s), chance to not notice a pop
+const BOT = { react: [0.62, 0.48, 0.34], reactSd: [0.15, 0.13, 0.09], speed: [1.2, 1.6, 2.1], aim: [0.03, 0.018, 0.007], strike: [1.8, 2.3, 2.8], lapse: [0.12, 0.05, 0.01] };
+
+// The same pops every turn: rising pace, never the same hole twice in a row, at most three up at once, and one golden
+// critter alone on a quiet board (nothing else pops for a moment before it, so it is about reaction, not luck).
+function choreography() {
+  const r = rng(20261206), pops = [], free = new Array(9).fill(0);
+  let t = 1.0, last = -1, gold = false;
+  while (t < ROUND - 1.1) {
+    const k = t / ROUND, up = UP[0] + (UP[1] - UP[0]) * k, gap = GAP[0] + (GAP[1] - GAP[0]) * k;
+    const live = pops.filter(p => p.t + p.up + 0.15 > t).length;
+    const open = [...Array(9).keys()].filter(h => free[h] <= t && h !== last);
+    if (!gold && t + up > GOLD_T - 0.5) {
+      if (t < GOLD_T || live) { t += 0.05; continue; }
+      const hole = [0, 2, 6, 8].filter(h => h !== last)[Math.floor(r() * 3)];     // a corner
+      pops.push({ t, hole, up: GOLD_UP, gold: true });
+      free[hole] = t + GOLD_UP + 0.35; last = hole; gold = true;
+      t += 0.9;
+      continue;
+    }
+    if (!open.length || live >= 3) { t += 0.1; continue; }
+    const hole = open[Math.floor(r() * open.length)];
+    pops.push({ t, hole, up, gold: false });
+    free[hole] = t + up + 0.35; last = hole;
+    t += gap * (0.75 + 0.5 * r());
+  }
+  return pops;
+}
+
+export default class WhackACritter extends Booth {
+  static info = {
+    id: 'whack', name: 'Whack-a-Critter', icon: 'mallet',
+    how: 'Pick up the mallet and bonk the critters before they duck. 30 seconds!', ace: 'Bonk the golden critter (it is quick!)',
+    items: 1, shell: { w: 2.2, d: 1.9, counter: false }, wrap: 1.2,
+    lines: { junior: STAND, regular: STAND, pro: STAND },
+  };
+
+  build() {
+    const k = this.kit, p = this.pal;
+    this.root.updateMatrixWorld(true);
+    this.inv = this.root.matrixWorld.clone().invert();
+    this.rootQ = this.kit.quatWorld([0, 0, 0]);
+    this.invQ = this.rootQ.clone().invert();
+    this.pops = choreography();
+    this.normal = this.pops.filter(p => !p.gold).length;
+    this.rawAll = this.normal * (BONK_PTS + 1);
+
+    // ---- the cabinet: a grassy top with nine holes, a striped front, a wooden rim
+    const W = 0.84, D = 0.6;
+    k.box(W, BOARD_Y - 0.03, D, [0, (BOARD_Y - 0.03) / 2, BOARD_Z], p.wood, { collide: true, mat: 'wood' });
+    k.box(W + 0.04, 0.03, D + 0.04, [0, BOARD_Y - 0.015, BOARD_Z], p.green, { collide: true, mat: 'felt', ground: false });
+    for (let i = 0; i < 5; i++) k.box(W / 5 * 0.9, BOARD_Y * 0.62, 0.012, [-W / 2 + W / 5 * (i + 0.5), BOARD_Y * 0.42, BOARD_Z + D / 2 + 0.006], i % 2 ? p.cloth2 : p.cloth1, {});
+    for (const [w, d, x, z] of [[W + 0.08, 0.04, 0, BOARD_Z + D / 2 + 0.02], [W + 0.08, 0.04, 0, BOARD_Z - D / 2 - 0.02], [0.04, D, -W / 2 - 0.02, BOARD_Z], [0.04, D, W / 2 + 0.02, BOARD_Z]])
+      k.box(w, 0.05, d, [x, BOARD_Y + 0.01, z], p.trim, { collide: true, mat: 'wood', ground: false });
+    this.holes = [];
+    for (const z of ROWS) for (const x of COLS) {
+      k.cyl(HOLE_R, HOLE_R, 0.006, [x, BOARD_Y + 0.003, z], p.dark, { seg: 20, ground: false });
+      k.torus(HOLE_R + 0.008, 0.009, [x, BOARD_Y + 0.006, z], p.wood, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
+      this.holes.push({ x, z });
+    }
+    // little mushrooms and moss tufts round the board
+    for (const [x, z, c] of [[-0.36, BOARD_Z + 0.25, p.red], [0.37, BOARD_Z - 0.24, p.yellow], [0.36, BOARD_Z + 0.22, p.pink], [-0.37, BOARD_Z - 0.25, p.purple]]) {
+      k.cyl(0.008, 0.01, 0.035, [x, BOARD_Y + 0.017, z], p.cream, { seg: 6, ground: false });
+      k.sphere(0.022, [x, BOARD_Y + 0.036, z], c, { seg: 8, ground: false, scale: [1, 0.6, 1] });
+    }
+    // the backdrop: rolling hills and a string of lanterns
+    for (const [x, r, c] of [[-0.6, 0.55, p.green], [0.15, 0.7, p.teal], [0.75, 0.5, p.green]])
+      k.cyl(r, r, 0.04, [x, 0.75, -1.8], c, { rot: [Math.PI / 2, 0, 0], seg: 24 });
+    for (let i = 0; i < 7; i++) {
+      const x = -0.9 + i * 0.3, y = 1.75 - Math.sin(i / 6 * Math.PI) * 0.18;
+      k.sphere(0.04, [x, y, -1.75], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 8 });
+      k.cone(0.045, 0.035, [x, y + 0.055, -1.75], p.cloth1, { seg: 8 });
+    }
+
+    // ---- the timer: a candle bar along the back edge that burns down through the round
+    this.barMat = new THREE.MeshBasicMaterial({ color: p.bulb });
+    this.bar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.025, 0.025), this.barMat);
+    this.bar.position.set(0, BOARD_Y + 0.05, BOARD_Z - D / 2 - 0.02);
+    this.root.add(this.bar);
+
+    // ---- the critters (kinematic: they only ever move up and down)
+    const mat = this.game.material(0, 'vertex');
+    this.geoNormal = this._critterGeo(false);
+    this.geoGold = this._critterGeo(true);
+    this.critters = this.holes.map((h, i) => {
+      const t = k.thing(this.geoNormal, mat, [h.x, DOWN_Y, h.z], { type: 'ball', r: CR }, { kind: 'kinematic' });
+      return { thing: t, i, x: h.x, z: h.z, y: DOWN_Y, pop: null, state: 'down', at: 0, squash: 0 };
+    });
+
+    this.prevHead = null;
+    this.onStep(dt => this._step(dt));
+  }
+
+  _critterGeo(gold) {
+    const p = this.pal, body = gold ? p.gold : p.green, tuft = gold ? p.yellow : p.teal;
+    const S = (r, w = 12) => new THREE.SphereGeometry(r, w, Math.max(6, w * 0.6 | 0));
+    return merged([
+      { geom: S(CR, 18), color: body, scale: [1, 1.06, 0.95] },
+      { geom: S(0.02, 8), color: tuft, pos: [-0.022, 0.048, -0.01] },
+      { geom: S(0.018, 8), color: tuft, pos: [0.02, 0.05, -0.016] },
+      { geom: S(0.016, 8), color: tuft, pos: [0.0, 0.035, -0.042] },
+      { geom: S(0.038, 12), color: p.cream, pos: [0, -0.014, 0.026], scale: [1, 1, 0.7] },
+      { geom: S(0.015, 8), color: p.white, pos: [-0.021, 0.018, 0.044] },
+      { geom: S(0.015, 8), color: p.white, pos: [0.021, 0.018, 0.044] },
+      { geom: S(0.0085, 8), color: p.dark, pos: [-0.021, 0.019, 0.057] },
+      { geom: S(0.0085, 8), color: p.dark, pos: [0.021, 0.019, 0.057] },
+      { geom: S(0.009, 6), color: p.pink, pos: [-0.034, 0.0, 0.042] },
+      { geom: S(0.009, 6), color: p.pink, pos: [0.034, 0.0, 0.042] },
+      { geom: S(0.008, 6), color: p.pink, pos: [0, 0.004, 0.056] },
+      { geom: S(0.016, 8), color: body, pos: [-0.037, 0.046, 0] },
+      { geom: S(0.016, 8), color: body, pos: [0.037, 0.046, 0] },
+      // the tiny lantern hat
+      { geom: new THREE.CylinderGeometry(0.017, 0.017, 0.006, 12), color: p.dark, pos: [0.006, 0.058, 0] },
+      { geom: new THREE.CylinderGeometry(0.012, 0.012, 0.022, 10), color: gold ? p.bulb2 : p.bulb, pos: [0.006, 0.072, 0], glow: true },
+      { geom: new THREE.ConeGeometry(0.018, 0.016, 10), color: p.red, pos: [0.006, 0.091, 0] },
+      { geom: new THREE.TorusGeometry(0.006, 0.0018, 4, 10), color: p.metal, pos: [0.006, 0.102, 0] },
+    ]);
+  }
+
+  makeItem() {
+    const p = this.pal, hl = HEAD_D + 0.06;
+    const geo = merged([
+      { geom: new THREE.CylinderGeometry(0.015, 0.018, hl, 10), color: p.wood, pos: [0, 0, 0.06 - hl / 2], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.021, 0.021, 0.11, 10), color: p.cloth2, pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.023, 10, 8), color: p.trim, pos: [0, 0, 0.065] },
+      { geom: new THREE.CylinderGeometry(HEAD_R, HEAD_R, HEAD_L - 0.03, 18), color: p.red, pos: [0, 0, -HEAD_D] },
+      { geom: new THREE.SphereGeometry(HEAD_R, 18, 10), color: p.cream, pos: [0, (HEAD_L - 0.03) / 2, -HEAD_D], scale: [1, 0.3, 1] },
+      { geom: new THREE.SphereGeometry(HEAD_R, 18, 10), color: p.cream, pos: [0, -(HEAD_L - 0.03) / 2, -HEAD_D], scale: [1, 0.3, 1] },
+    ]);
+    const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.4, 1.2, STAND - 0.1], [
+      { type: 'capsule', r: 0.02, hh: hl / 2, pos: new V3(0, 0, 0.06 - hl / 2), quat: rx(Math.PI / 2) },
+      { type: 'cyl', r: HEAD_R, hh: HEAD_L / 2, pos: new V3(0, 0, -HEAD_D) },
+    ], { mat: 'rubber', mass: 0.35 });
+    this.tool = this.item(t, { kind: 'mallet', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [0, 0, 0], radius: 0.1 });
+    return this.tool;
+  }
+  restQuat() { return this.kit.quatWorld([Math.PI / 2, 0, 0]); }
+  slotPos(i, n) { const v = super.slotPos(i, n); v.y += 0.07; return v; }
+
+  setup() {
+    this.turnId = (this.turnId || 0) + 1;
+    this.t0 = -1; this.next = 0; this.bonks = 0; this.misses = 0; this.raw = 0; this.awarded = 0;
+    this.golds = 0; this.ended = false; this.lastSwing = -9; this.prevHead = null; this.heldSince = -1;
+    for (const c of this.critters) { c.pop = null; c.state = 'down'; c.y = DOWN_Y; c.squash = 0; c.thing.mesh.geometry = this.geoNormal; this._put(c, true); }
+    this.bar.scale.x = 1; this.barMat.color.set(this.pal.bulb);
+    this.detail = '';
+  }
+  get roundTime() { return this.t0 < 0 ? -1 : this.turnTime - this.t0; }
+
+  // ------------------------------------------------------------------ per frame: the round clock and the pops
+  tick(dt) {
+    const tool = this.tool;
+    if (tool.state === 'flying' && tool.position.y < this.root.position.y + 0.15) this.toTray(tool);
+    if (this.state !== 'play') return;
+    if (this.t0 < 0) {
+      if (tool.state !== 'held') { this._peek(); return; }
+      this.t0 = this.turnTime;
+      this.game.audio?.play('whistle', { pos: this.kit.toWorld([0, 1.2, BOARD_Z]) });
+      this.game.fx?.say?.('Go!', this.kit.toWorld([0, 1.25, BOARD_Z]));
+      this._unpeek();
+    }
+    const rt = this.roundTime;
+    this.bar.scale.x = Math.max(0.001, 1 - rt / ROUND);
+    if (rt > ROUND - 5) this.barMat.color.set(Math.floor(rt * 4) % 2 ? this.pal.red : this.pal.bulb);
+    if (rt < ROUND) {
+      while (this.next < this.pops.length && this.pops[this.next].t <= rt) {
+        const pop = this.pops[this.next++], c = this.critters[pop.hole];
+        c.pop = pop; c.state = 'rise'; c.at = rt; c.squash = 0;
+        c.thing.mesh.geometry = pop.gold ? this.geoGold : this.geoNormal;
+        if (pop.gold) this.game.audio?.play('ding', { pos: this.kit.toWorld([c.x, BOARD_Y, c.z]) });
+      }
+      for (const c of this.critters) if (c.state === 'up' && rt >= c.pop.t + c.pop.up) { c.state = 'duck'; c.at = rt; }
+    } else if (!this.ended) {
+      this.ended = true;
+      for (const c of this.critters) if (c.state === 'rise' || c.state === 'up') { c.state = 'duck'; c.at = rt; }
+      this.game.audio?.play('buzzer', { pos: this.kit.toWorld([0, 1.2, BOARD_Z]) });
+      this.later(0.6, () => {
+        this.game.fx?.say?.(`${this.bonks} of ${this.pops.length} bonked!`, this.kit.toWorld([0, 1.3, BOARD_Z]));
+        this.clear();
+      });
+    }
+  }
+  // between turns and before the round: the middle critter peeks out to say hello (not bonkable)
+  idleTick() { this._peek(); }
+  _peek() { const c = this.critters[4]; if (c.state === 'down' || c.state === 'peek') { c.state = 'peek'; } }
+  _unpeek() { const c = this.critters[4]; if (c.state === 'peek') { c.state = 'duck'; c.at = 0; c.pop = null; } }
+
+  // ------------------------------------------------------------------ physics rate: critter motion, bonks and misses
+  _put(c, now = false) {
+    const p = new V3(c.x, c.y, c.z).applyMatrix4(this.root.matrixWorld);
+    if (now) { c.thing.body.setTranslation(p, true); c.thing.obj.position.copy(p); c.thing.obj.quaternion.copy(this.rootQ); c.thing.body.setRotation(this.rootQ, true); }
+    else { c.thing.body.wakeUp(); c.thing.body.setNextKinematicTranslation(p); }   // (a resting kinematic body falls asleep)
+    const s = c.squash;
+    c.thing.mesh.scale.set(1 + 0.25 * s, 1 - 0.45 * s, 1 + 0.25 * s);
+  }
+  headLocal(out = new V3()) {
+    const b = this.tool.body, t = b.translation(), r = b.rotation();
+    return out.set(0, 0, -HEAD_D).applyQuaternion(new Q(r.x, r.y, r.z, r.w)).add(new V3(t.x, t.y, t.z)).applyMatrix4(this.inv);
+  }
+  // head velocity (booth-local) from the hand's pose this frame and last (steadier than the held body's per-step motion)
+  headVel(out = new V3()) {
+    const it = this.tool;
+    const a = new V3(0, 0, -HEAD_D).applyQuaternion(it.to.q).add(it.to.p);
+    const b = new V3(0, 0, -HEAD_D).applyQuaternion(it.from.q).add(it.from.p);
+    return out.copy(a.sub(b)).multiplyScalar(1 / it.fdt).applyQuaternion(this.invQ);
+  }
+
+  _step(dt) {
+    const rt = this.state === 'play' ? this.roundTime : -1;
+    const now = this.game.phys.time;
+    // critters
+    for (const c of this.critters) {
+      let y = c.y;
+      if (c.state === 'rise') { y = Math.min(UP_Y, y + (UP_Y - DOWN_Y) / RISE * dt); if (y >= UP_Y) c.state = 'up'; }
+      else if (c.state === 'duck' || c.state === 'bonked') {
+        if (c.state === 'bonked') c.squash = Math.max(0, c.squash - dt * 3);
+        if (c.state === 'duck' || now - c.bonkAt > 0.18) { y = Math.max(DOWN_Y, y - (UP_Y - DOWN_Y) / DUCK * dt); if (y <= DOWN_Y) { c.state = 'down'; c.squash = 0; c.pop = null; } }
+      } else if (c.state === 'peek') { y = DOWN_Y + (UP_Y - DOWN_Y) * (0.45 + 0.08 * Math.sin(now * 2.2)); }
+      if (y !== c.y || c.squash > 0 || c.state === 'peek') { c.y = y; this._put(c); }
+    }
+    // the mallet
+    if (this.tool.state !== 'held') { this.prevHead = null; this.heldSince = -1; return; }
+    if (this.heldSince < 0) this.heldSince = now;
+    const cur = this.headLocal(), prev = this.prevHead;
+    this.prevHead = cur;
+    if (!prev || rt < 0 || rt >= ROUND || now - this.heldSince < 0.15) return;
+    const seg = cur.clone().sub(prev), L2 = Math.max(1e-9, seg.lengthSq());
+    for (const c of this.critters) {
+      if (!c.pop || (c.state !== 'rise' && c.state !== 'up' && c.state !== 'duck') || c.y < BOARD_Y - 0.01) continue;
+      const C = new V3(c.x, c.y, c.z);
+      const u = clamp(C.clone().sub(prev).dot(seg) / L2, 0, 1);
+      const P = prev.clone().addScaledVector(seg, u);
+      if (P.distanceTo(C) > HEAD_R + CR * 0.9) continue;
+      const v = this.headVel(), toward = C.clone().sub(P).normalize().dot(v);
+      if (v.length() < 0.9 || toward < 0.5) continue;
+      this._bonk(c, rt, v.length());
+      this.lastSwing = now;
+      return;
+    }
+    // a swing into an empty part of the board
+    const plane = BOARD_Y + HEAD_R;
+    if (prev.y > plane && cur.y <= plane && now - this.lastSwing > 0.25) {
+      const v = this.headVel();
+      if (v.y < -1.0 && Math.abs(cur.x) < 0.4 && Math.abs(cur.z - BOARD_Z) < 0.3) {
+        this.lastSwing = now;
+        this.misses++;
+        const wp = this.kit.toWorld([cur.x, BOARD_Y + 0.01, cur.z]);
+        this.game.audio?.play('thunk', { pos: wp, strength: 0.4 });
+        this.game.fx?.burst?.('dust', wp, this.pal.green);
+        this.tool.hand?.pulse(0.3, 30);
+      }
+    }
+  }
+
+  _bonk(c, rt, speed) {
+    const pop = c.pop, react = rt - pop.t;
+    c.state = 'bonked'; c.bonkAt = this.game.phys.time; c.squash = 1;
+    this.bonks++; if (pop.gold) this.golds++;
+    const quick = clamp((QUICK[1] - react) / (QUICK[1] - QUICK[0]), 0, 1);
+    const wp = this.kit.toWorld([c.x, c.y + 0.08, c.z]);
+    this.log.push({ ev: 'bonk', hole: c.i, react: +react.toFixed(2), speed: +speed.toFixed(2), gold: pop.gold, t: this.turnTime });
+    if (pop.gold) {
+      this.makeAce(wp);
+      this.game.fx?.burst?.('confetti', wp, this.pal.gold);
+    } else {
+      this.raw += BONK_PTS + quick;
+      const total = Math.min(99, Math.round(99 * this.raw / this.rawAll));
+      if (total > this.awarded) { this.award(total - this.awarded, quick > 0.6 ? 'quick!' : '', wp); this.awarded = total; }
+    }
+    this.game.audio?.play(pop.gold ? 'ding' : 'squeak', { pos: wp, strength: clamp(speed / 3, 0.4, 1) });
+    this.game.audio?.play('boing', { pos: wp, strength: 0.4 });
+    this.game.fx?.burst?.('sparkle', wp, pop.gold ? this.pal.gold : this.pal.bulb);
+    this.tool.hand?.pulse(pop.gold ? 0.9 : 0.6, pop.gold ? 90 : 45);
+    this.detail = `${this.bonks} of ${this.pops.length} bonked${this.golds ? ', golden critter!' : ''}`;
+  }
+
+  afterThrow(item) { if (item === this.tool) this.toTray(item); }
+  finish() {
+    const t = this.tool;
+    if (t.hand) { t.hand.held = null; t.hand.holdBtn = null; }
+    this.toTray(t);
+    super.finish();
+  }
+  aimTargets() { return this.holes.map(h => this.kit.toWorld([h.x, BOARD_Y + 0.05, h.z])); }
+
+  // ------------------------------------------------------------------ a scripted player
+  // Picks up the mallet (that starts the round), hovers it over the board, and after a reaction time moves over the
+  // oldest critter it has seen and chops down on it, aiming with a skill-sized error.
+  async bot(d, skill = 0.7, rnd = Math.random) {
+    const turn = this.turnId, alive = () => this.turnId === turn && this.state === 'play';
+    const side = this.side === -1 ? 'left' : 'right';
+    const g = gaussOf(rnd);
+    const P = { react: bySkill(skill, BOT.react), reactSd: bySkill(skill, BOT.reactSd), speed: bySkill(skill, BOT.speed), aim: bySkill(skill, BOT.aim), strike: bySkill(skill, BOT.strike), lapse: clamp(bySkill(skill, BOT.lapse), 0, 1) };
+    const pitch = -0.75;                                    // mallet tipped down toward the board
+    const qL = rx(pitch), headOff = new V3(0, 0, -HEAD_D).applyQuaternion(qL);
+    const handFor = H => this.kit.toWorld(H.clone().sub(headOff));
+    const hover = BOARD_Y + 0.17;
+    await d.grab(side, this.tool, this.kit.toWorld([0.1, 1.15, STAND - 0.15]));
+    let head = new V3(0, hover, BOARD_Z + 0.05);
+    await d.move(side, handFor(head), 0.35, this.rootQ.clone().multiply(qL));
+    const seen = new Map();          // pop -> time the bot notices it (or Infinity when it lapses)
+    let task = null, aim = null, phase = 'hover', strikeFrom = 0;
+    await d.custom(side, (h, t, dt) => {
+      if (!alive()) return true;
+      const rt = this.roundTime;
+      if (rt >= ROUND + 0.2) return true;
+      for (const c of this.critters) if (c.pop && !seen.has(c.pop)) seen.set(c.pop, rnd() < P.lapse ? Infinity : c.pop.t + Math.max(0.15, P.react + P.reactSd * g()));
+      const live = c => c.pop && (c.state === 'rise' || c.state === 'up');
+      if (task && (!live(task) || task.pop !== aim.pop)) { task = null; if (phase === 'move') phase = 'hover'; }
+      if (!task && phase !== 'strike') {
+        const cand = this.critters.filter(c => live(c) && seen.get(c.pop) <= rt).sort((a, b) => a.pop.t - b.pop.t)[0];
+        if (cand) { task = cand; aim = { pop: cand.pop, x: cand.x + P.aim * g(), z: cand.z + P.aim * g() }; phase = 'move'; }
+      }
+      const want = new V3();
+      if (phase === 'move' && task) {
+        want.set(aim.x, hover, aim.z);
+        const step = P.speed * dt, dv = want.clone().sub(head);
+        if (dv.length() <= step) { head.copy(want); phase = 'strike'; strikeFrom = head.y; }
+        else head.addScaledVector(dv.normalize(), step);
+      } else if (phase === 'strike') {
+        head.y -= P.strike * dt;
+        if (head.y <= BOARD_Y + 0.035) { phase = 'lift'; task = null; }
+      } else if (phase === 'lift') {
+        head.y += 1.6 * dt;
+        if (head.y >= hover) { head.y = hover; phase = 'hover'; }
+      } else {
+        // drift back toward the middle while waiting
+        want.set(0, hover, BOARD_Z + 0.02);
+        const dv = want.clone().sub(head), step = P.speed * 0.3 * dt;
+        if (dv.length() > step) head.addScaledVector(dv.normalize(), step);
+      }
+      h.pos.copy(handFor(head)); h.quat.copy(this.rootQ).multiply(qL);
+      h.aimPos.copy(h.pos); h.aimQuat.copy(h.quat);
+      return false;
+    });
+  }
+}

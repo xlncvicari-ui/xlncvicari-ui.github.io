@@ -1,0 +1,54 @@
+// Numbers that shape Lantern Fair. Tune here.
+export const SAVE_KEY = 'lantern-fair-v1';     // this app's own storage key (shared site: never reuse another app's)
+
+export const ROUND = {
+  SIZES: [9, 18],                // a round is 9 or 18 booths, drawn at random from every booth in the fair
+  MAX_PLAYERS: 6,                // pass-the-headset players in one round
+  BETWEEN: 1.2,                  // seconds between turns (the fade)
+};
+
+// Tickets: earned by skill only, spent on cosmetics only. Never bought with money, never random.
+export const TICKETS = {
+  PER_10_POINTS: 1,              // 1 ticket per 10 booth points
+  ACE: 10,                       // extra for an ACE
+  ROUND_9: 10, ROUND_18: 25,     // finishing a round
+  WIN: 10,                       // best total in a round with 2+ players
+  FREE_PLAY_SHARE: 0.5,          // free play earns half (rounds are the main way)
+};
+
+// Comfort: nothing moves your view except you. Teleport and snap turn only, both behind a short fade.
+export const COMFORT = {
+  SNAP_DEG: [30, 45, 90], SNAP_DEFAULT: 45,
+  FADE_OUT: 0.12, FADE_IN: 0.16,
+  TELEPORT_MAX: 9,               // metres
+  HEIGHT_BOOST: [0, 0.2, 0.4],   // seated players and kids can raise their eye height
+};
+
+export const DEFAULT_SETTINGS = {
+  line: 'regular',               // junior | regular | pro (where you stand)
+  assist: 'gentle',              // off | gentle | helper (aim helper)
+  hand: 'right',                 // throwing hand
+  height: 0,                     // index into COMFORT.HEIGHT_BOOST
+  snap: 45,
+};
+
+export const GLOBAL_DEFAULTS = { music: 0.55, sfx: 0.9, theme: 'boardwalk', roundSize: 9 };
+
+// Fun names for new players (they can type their own on the 2D page).
+export const NAME_A = ['Sunny', 'Captain', 'Little', 'Lucky', 'Sleepy', 'Brave', 'Jolly', 'Breezy', 'Cosy', 'Mighty', 'Twinkle', 'Dizzy'];
+export const NAME_B = ['Pickle', 'Biscuit', 'Comet', 'Pebble', 'Noodle', 'Maple', 'Puffin', 'Waffle', 'Clover', 'Button', 'Otter', 'Bean'];
+
+// Titles are EARNED (never bought) and show on your title card.
+export const TITLES = [
+  { id: 'newcomer', name: 'Fair Newcomer', test: s => true },
+  { id: 'first-ace', name: 'First Ace', test: s => s.aces >= 1 },
+  { id: 'ace-10', name: 'Ace Collector', test: s => s.aces >= 10 },
+  { id: 'ace-50', name: 'Ace of the Fair', test: s => s.aces >= 50 },
+  { id: 'rounds-10', name: 'Regular', test: s => s.rounds >= 10 },
+  { id: 'rounds-50', name: 'Lantern Lighter', test: s => s.rounds >= 50 },
+  { id: 'big-9', name: 'Nine Star', test: s => s.best9 >= 700 },
+  { id: 'big-18', name: 'Grand Fairgoer', test: s => s.best18 >= 1400 },
+  { id: 'all-booths', name: 'Seen It All', test: s => Object.keys(s.booths || {}).length >= 20 },
+  { id: 'aces-round', name: 'Golden Evening', test: s => s.mostAcesInRound >= 5 },
+  { id: 'lantern-finder', name: 'Lantern Finder', test: () => false },   // given when you find every hidden lantern in a fair
+];
