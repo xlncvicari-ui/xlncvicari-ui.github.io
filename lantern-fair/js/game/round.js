@@ -3,12 +3,13 @@
 // separately, like holes in one. Tickets come from points, aces and finishing.
 import { V3, rng } from '../core/util.js';
 import { ROUND, TICKETS } from './data.js';
+import { record as recordStage } from './campaign.js';
 
 export class Round {
   // online: players include the room's other people as { id: memberId, remote: true, ... }; ids come from the host.
   // variants: { boothId: layout } (online, from the host); otherwise every booth in the round gets a fresh layout
-  constructor(game, { size = 9, players, seed = Date.now(), free = false, only = null, ids = null, online = false, variants = null }) {
-    this.game = game; this.size = size; this.players = players; this.free = free; this.online = online;
+  constructor(game, { size = 9, players, seed = Date.now(), free = false, only = null, ids = null, online = false, variants = null, campaign = null }) {
+    this.game = game; this.size = size; this.players = players; this.free = free; this.online = online; this.campaign = campaign;
     const r = rng(seed);
     const pool = game.fair.booths.map(b => b.info.id);
     this.ids = ids ? ids.filter(id => pool.includes(id)) : only ? [only] : r.shuffle(pool.slice()).slice(0, Math.min(size, pool.length));
@@ -59,6 +60,7 @@ export class Round {
       b.beginTurn(p);
       this.game.menus?.turnBanner?.(this, b, p);
       this.game.onTurnBegan?.(this, b, p);
+      if (this.free) { this.game.rig.teleportOn = true; this.arrived = true; }   // free play: walk off whenever you like
     });
   }
   // Someone else in the room is playing: stand beside the counter and watch (their headset moves the booth).
@@ -93,7 +95,14 @@ export class Round {
     const got = prof ? prof.earn(p, t) : t;
     if (got) { this.game.fx?.popup?.(`+${got} tickets`, b.kit.toWorld([0.8, 1.5, -0.6]), p, { color: '#ffd27a', size: 0.32, rise: 0.3 }); this.game.audio?.play('ticket'); }
     this.game.menus?.scorecard?.(this);
-    if (this.free) { this.state = 'done'; b.freshNeeded = true; this.game.rig.teleportOn = true; this.game.onRoundEnd?.(this); return; }
+    // free play never stops (owner, 2026-12-09): the booth resets right away for another go while you stay at it;
+    // walk away and it ends quietly (main.js watches the distance) and changes its layout for next time
+    if (this.free) {
+      this.game.rig.teleportOn = true; this.plays = (this.plays || 0) + 1;
+      this.game.menus?.board?.redraw();
+      this.game.later(0.9, () => { if (this.state === 'playing' && this.free && b.state === 'done') { b.onDone = res => this.turnDone(b, p, res); b.beginTurn(p); this.game.menus?.scorecard?.(this); } });
+      return;
+    }
     this.game.later(ROUND.BETWEEN + (b.info.wrapExtra || 0), () => this.next());
   }
   skip() {
@@ -110,9 +119,12 @@ export class Round {
       if (s.p.remote) return { ...s, rank: rank + 1, bonus: t, titles: [] };
       const bonus = prof ? prof.earn(s.p, t) : t;
       const titles = prof ? prof.recordRound(s.p, this.size, s.total, s.aces) : [];
-      return { ...s, rank: rank + 1, bonus, titles };
+      const stage = this.campaign && prof ? recordStage(prof, s.p, this.campaign, s.total) : null;
+      return { ...s, rank: rank + 1, bonus, titles, stage };
     });
     this.game.onRoundEnd?.(this);
   }
+  // free play: you walked away from the booth, so the endless turns stop here
+  leaveFree() { if (!this.free || this.state !== 'playing') return; const b = this.booth; this.state = 'done'; if (b) { b.onDone = null; if (b.state === 'play' || b.state === 'wrap') b.finish(); b.state = 'idle'; b.freshNeeded = true; } this.game.rig.teleportOn = true; this.game.onRoundEnd?.(this); }
   quit() { this.state = 'quit'; const b = this.booth; if (b) { b.onDone = null; b.state = 'idle'; } this.game.rig.teleportOn = true; }
 }

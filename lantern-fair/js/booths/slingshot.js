@@ -255,7 +255,7 @@ export default class SlingshotGallery extends Booth {
       const along = F.clone().sub(pw), dist = along.length();
       const f = dist > 1e-4 ? along.divideScalar(dist) : new V3(0, 0, -1).applyQuaternion(sp.q);
       const draw = clamp(dist - BRACE, 0, MAX_DRAW);
-      if (h.up(h.holdBtn)) { this.loose(b, h, pw, f, draw); this.drawBands(null); return; }
+      if (h.up(h.holdBtn) || (h.holdBtn === 'grip' && h.down('trigger'))) { this.loose(b, h, pw, f, draw); this.drawBands(null); return; }   // or squeeze the index trigger
       b.body.setTranslation({ x: pw.x, y: pw.y, z: pw.z }, true);
       b.obj.position.copy(pw);
       const step = Math.floor(draw / 0.05);

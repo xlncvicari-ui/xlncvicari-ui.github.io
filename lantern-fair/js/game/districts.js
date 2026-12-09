@@ -10,24 +10,42 @@ import { Kit } from '../core/kit.js';
 
 export const DISTRICTS = [
   { id: 'midway', name: 'The Midway', kind: 'street', angle: Math.PI * 1.25, dist: 24, ground: 0x8a6a4a, groundNight: 0x6a5240, lamp: 0xffc46a,
-    booths: ['bottles', 'rings', 'cans', 'bucket', 'hoops', 'fishbowl', 'dunk', 'slingshot', 'corkgun'] },
+    booths: ['bottles', 'rings', 'cans', 'bucket', 'hoops', 'fishbowl', 'dunk', 'slingshot', 'corkgun', 'quickdraw'] },
   { id: 'lanes', name: 'Lantern Lanes', kind: 'lanes', angle: Math.PI * 0.75, dist: 22, ground: 0x6f9a5a, groundNight: 0x4a6a48, lamp: 0xfff0b0,
     booths: ['skee', 'bowling', 'beanbag', 'horseshoes', 'hoopla', 'shuffle', 'bocce', 'discs'] },
   { id: 'tinker', name: 'Tinker Yard', kind: 'circle', angle: Math.PI * 1.75, dist: 25, ground: 0x9a7f62, groundNight: 0x6a5a4a, lamp: 0xffa860,
     booths: ['striker', 'whack', 'frogbog', 'duckpond', 'squirt', 'drums', 'cupstack', 'juggle', 'tiltmaze'] },
   { id: 'sky', name: 'Skyward Green', kind: 'arc', angle: Math.PI * 0.25, dist: 25, ground: 0x8fbf7a, groundNight: 0x5a7a5a, lamp: 0xbfe0ff,
-    booths: ['balloons', 'archery', 'planes', 'skipping', 'tire', 'starcatch', 'cannon', 'bubbles'] },
+    booths: ['balloons', 'archery', 'planes', 'skipping', 'tire', 'starcatch', 'cannon', 'bubbles', 'skeet'] },
 ];
 // Europa's districts: the ice shore facing Jupiter, a zen garden of bells and pools, and a snowy cove.
 export const EUROPA_DISTRICTS = [
   { id: 'shore', name: 'Ice Shore', kind: 'lanes', angle: Math.PI, dist: 23, ground: 0xe4d8bc, groundNight: 0x8a8070, lamp: 0xbfeaff,
-    booths: ['icecurl', 'stonestack'] },
+    booths: ['icecurl', 'stonestack', 'skee', 'archery'] },
   { id: 'garden', name: 'Zen Garden', kind: 'circle', angle: Math.PI * 0.4, dist: 23, ground: 0xefe6d2, groundNight: 0x8a8274, lamp: 0xffe2b0,
-    booths: ['bells', 'jellyscoop'] },
+    booths: ['bells', 'jellyscoop', 'rings', 'hoops', 'slingshot'] },
   { id: 'cove', name: 'Snow Cove', kind: 'arc', angle: Math.PI * 1.6, dist: 23, ground: 0xf2f6fa, groundNight: 0x9aa4b4, lamp: 0xd6f0ff,
-    booths: ['snowfort', 'geyser'] },
+    booths: ['snowfort', 'geyser', 'bottles', 'corkgun', 'cans'] },
 ];
-export const DISTRICTS_BY_REALM = { earth: DISTRICTS, europa: EUROPA_DISTRICTS };
+// Mars: a boulevard of shooting galleries, a crystal dome of skill games, canyon lanes for rolling and launching
+export const MARS_DISTRICTS = [
+  { id: 'boulevard', name: 'Rocket Boulevard', kind: 'street', angle: Math.PI * 1.25, dist: 24, ground: 0xc87a50, groundNight: 0x6a4a40, lamp: 0xffd08a,
+    booths: ['meteor', 'lasers', 'corkgun', 'cans', 'balloons', 'hoops'] },
+  { id: 'dome', name: 'Crystal Dome', kind: 'circle', angle: Math.PI * 0.4, dist: 24, ground: 0xe0b890, groundNight: 0x7a6050, lamp: 0x9ff0e8,
+    booths: ['lowghoops', 'tiltmaze', 'whack', 'archery'] },
+  { id: 'canyon', name: 'Canyon Lanes', kind: 'lanes', angle: Math.PI * 1.7, dist: 23, ground: 0xb86a48, groundNight: 0x5a4038, lamp: 0xffb070,
+    booths: ['crater', 'bowling', 'cannon'] },
+];
+// Titan: a piazza of masks, the grand canal of shooting games, the old shipyard
+export const TITAN_DISTRICTS = [
+  { id: 'piazza', name: 'Piazza of Masks', kind: 'circle', angle: Math.PI * 1.25, dist: 24, ground: 0xd8c8a8, groundNight: 0x6a5e52, lamp: 0xffc870,
+    booths: ['ringsaturn', 'rings', 'bottles', 'balloons', 'duckpond'] },
+  { id: 'canal', name: 'Grand Canal', kind: 'street', angle: Math.PI * 0.6, dist: 24, ground: 0xc8b496, groundNight: 0x5e5246, lamp: 0xffb860,
+    booths: ['canalcannon', 'crossbow', 'slingshot', 'squirt', 'skipping'] },
+  { id: 'arsenale', name: 'The Arsenale', kind: 'lanes', angle: Math.PI * 1.75, dist: 22, ground: 0xb8a284, groundNight: 0x584c40, lamp: 0xffd090,
+    booths: ['skee', 'cannon'] },
+];
+export const DISTRICTS_BY_REALM = { earth: DISTRICTS, europa: EUROPA_DISTRICTS, mars: MARS_DISTRICTS, titan: TITAN_DISTRICTS };
 const GAP = 1.3;          // metres between neighbouring booths
 export const FAIR_RADIUS = 56;
 
@@ -88,7 +106,7 @@ export function planDistricts(classes, realm = 'earth') {
 
 // Everything round the booths: ground, gates, paths, lantern strings, lights, and the places to sit.
 export function buildDistricts(fair, plan) {
-  const g = fair.game, p = fair.pal, night = fair.theme.isNight, eu = fair.theme.style === 'europa';
+  const g = fair.game, p = fair.pal, night = fair.theme.isNight, st = fair.theme.style, eu = st === 'europa' || st === 'mars' || st === 'titan';
   const k = new Kit(g, fair.root, null);
   fair.seats = fair.seats || [];
   const seat = (pos, yaw, h = 0.45, kind = 'bench') => fair.seats.push({ pos, yaw, h, kind });
@@ -164,7 +182,17 @@ export function buildDistricts(fair, plan) {
     } else if (d.kind === 'circle') {
       // a campfire in the middle with log seats round it
       const c = W(0, 0);
-      if (eu) {
+      if (st === 'mars') {
+        // Mars: an Art Deco fountain: stepped basins and glowing jets
+        k.cyl(2.2, 2.3, 0.35, [c.x, 0.17, c.z], p.wall, { seg: 24, collide: true }); k.cyl(2.0, 2.0, 0.05, [c.x, 0.36, c.z], 0x5ac8d0, { seg: 24, glow: night });
+        k.cyl(0.9, 1.0, 0.7, [c.x, 0.7, c.z], p.gold, { seg: 16 }); k.cyl(0.35, 0.45, 1.2, [c.x, 1.4, c.z], p.teal, { seg: 12 });
+        for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(0.06, 1.1, [c.x + Math.sin(a) * 1.4, 0.9, c.z + Math.cos(a) * 1.4], 0xbff4ff, { seg: 6, glow: true }); }
+      } else if (st === 'titan') {
+        // Titan: an octagonal Venetian well with an iron lamp
+        k.cyl(1.0, 1.1, 0.9, [c.x, 0.45, c.z], p.stone, { seg: 8, collide: true }); k.cyl(0.85, 0.85, 0.05, [c.x, 0.91, c.z], 0x1e2a2c, { seg: 8 });
+        for (const s of [-1, 1]) k.box(0.1, 1.6, 0.1, [c.x + s * 0.8, 1.7, c.z], p.metal); k.box(1.8, 0.1, 0.1, [c.x, 2.5, c.z], p.metal);
+        k.cyl(0.18, 0.22, 0.35, [c.x, 2.25, c.z], 0xffc870, { glow: true, seg: 8 });
+      } else if (eu) {
         // Europa: a raked sand circle with three stones and a stone lantern instead of a campfire
         for (let i = 1; i <= 6; i++) k.torus(i * 0.42, 0.022, [c.x, 0.015, c.z], night ? 0x9a9284 : 0xd6caae, { rot: [Math.PI / 2, 0, 0], seg: 40 });
         k.sphere(0.5, [c.x - 0.4, 0.05, c.z], p.stone, { seg: 7, scale: [1.3, 0.7, 1] }); k.sphere(0.32, [c.x + 0.5, 0.05, c.z + 0.3], p.stone, { seg: 6, scale: [1, 0.8, 1.2] }); k.sphere(0.22, [c.x + 0.2, 0.05, c.z - 0.6], p.stone, { seg: 6 });

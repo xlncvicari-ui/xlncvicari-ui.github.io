@@ -61,7 +61,7 @@ export class Booth {
     this.trayKit = new Kit(this.game, new THREE.Group(), this);
     this.tray = this._buildTray();
     this.root.add(this.tray);
-    for (let i = 0; i < (this.info.items || 3); i++) {
+    for (let i = 0; i < (this.info.items ?? 3); i++) {   // a tool-only booth can ask for 0
       const it = this.makeItem(i);
       it.index = i;
       this.items.push(it);
@@ -234,7 +234,7 @@ export class Booth {
   pointedItem(h) {
     let best = null, bd = POINT_R;
     for (const it of this.items) {
-      if (it.state !== 'rest') continue;
+      if (it.state !== 'rest' || !this.grabbable(it, h)) continue;   // a booth that says an item can't be taken can't have it pointed at either
       const to = it.position.clone().sub(h.aimPos), along = to.dot(h.aimDir);
       if (along < 0 || along > POINT_MAX) continue;
       const d = to.addScaledVector(h.aimDir, -along).length();

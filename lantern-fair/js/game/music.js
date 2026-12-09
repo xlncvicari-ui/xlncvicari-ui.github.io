@@ -3,6 +3,8 @@
 //   boardwalk  84 BPM, F major, ukulele-ish plucks on the off-beats, marimba tune, warm bass, a whisper of shaker
 //   gothic     72 BPM waltz in D minor (dorian), music box tune, harp arpeggios, soft strings. Cosy, never spooky.
 //   clouds     64 BPM, C lydian, kalimba and glassy keys over airy pads. Floaty.
+//   mars       92 BPM, D dorian with a lazy swing: vibraphone over soft piano chords, a 1930s lounge.
+//   titan      78 BPM waltz in G major: plucked mandolin-like tune over a harp, a Venetian evening.
 //   europa     58 BPM, D yo (a five-note zen scale), koto-like plucks and a soft harp over a slow pad. Lots of rests.
 // The tune is built from short motifs that repeat and vary in 4-bar phrases, with rests: it sounds composed, not random.
 import { clamp } from '../core/util.js';
@@ -22,6 +24,12 @@ export const MOODS = {
   clouds: { bpm: 64, beats: 4, root: 48, scale: 'lydian', swing: 0,
     progs: [[[0], [1], [2], [5]], [[0], [4], [5], [1]], [[3], [1], [0], [0]], [[0], [5], [1], [4]]],
     lead: 'kalimba', leadOct: 2, comp: 'keys', pad: 0.06, bass: 0.1, shaker: 0, rest: 0.4 },
+  mars: { bpm: 92, beats: 4, root: 50, scale: 'dorian', swing: 0.2,
+    progs: [[[0], [3], [4], [0]], [[0], [5], [1], [4]], [[3], [4], [0], [5]], [[1], [4], [0], [0]]],
+    lead: 'marimba', leadOct: 2, comp: 'keys', pad: 0.04, bass: 0.15, shaker: 0.02, rest: 0.3 },
+  titan: { bpm: 78, beats: 3, root: 55, scale: 'major', swing: 0,
+    progs: [[[0], [3], [4], [0]], [[0], [5], [3], [4]], [[5], [3], [4], [0]], [[0], [4], [5], [4]]],
+    lead: 'koto', leadOct: 1, comp: 'harp', pad: 0.045, bass: 0.13, shaker: 0, rest: 0.3 },
   europa: { bpm: 58, beats: 4, root: 50, scale: 'yo', swing: 0,
     progs: [[[0], [3], [1], [4]], [[0], [2], [3], [0]], [[3], [1], [4], [0]], [[0], [4], [2], [3]]],
     lead: 'koto', leadOct: 1, comp: 'harp', pad: 0.055, bass: 0.09, shaker: 0, rest: 0.45 },

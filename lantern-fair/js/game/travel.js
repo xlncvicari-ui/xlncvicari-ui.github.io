@@ -5,8 +5,8 @@
 //    The cockpit around you never moves and fills the edges of your view, so your eyes and your inner ear agree (the
 //    same reason a car passenger looking ahead feels fine). About 12 seconds, then a fade and you step out on the new
 //    world's pad.
-//  - The SKY GATE: a golden ring high above the pad. Fly through it (flying: point up and hold the right stick forward)
-//    and you take the same trip.
+//  - The SKY GATE: a golden ring high above the pad. Fly through it (click the right stick to fly)
+//    and you take the same trip (from Earth to Europa; from any other world, home to Earth).
 // The board's Fair tab can send you too.
 import { THREE, V3, HEADLESS, FONT } from '../core/util.js';
 import { Kit, paint } from '../core/kit.js';
@@ -47,20 +47,22 @@ export class Travel {
     k.box(0.9, 0.06, 1.2, [X, 0.55, RZ - 1.55], p.metal, { rot: [-0.4, 0, 0] });   // its ramp
     k.commit();
     // the departures sign
-    this.sign = g.ui.add(new Panel(g.ui, 1.5, 0.95, (x, pn) => this._drawSign(x, pn), { px: 420 }));
+    this.sign = g.ui.add(new Panel(g.ui, 1.6, 1.35, (x, pn) => this._drawSign(x, pn), { px: 420 }));
     this.sign.mesh.position.set(X + 2.3, 1.45, Z - 2.2); this.sign.mesh.rotation.y = Math.atan2(-2.3, -5.8);   // facing the plaza
     g.scene.add(this.sign.mesh);
   }
+  // Every world you can fly to from here (Earth means the Earth fair you came from).
   _drawSign(x, pn) {
-    const g = this.game, W = pn.cw, H = pn.ch, d = this.destination(), D = THEMES[d];
+    const g = this.game, W = pn.cw, H = pn.ch, here = realmOf(g.theme.id);
     panelBg(x, pn, MENU.teal);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = MENU.text; x.font = `700 54px ${FONT}`;
     x.fillText('Star Rocket', W / 2, 52);
-    x.font = `500 26px ${FONT}`; x.fillStyle = MENU.muted;
-    x.fillText(realmOf(g.theme.id) === 'earth' ? 'Europa: a moon of Jupiter, with games found nowhere else' : 'Home to Earth: back to ' + D.name, W / 2, 104);
-    btn(x, pn, 'go', realmOf(g.theme.id) === 'earth' ? 'Fly to Europa' : 'Fly home', 40, 140, W - 80, 120, () => this.go(d), { color: MENU.teal, size: 0.42, enabled: !(g.round?.state === 'playing' && !g.round.free) });
+    const ok = !(g.round?.state === 'playing' && !g.round.free);
+    const dests = [['earth', g.profiles.global.lastEarth || 'boardwalk', 'Earth', 'home: ' + THEMES[g.profiles.global.lastEarth || 'boardwalk'].name],
+      ['europa', 'europa', 'Europa', 'zen beach resort on an ice moon'], ['mars', 'mars', 'Mars', 'Art Deco resort in a red canyon'], ['titan', 'titan', 'Titan', 'Venetian carnival on Saturn’s moon']].filter(d => d[0] !== here);
+    dests.forEach(([realm, id, name, sub], i) => btn(x, pn, 'go' + realm, 'Fly to ' + name, 40, 110 + i * 125, W - 80, 112, () => this.go(id), { color: MENU.teal, size: 0.36, sub, enabled: ok }));
     x.font = `500 22px ${FONT}`; x.fillStyle = MENU.muted;
-    x.fillText('Or fly up through the golden Sky Gate above the pad. More worlds are on the way.', W / 2, H - 50);
+    x.fillText('Or fly up through the golden Sky Gate above the pad.', W / 2, H - 40);
   }
   _gate() {
     const g = this.game;
@@ -113,7 +115,14 @@ export class Travel {
     S.add(T.stars);
     // where you're going, straight ahead through the window
     T.target = new THREE.Group(); T.target.position.set(0, 4, -330); S.add(T.target);
-    if (T.dest === 'europa') {
+    if (T.dest === 'mars') {
+      T.target.add(planet(28, (x, w, h) => { x.fillStyle = '#c8603a'; x.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '120,50,30' : '230,150,100'},0.45)`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 50, 5 + Math.random() * 20, Math.random() * 3, 0, 7); x.fill(); } x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, 10); x.fillRect(0, h - 12, w, 12); }));
+    } else if (T.dest === 'titan') {
+      const S = new THREE.Group(); S.position.set(80, 50, -200); S.rotation.set(0.4, 0.2, 0.3); T.target.add(S);
+      S.add(planet(60, (x, w, h) => { for (let i = 0; i < 16; i++) { x.fillStyle = ['#f0dcb0', '#d8b080', '#f4e6c8', '#c89a68'][i % 4]; x.fillRect(0, i * h / 16, w, h / 16 + 1); } }));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(75, 130, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe8d0a0, transparent: true, opacity: 0.6, side: THREE.DoubleSide })); S.add(ring);
+      T.target.add(planet(24, (x, w, h) => { const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#e8a850'); gr.addColorStop(1, '#c8803a'); x.fillStyle = gr; x.fillRect(0, 0, w, h); }));
+    } else if (T.dest === 'europa') {
       const J = jupiter(T.target, [0.7, 0.3, 0.6], { moons: false }); J.position.set(-90, 60, -260);
       T.target.add(planet(26, (x, w, h) => { x.fillStyle = '#efe6d2'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(150,80,50,0.55)'; for (let i = 0; i < 40; i++) { x.lineWidth = 1 + Math.random() * 2; x.beginPath(); let px = Math.random() * w, py = Math.random() * h; x.moveTo(px, py); for (let k = 0; k < 4; k++) { px += (Math.random() - 0.5) * 120; py += (Math.random() - 0.5) * 40; x.lineTo(px, py); } x.stroke(); } }));
     } else {
@@ -152,7 +161,7 @@ export class Travel {
     T.t += dt;
     const say = (i, msg, hap = 0) => { if (T.said >= i) return; T.said = i; T.msg = msg; T.screen.redraw(); if (hap) for (const h of g.input.hands) h.pulse(hap, 120); g.audio?.play(i < 3 ? 'tick' : 'whoosh', { strength: 1 }); };
     if (T.t > 0.8) say(0, '3', 0.2); if (T.t > 1.8) say(1, '2', 0.3); if (T.t > 2.8) say(2, '1', 0.4);
-    if (T.t > 3.8) say(3, T.dest === 'europa' ? 'Next stop: Europa' : 'Next stop: Earth', 0.7);
+    if (T.t > 3.8) say(3, 'Next stop: ' + ({ europa: 'Europa', mars: 'Mars', titan: 'Titan' }[realmOf(T.dest)] || 'Earth'), 0.7);
     if (T.t > 3.8 && T.t < 5.2 && Math.floor(T.t * 12) % 2 === 0) for (const h of g.input.hands) h.pulse(0.25, 40);   // the engine rumble, in your hands only
     // the destination grows slowly in the window; the stars drift past far away
     const k = Math.min(1, Math.max(0, (T.t - 3.8) / (TRIP - 4.5)));
@@ -171,7 +180,7 @@ export class Travel {
         g.rig.teleportOn = true;
         g.rig.fadeTo(0);
         const D = THEMES[T.dest];
-        g.later(0.6, () => g.fx?.say?.(`Welcome to ${realmOf(T.dest) === 'europa' ? 'Europa' : D.name}!`, g.rig.head().add(g.rig.forward().multiplyScalar(1.6))));
+        g.later(0.6, () => g.fx?.say?.(`Welcome to ${realmOf(T.dest) === 'earth' ? D.name : D.name}!`, g.rig.head().add(g.rig.forward().multiplyScalar(1.6))));
       });
     }
   }

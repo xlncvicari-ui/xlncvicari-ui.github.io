@@ -107,11 +107,15 @@ export const CATALOG = [
   { id: 'ball-moonstone', cat: 'ball', name: 'Moonstone Ball', price: 0, found: 'gothic' },
   { id: 'ball-cloud', cat: 'ball', name: 'Cloud Puff Ball', price: 0, found: 'clouds' },
   { id: 'ball-jupiter', cat: 'ball', name: 'Jupiter Ball', price: 0, found: 'europa' },
+  { id: 'ball-mars', cat: 'ball', name: 'Red Planet Ball', price: 0, found: 'mars' },
+  { id: 'ball-saturn', cat: 'ball', name: 'Ringed Ball', price: 0, found: 'titan' },
   { id: 'ball-comet', cat: 'ball', name: 'Comet Ball', price: 0, found: 'all', rare: true },
   // mitts (your hands)
   { id: 'glove-plain', cat: 'glove', name: 'Comfy Mitts', price: 0, free: true },
   { id: 'glove-stripe', cat: 'glove', name: 'Candy Mitts', price: 80, color: '#ffffff', color2: '#e5484d' },
   { id: 'glove-ice', cat: 'glove', name: 'Ice Mitts', price: 150, color: '#bfeaf5', theme: 'europa' },
+  { id: 'glove-chrome', cat: 'glove', name: 'Chrome Mitts', price: 150, color: '#d8dcdf', metal: true, theme: 'mars' },
+  { id: 'glove-velvet', cat: 'glove', name: 'Velvet Gloves', price: 150, color: '#8a2040', theme: 'titan' },
   { id: 'glove-gold', cat: 'glove', name: 'Gold Mitts', price: 260, color: '#f2c14e', metal: true },
   { id: 'glove-star', cat: 'glove', name: 'Star Mitts', price: 0, found: 'all', rare: true, color: '#fff2a8', glow: true },
 ];

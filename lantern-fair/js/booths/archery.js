@@ -255,7 +255,8 @@ export default class Archery extends Booth {
       const along = restW.clone().sub(nk), dist = along.length();
       const f = dist > 1e-4 ? along.divideScalar(dist) : new V3(0, 0, -1).applyQuaternion(bp.q);
       const draw = clamp(dist - BRACE, 0, MAX_DRAW);
-      if (h.up(h.holdBtn)) { this.loose(a, h, nk, f, draw); this.drawString(null); return; }
+      // let go of what you drew with, or (holding with the grip) squeeze the index trigger like a release aid on a compound bow
+      if (h.up(h.holdBtn) || (h.holdBtn === 'grip' && h.down('trigger'))) { this.loose(a, h, nk, f, draw); this.drawString(null); return; }
       // the arrow lies from your hand through the arrow rest
       const q = lookQ(f, new V3(0, 1, 0).applyQuaternion(bp.q));
       a.body.setTranslation({ x: nk.x, y: nk.y, z: nk.z }, true);

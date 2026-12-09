@@ -8,6 +8,8 @@ import { mergeGeometries } from '../../lib/addons/BufferGeometryUtils.js';
 import { planDistricts, buildDistricts, FAIR_RADIUS } from './districts.js';
 import { realmBooths } from '../booths/index.js';
 import { jupiter, europaScenery, europaTick, europaLife, JUPITER_DIR } from './europa.js';
+import { marsSky, saturnSky, marsScenery, titanScenery } from './worlds.js';
+import { buildLife } from './life.js';
 
 export const OVAL = { a: 21, b: 16 };   // booth ring (x and z half-widths, metres)
 export const SPAWN = { pos: new V3(0, 0, 6.4), yaw: 0 };          // facing -Z: the welcome board, the wheel behind it
@@ -64,6 +66,7 @@ export class Fair {
     buildDistricts(this, this.plan);
     this._center();
     this._scenery();
+    buildLife(this);   // props, a flower ring, and visitors: a fuller, livelier fair
     return this;
   }
   booth(id) { return this.booths.find(b => b.info.id === id); }
@@ -84,7 +87,7 @@ export class Fair {
     b.dyn = g.scene.children.filter(c => !before.has(c) && c !== b.root);
     b._steps = [...g.phys.preStep].filter(f => !steps.has(f));
     // a booth's per-step work (turntables, swings, flight) only runs while you're near it or it's being played
-    if (!g.headless) b._steps = b._steps.map(fn => { g.phys.preStep.delete(fn); const w = (dt, t) => { if (b._near !== false || b.state === 'play' || b.state === 'wrap') fn(dt, t); }; g.phys.preStep.add(w); return w; });
+    if (!g.headless) b._steps = b._steps.map(fn => { g.phys.preStep.delete(fn); const w = (dt, t) => { if (b._broken || !(b._near !== false || b.state === 'play' || b.state === 'wrap')) return; try { fn(dt, t); } catch (e) { g.boothFailed?.(b, e); } }; g.phys.preStep.add(w); return w; });
     return b;
   }
   // Rebuild booths in new layouts: { id: variant }. Booths being played are left alone.
@@ -129,7 +132,9 @@ export class Fair {
     sky.renderOrder = -10; sky.frustumCulled = false;
     this.root.add(sky); this.sky = sky;
     if (s.jupiter) this.jupiter = jupiter(this.root, s.sunDir);
-    if (s.moon || s.jupiter) {   // stars
+    if (s.mars) marsSky(this.root);
+    if (s.saturn) this.saturn = saturnSky(this.root, s.sunDir);
+    if (s.moon || s.jupiter || this.theme.isNight) {   // stars
       const n = s.jupiter ? 1400 : 700, pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { const v = new V3(this.r() - 0.5, this.r() * 0.9 + 0.08, this.r() - 0.5).normalize().multiplyScalar(420); pos.set([v.x, v.y, v.z], i * 3); }
       const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -157,7 +162,7 @@ export class Fair {
     k.parts.push(ground);
     // the walkway ring in front of the booths, and the plaza disc
     const plaza = new THREE.CircleGeometry(7.5, 48).rotateX(-Math.PI / 2); plaza.translate(0, 0.014, 0);
-    k.parts.push(paint(plaza, this.theme.style === 'cloud' ? 0xfbf6ee : this.theme.style === 'gothic' ? 0x5e5868 : this.theme.style === 'europa' ? 0xece6da : 0xe6c79c, { ground: false }));
+    k.parts.push(paint(plaza, this.theme.style === 'cloud' ? 0xfbf6ee : this.theme.style === 'gothic' ? 0x5e5868 : this.theme.style === 'europa' ? 0xece6da : this.theme.style === 'mars' ? 0xf0d8b8 : this.theme.style === 'titan' ? 0xe0d2bc : 0xe6c79c, { ground: false }));
     // a two-tone tile ring round the plaza
     for (let i = 0; i < 32; i++) { const seg = new THREE.RingGeometry(6.35, 6.85, 3, 1, i / 32 * Math.PI * 2, Math.PI * 2 / 32).rotateX(-Math.PI / 2); seg.translate(0, 0.02, 0); k.parts.push(paint(seg, i % 2 ? p.cloth1 : p.cloth2, { ground: false })); }
     k.commit();
@@ -252,14 +257,16 @@ export class Fair {
   }
   _wheel(at) {
     if (HEADLESS) return;
-    const p = this.pal, R = 6.2, AX = 7.4;
+    const p = this.pal, R = 6.2, AX = 8.0;   // the axle is high enough that the lowest open seat clears the platform
     const base = new Kit(this.game, this.root, null);
     for (const s of [-1, 1]) for (const lean of [-1, 1]) base.box(0.22, AX + 0.6, 0.22, [at.x + lean * 1.8, AX / 2, at.z + s * 0.9], p.metal, { rot: [s * -0.12, 0, lean * 0.24] });
     base.box(0.3, 0.3, 2.2, [at.x, AX, at.z], p.metal);
     base.box(5, 0.3, 3, [at.x, 0.15, at.z], p.trim, { collide: true });
     base.commit();
     const wheel = new THREE.Group(); wheel.position.set(at.x, AX, at.z); this.root.add(wheel);
-    this.wheel = { group: wheel, at, R, AX, n: 12, speed: 0.035, gondola: i => { const a = wheel.rotation.z + i / 12 * Math.PI * 2; return new V3(at.x + Math.sin(a) * R, AX + Math.cos(a) * R, at.z); } };
+    // a boarding mat in front of the wheel: stand on it and you step into the next seat at the bottom
+    { const bk = new Kit(this.game, this.root, null); bk.box(1.6, 0.03, 1.1, [at.x, 0.02, at.z + 2.4], p.gold, { ground: false }); bk.box(1.3, 0.035, 0.8, [at.x, 0.03, at.z + 2.4], p.cloth1, { ground: false }); for (const s of [-1, 1]) { bk.cyl(0.05, 0.06, 1.1, [at.x + s * 0.95, 0.55, at.z + 2.4], p.post, { seg: 8 }); bk.sphere(0.08, [at.x + s * 0.95, 1.15, at.z + 2.4], p.bulb, { glow: true, seg: 8 }); } bk.commit(); }
+    this.wheel = { board: new V3(at.x, 0, at.z + 2.4), group: wheel, at, R, AX, n: 12, speed: 0.035, gondola: i => { const a = wheel.rotation.z + i / 12 * Math.PI * 2; return new V3(at.x + Math.sin(a) * R, AX + Math.cos(a) * R, at.z); } };
     const wk = new Kit(this.game, wheel, null);
     for (const s of [-0.7, 0.7]) {
       wk.torus(R, 0.08, [0, 0, s], p.cloth1, { seg: 48, tseg: 6 });
@@ -271,7 +278,13 @@ export class Fair {
     wk.commit();
     // gondolas: one instanced mesh, kept upright
     const gk = new Kit(this.game, new THREE.Group(), null);
-    gk.box(1.1, 0.7, 0.9, [0, -0.75, 0], p.cloth2); gk.box(1.2, 0.08, 1.0, [0, -0.38, 0], p.cloth1); gk.box(1.0, 0.06, 0.8, [0, -0.02, 0], p.cloth1); gk.box(0.06, 0.7, 0.06, [0, -0.05, 0], p.metal);
+    // open bench gondolas (2026-12-09, owner: "more open so your face isn't stuck in the floor"): a striped canopy over
+    // your head, a padded bench, a footplate and a lap bar below your eyes, nothing in front of your face
+    gk.box(1.3, 0.05, 0.95, [0, 0.12, -0.05], p.cloth1); gk.box(1.3, 0.03, 0.97, [0, 0.16, -0.05], p.cloth2);
+    for (const s of [-1, 1]) { gk.cyl(0.022, 0.022, 1.5, [s * 0.6, -0.62, -0.05], p.metal, { seg: 6 }); gk.box(0.05, 0.05, 0.62, [s * 0.6, -0.75, 0.0], p.metal); }
+    gk.box(1.18, 0.09, 0.48, [0, -1.0, -0.12], p.cloth2); gk.box(1.18, 0.5, 0.07, [0, -0.74, -0.37], p.cloth2); gk.box(1.18, 0.06, 0.5, [0, -0.93, -0.12], p.cloth1);
+    gk.box(1.2, 0.05, 0.75, [0, -1.38, 0.0], p.metal); gk.cyl(0.025, 0.025, 1.2, [0, -0.72, 0.3], p.gold, { rot: [0, 0, Math.PI / 2], seg: 8 });
+    gk.box(0.06, 0.12, 0.06, [0, 0.0, -0.05], p.metal);
     const geo = mergeGeometries(gk.parts.map(g => g.index ? g.toNonIndexed() : g));
     const n = 12, gon = new THREE.InstancedMesh(geo, this.game.mats.static, n);
     gon.frustumCulled = false;
@@ -302,13 +315,15 @@ export class Fair {
     };
     // a ring of trees behind the booths
     // trees round the edge of the fair, and a few between the districts
-    if (st !== 'europa') for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2 + r() * 0.08, rr = FAIR_RADIUS - 5 + r() * 4; tree(Math.sin(a) * rr, Math.cos(a) * rr, 0.9 + r() * 0.5); }
-    if (st !== 'europa') for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) for (const rr of [16, 30]) if (a !== 0) tree(Math.sin(a) * rr + (r() - 0.5) * 2, Math.cos(a) * rr + (r() - 0.5) * 2, 0.8 + r() * 0.4);
+    if ((st === 'boardwalk' || st === 'gothic' || st === 'cloud')) for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2 + r() * 0.08, rr = FAIR_RADIUS - 5 + r() * 4; tree(Math.sin(a) * rr, Math.cos(a) * rr, 0.9 + r() * 0.5); }
+    if ((st === 'boardwalk' || st === 'gothic' || st === 'cloud')) for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) for (const rr of [16, 30]) if (a !== 0) tree(Math.sin(a) * rr + (r() - 0.5) * 2, Math.cos(a) * rr + (r() - 0.5) * 2, 0.8 + r() * 0.4);
     if (st === 'europa') { europaScenery(this, k); k.commit(); europaLife(this); return; }
+    if (st === 'mars') { marsScenery(this, k); k.commit(); return; }
+    if (st === 'titan') { titanScenery(this, k); k.commit(); return; }
     if (st === 'boardwalk') {
       const sea = new THREE.Mesh(new THREE.CircleGeometry(440, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: this.theme.water }));
       sea.position.y = -0.4; this.root.add(sea); this.sea = sea;
-      const beach = new THREE.RingGeometry(58, this.game.glowSink ? 63 : 75, 64).rotateX(-Math.PI / 2); beach.translate(0, -0.05, 0); k.parts.push(paint(beach, 0xf0d9a8, { ground: false }));
+      const beach = new THREE.RingGeometry(58, 75, 64).rotateX(-Math.PI / 2); beach.translate(0, -0.05, 0); k.parts.push(paint(beach, 0xf0d9a8, { ground: false }));
       // lighthouse
       const lx = -70, lz = -95;
       for (let i = 0; i < 6; i++) k.cyl(2.2 - i * 0.18, 2.4 - i * 0.18, 3, [lx, 1.5 + i * 3, lz], i % 2 ? p.red : p.white, { seg: 14 });

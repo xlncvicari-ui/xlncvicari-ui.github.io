@@ -105,6 +105,13 @@ export class Game extends Core {
     this.setActivePlayer(this.activePlayer || this.profiles.active[0]);
     if (this.audio.ctx) this.music.start(this.theme.music);
   }
+  // A booth that throws an error is switched off (its turn ends with what it scored) instead of stopping the whole fair.
+  boothFailed(b, e) {
+    if (b._broken) return; b._broken = true;
+    console.error('booth stopped after an error:', b.info.id, e);
+    try { if (b.state === 'play' || b.state === 'wrap') b.finish(); } catch { }
+    this.fx?.say?.('This booth needs a fix. Try another one!', b.kit.toWorld([0, 1.8, -1]));
+  }
   noteGlow(geom, root, color, owner) { noteGlow(this, geom, root, color, owner); }
   setLook(v) { if (this.round?.state === 'playing') return; this.profiles.global.look = v; this.profiles.save(); this.loadTheme(this.theme.id, true); }
   setTimeOfDay(t) { if (this.round?.state === 'playing') return; this.profiles.global.time = t; this.profiles.save(); this.loadTheme(this.theme.id, true); }
@@ -138,9 +145,9 @@ export class Game extends Core {
     this.ui.update();
     this._walkUpAndPlay();
     this.rig.update(dt);
-    for (const b of this.booths) if (b.state !== 'idle') b.update(dt);
+    for (const b of this.booths) if (b.state !== 'idle' && !b._broken) { try { b.update(dt); } catch (e) { this.boothFailed(b, e); } }
     this.phys.step(dt);
-    for (const b of this.booths) if (b.state !== 'idle') b.afterPhysics?.();
+    for (const b of this.booths) if (b.state !== 'idle' && !b._broken) { try { b.afterPhysics?.(); } catch (e) { this.boothFailed(b, e); } }
     const head = this.rig.head();
     this.fair.update(dt, head);
     this.fx.update(dt);
@@ -152,6 +159,8 @@ export class Game extends Core {
     this.travel?.update(dt);
     this._seatsFrame();
     this._selfFrame();
+    this._freePlayFrame();
+    this._wheelMatFrame(dt);
     this.skyboard?.update();
     this.dream?.update(dt, head);
     this._remoteGiantsFrame();
@@ -275,6 +284,16 @@ export class Game extends Core {
     });
   }
   standUp() { if (this.seated) this.fitHeight(false); }
+  // Walk onto the boarding mat in front of the Ferris wheel and stay a moment: you step into the next seat.
+  _wheelMatFrame(dt) {
+    const W = this.fair?.wheel;
+    if (!W?.board || this.riding || this.travel?.trip || (this.round?.state === 'playing' && !this.round.free)) { this._mat = 0; return; }
+    const h = this.rig.head();
+    if (Math.hypot(h.x - W.board.x, h.z - W.board.z) < 0.7 && this.rig.altitude() < 0.1) {
+      if (!this._mat) this.fx?.say?.('Stay on the mat to board', h.clone().add(this.rig.forward().multiplyScalar(1.2)));
+      this._mat = (this._mat || 0) + dt; if (this._mat > 1.2) { this._mat = 0; this.rideWheel(); }
+    } else this._mat = 0;
+  }
   // One slow loop on the Ferris wheel (about two minutes), in a gondola that stays level, soft edges on. B or Y gets off.
   rideWheel() {
     const W = this.fair?.wheel;
@@ -286,7 +305,7 @@ export class Game extends Core {
       this.seated = null;
       this.rig.setBoost(0);
       const gp = W.gondola(best), eye = this.rig.head().y - this.rig.group.position.y;
-      this.rig.place(new V3(gp.x, gp.y - 0.22 - eye, gp.z), Math.PI);
+      this.rig.place(new V3(gp.x, gp.y - 0.28 - eye, gp.z - 0.06), Math.PI);   // seated on the bench, eyes above the lap bar
       this.riding = { i: best, off: this.rig.group.position.clone().sub(gp), turned: 0, last: W.group.rotation.z };
       this.rig.teleportOn = false; W.speed = 0.055; this.rig.extraEdges = 0.3;
       this.rig.fadeTo(0);
@@ -307,7 +326,7 @@ export class Game extends Core {
     this.rig.fadeTo(1, () => {
       this.riding = null; W.speed = 0.035; this.rig.extraEdges = 0; this.rig.teleportOn = true;
       this.rig.setBoost(0);
-      this.rig.place(new V3(W.at.x, 0, W.at.z + 3.4), 0 + Math.PI);
+      this.rig.place(new V3(W.at.x + 1.8, 0, W.at.z + 3.8), 0 + Math.PI);   // beside the boarding mat, not on it
       this.fitHeight(false);
       this.rig.fadeTo(0);
     });
@@ -359,6 +378,13 @@ export class Game extends Core {
       mirrorPose(x.fig, x.yaw, hp, hq, [hand('l'), hand('r')], Math.max(0, hp.y - 1.6));
     }
   }
+  // A campaign stage: you alone, the stage's booths in its fixed layouts, then stars and records.
+  startCampaign(stage) {
+    if (this.round?.state === 'playing') this.round.quit();
+    this.menus.card.show(false);
+    this.round = new Round(this, { size: stage.ids.length, players: [this.activePlayer], ids: stage.ids, variants: stage.variants, campaign: stage });
+    this.round.start();
+  }
   freePlay(booth) {
     if (this.round?.state === 'playing') return;
     this.round = new Round(this, { size: 1, players: [this.activePlayer], free: true, only: booth.info.id });
@@ -377,13 +403,21 @@ export class Game extends Core {
         const it = b.items.find(i => i.state === 'rest' && i.position.distanceTo(h.holdPoint()) < 0.25);
         if (!it) continue;
         this.round = new Round(this, { size: 1, players: [this.activePlayer], free: true, only: b.info.id, variants: { [b.info.id]: b.variant } });
-        this.round.state = 'playing'; this.round.i = 0; this.round.turn = 0;
+        this.round.state = 'playing'; this.round.i = 0; this.round.turn = 0; this.round.arrived = true;
         b.onDone = res => this.round.turnDone(b, this.activePlayer, res);
         b.beginTurn(this.activePlayer);
         this.menus.turnBanner?.(this.round, b, this.activePlayer);
         return;
       }
     }
+  }
+  // Endless free play ends when you walk away from the booth (more than 4 m from where you stand to play it).
+  _freePlayFrame() {
+    const r = this.round;
+    if (!r?.free || r.state !== 'playing' || !r.arrived) return;   // only once you're standing at the booth
+    const b = r.booth; if (!b) return;
+    const stand = b.kit.toWorld([0, 0, b.line]), head = this.rig.head();
+    if (Math.hypot(head.x - stand.x, head.z - stand.z) > 4 || this.rig.altitude() > 3) r.leaveFree();
   }
   freeRoam() { this.rig.teleportOn = true; this.fx.say('Walk up to any booth and press Play', this.rig.head().add(this.rig.forward().multiplyScalar(1.5))); }
   endRound() { if (this.round?.online) this.net.send('event', { e: 'endRound' }); this.round?.quit(); this.net.endRemote(); this.goHome(); }

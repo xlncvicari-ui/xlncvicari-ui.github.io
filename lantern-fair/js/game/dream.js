@@ -11,7 +11,15 @@
 //  - a little stardust drifting round you (one points mesh)
 import { THREE, V3, HEADLESS } from '../core/util.js';
 
-export const dreamOn = game => (game.profiles?.global?.look ?? 'dream') !== 'classic' && !!(game.theme.isNight || game.theme.realm === 'europa');
+// 2026-12-09, the owner: the space look and the glowing sea belong to Europa only; Earth (and the other worlds) keep
+// their own natural nights. So: 'full' on Europa, 'warm' (just the soft halos round lanterns, for a cosy night) on other
+// worlds at night, nothing by day. Look: Classic turns all of it off.
+export const dreamMode = game => {
+  if ((game.profiles?.global?.look ?? 'dream') === 'classic') return null;
+  if (game.theme.realm === 'europa') return 'full';
+  return game.theme.isNight ? 'warm' : null;
+};
+export const dreamOn = game => !!dreamMode(game);
 
 const NOISE = `
   float h3(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -30,14 +38,12 @@ const PAL = {
 
 export class Dream {
   constructor(game) {
-    this.game = game; this.on = dreamOn(game) && !HEADLESS;
+    this.game = game; this.mode = HEADLESS ? null : dreamMode(game); this.on = !!this.mode;
     if (!this.on) return;
     const th = game.theme, P = PAL[th.id] || PAL.boardwalk;
     this.pal = P;
-    this._sky(th, P);
-    if (th.id === 'boardwalk' || th.id === 'europa') this._sea(th, P);
+    if (this.mode === 'full') { this._sky(th, P); this._sea(th, P); this._dust(); }
     this.halos();
-    this._dust();
   }
 
   // ---------------------------------------------------------------- sky: bake a nebula into a cube map, draw it cheaply

@@ -9,6 +9,7 @@ import { Panel, btn, drawCard, drawName, wrap, css, MENU, panelBg } from '../cor
 import { CATS, CATALOG, BY_ID, figurine, petGeometry } from './cosmetics.js';
 import { THEMES, THEME_IDS } from './themes.js';
 import { LUCKY } from './hunt.js';
+import { stages as campaignStages, progress as stageProgress, unlocked as stageUnlocked, STAGES } from './campaign.js';
 import { COMFORT, ROUND } from './data.js';
 import { Kit } from '../core/kit.js';
 
@@ -132,6 +133,7 @@ export class Menus {
       btn(x, pn, 'shop', 'Prize shop', 50, 510, 360, 96, () => g.goShop(), { color: M.lilac, size: 0.38 });
       btn(x, pn, 'wheel', 'Ride the wheel', 430, 510, 360, 96, () => g.rideWheel?.(), { color: M.lilac, size: 0.38 });
       btn(x, pn, 'help', 'How to play', 810, 510, 390, 96, () => { this.tab = 'help'; pn.redraw(); }, { color: M.lilac, size: 0.38 });
+      btn(x, pn, 'camp', 'Campaign (solo)', 640, 140 + 22, 560, 72, () => { this.tab = 'campaign'; pn.redraw(); }, { color: M.gold, size: 0.36 });
       // together online
       const net = g.net;
       x.fillStyle = M.text; x.font = `700 36px ${FONT}`; x.fillText('Play together (own headsets)', 50, 670);
@@ -151,7 +153,7 @@ export class Menus {
       if (lb) x.fillText(`Lucky balls: ${lb.found} of ${lb.total}. One hides high up in every world: fly to find it.`, 50, 885);
       x.fillStyle = M.muted; x.font = `500 26px ${FONT}`;
       x.fillText(ed.settings.move === 'teleport' ? 'Move: push a stick forward, aim, let go. Turn: flick a stick. Menu: B or Y.' : 'Walk: left stick. Turn: flick the right stick. Hop: push it forward. Menu: B or Y.', 50, 960);
-      if (ed.settings.move !== 'teleport') x.fillText('Fly: point up at the sky and hold the right stick forward. Pull it back to land.', 50, 1000);
+      if (ed.settings.move !== 'teleport') x.fillText('Fly: click the right stick. Left stick goes where you look; right stick up or down rises and sinks.', 50, 1000);
       x.fillText('X: the sky board and a giant you.   A: see yourself.   The magic mirror is by the prize shop.', 50, 1040);
     } else if (this.tab === 'players') {
       x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText("Who's playing? (tap to add or remove)", 50, 215);
@@ -188,31 +190,44 @@ export class Menus {
       btn(x, pn, 'm+', '+', 560, 950, 90, 80, () => g.setMusic(g.profiles.global.music + 0.1), { size: 0.5 });
       x.textAlign = 'center'; x.font = `700 36px ${FONT}`; x.fillText(Math.round(g.profiles.global.music * 100) + '%', 490, 990); x.textAlign = 'left';
     } else if (this.tab === 'fair') {
-      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('Where to? Three fairs on Earth, and Europa', 50, 215);
+      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('Where to? Three fairs on Earth, and three worlds by rocket', 50, 215);
       const here = g.theme.realm || 'earth';
       THEME_IDS.forEach((id, i) => {
         const T = THEMES[id], far = (T.realm || 'earth') !== here;
-        btn(x, pn, 'th' + id, (far ? '🚀 ' : '') + T.name, 50 + i * 290, 260, 275, 150, () => far ? g.travel?.go(id) : g.loadTheme(id), { on: g.theme.id === id, color: far ? M.teal : M.amber, size: 0.24, sub: far ? 'by rocket' : T.tag.split(' ').slice(0, 4).join(' ') });
+        btn(x, pn, 'th' + id, (far ? '🚀 ' : '') + T.name, 50 + (i % 3) * 390, 245 + Math.floor(i / 3) * 112, 370, 100, () => far ? g.travel?.go(id) : g.loadTheme(id), { on: g.theme.id === id, color: far ? M.teal : M.amber, size: 0.24, sub: far ? 'by rocket' : T.tag.split(' ').slice(0, 4).join(' ') });
       });
-      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('Time of day', 50, 480);
+      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('Time of day', 50, 505);
       const t = g.profiles.global.time || 'auto';
       [['auto', 'Auto', 'follows your clock'], ['day', 'Day', 'golden hour'], ['night', 'Night', 'lanterns and stars']].forEach(([v, name, sub], i) =>
-        btn(x, pn, 'time' + v, name, 50 + i * 390, 520, 370, 130, () => g.setTimeOfDay?.(v), { on: t === v, color: M.lilac, size: 0.3, sub }));
+        btn(x, pn, 'time' + v, name, 50 + i * 390, 535, 370, 120, () => g.setTimeOfDay?.(v), { on: t === v, color: M.lilac, size: 0.3, sub }));
       x.fillStyle = M.muted; x.font = `500 28px ${FONT}`;
       x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('Look', 50, 720);
       const lk = g.profiles.global.look || 'dream';
-      [['dream', 'Dreamy', 'glowing nebula nights, a shining sea'], ['classic', 'Classic', 'the original painted look']].forEach(([v, name, sub], i) =>
+      [['dream', 'Dreamy', "Europa's space sky and glowing sea, warm lantern glow at night"], ['classic', 'Classic', 'the original painted look']].forEach(([v, name, sub], i) =>
         btn(x, pn, 'look' + v, name, 50 + i * 390, 750, 370, 120, () => g.setLook?.(v), { on: lk === v, color: M.lilac, size: 0.3, sub }));
       x.fillStyle = M.muted; x.font = `500 26px ${FONT}`;
-      x.fillText('Dreamy shows at night and on Europa; days keep the classic style.', 50, 905);
+      x.fillText('Earth keeps its natural sky; only Europa has the space sky and the glowing sea.', 50, 905);
       x.fillText('Every booth changes its layout each round. Europa has games you only find there:', 50, 960);
       x.fillText('take the Star Rocket behind the board, or fly up through the Sky Gate.', 50, 1000);
+    } else if (this.tab === 'campaign') {
+      const list = campaignStages(g), p = ed, recs = P.global.records || {};
+      x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText(`Campaign: ${g.theme.realm === 'earth' || !g.theme.realm ? 'Earth' : g.theme.name}`, 50, 215);
+      x.fillStyle = M.muted; x.font = `500 26px ${FONT}`; x.fillText(`${p.name}: beat each stage's targets for stars. One star opens the next stage. Same booths for everyone.`, 50, 260);
+      list.forEach((st, i) => {
+        const bx = 50 + (i % 4) * 290, by = 300 + Math.floor(i / 4) * 300, pr = stageProgress(p, st.key), open = stageUnlocked(p, list, i), rec = recs[st.key];
+        btn(x, pn, 'st' + i, `${st.s}. ${st.name}`, bx, by, 270, 280, () => g.startCampaign(st), { enabled: open, color: open ? M.gold : M.line, size: 0.2,
+          sub: open ? `${'★'.repeat(pr.stars)}${'☆'.repeat(3 - pr.stars)}  ·  ${st.ids.length} booths` : 'locked' });
+        x.textAlign = 'left'; x.font = `500 22px ${FONT}`; x.fillStyle = M.muted;
+        if (open) { x.fillText(`Targets ${st.targets.join(' / ')}`, bx + 16, by + 205); x.fillText(`Your best ${pr.best || '·'}`, bx + 16, by + 235); x.fillText(rec ? `Record ${rec.total} · ${rec.name}` : 'No record yet', bx + 16, by + 262); }
+      });
+      btn(x, pn, 'back2', 'Back', 50, 920, 260, 90, () => { this.tab = 'play'; pn.redraw(); }, { size: 0.42 });
+      void STAGES;
     } else if (this.tab === 'help') {
       x.fillStyle = M.text; x.font = `700 40px ${FONT}`; x.fillText('How to play', 50, 215);
       const lines = ['Pick up: reach and squeeze the grip or the trigger.', 'Or point at a ball from further away and squeeze: it flies to your hand.', 'Throw: swing and let go, like a real throw.',
         'Toss it up and catch it, or pass it hand to hand: only a throw over the counter counts.', 'Drop something? It goes back to its spot.', 'Point at things for others: hold the trigger with an empty hand.',
         'Each booth\'s sign says what to do. A perfect booth is an ACE.', 'Sit on any bench or seat: point at it and pull the trigger.',
-        'Fly: point up and hold the right stick forward. Let go to hover, pull back to land.', 'X: the sky board with a giant you.  A: step out and see yourself.'];
+        'Fly: click the right stick. Left stick goes where you look; touch the ground to land.', 'X: the sky board with a giant you.  A: step out and see yourself.'];
       x.font = `500 32px ${FONT}`; lines.forEach((l, i) => { x.fillStyle = i % 2 ? M.muted : M.text; x.fillText(l, 50, 280 + i * 70); });
       btn(x, pn, 'back', 'Back', 50, 880, 260, 90, () => { this.tab = 'play'; pn.redraw(); }, { size: 0.42 });
     }
@@ -272,7 +287,7 @@ export class Menus {
       this._icon(x, it, bx + 100, by + 48);
       x.textAlign = 'center'; x.fillStyle = MENU.text; x.font = `700 21px ${FONT}`; x.fillText((it.theme ? '★ ' : '') + it.name, bx + 100, by + 100);
       x.font = `500 20px ${FONT}`; x.fillStyle = wearing ? MENU.teal : owned ? MENU.lilac : p.tickets >= it.price ? MENU.amber : MENU.muted;
-      x.fillText(wearing ? 'Wearing' : owned ? 'Owned' : it.found ? (it.rare ? 'Find all four' : 'Find it') : `${it.price} tickets`, bx + 100, by + 124);
+      x.fillText(wearing ? 'Wearing' : owned ? 'Owned' : it.found ? (it.rare ? 'Find them all' : 'Find it') : `${it.price} tickets`, bx + 100, by + 124);
     });
     if (pages > 1) { btn(x, pn, 'pg-', '‹', 860, 214, 60, 140, () => { this.shopPage = (this.shopPage + pages - 1) % pages; pn.redraw(); }); btn(x, pn, 'pg+', '›', 860, 364, 60, 140, () => { this.shopPage = (this.shopPage + 1) % pages; pn.redraw(); }); }
     // buy / wear
@@ -281,7 +296,7 @@ export class Menus {
     if (sel) {
       const owned = P.owns(p, sel.id), wearing = p.look[sel.cat] === sel.id;
       x.font = `700 30px ${FONT}`; x.fillStyle = MENU.text; x.fillText(sel.name, 30, 548);
-      if (!owned && sel.found) { x.font = `500 24px ${FONT}`; x.fillStyle = MENU.teal; x.fillText(sel.rare ? 'Find all four lucky balls to win it.' : `Hidden ${LUCKY[sel.found]?.hint || 'high up'} (${THEMES[sel.found]?.name}).`, 440, 548); }
+      if (!owned && sel.found) { x.font = `500 24px ${FONT}`; x.fillStyle = MENU.teal; x.fillText(sel.rare ? 'Find every lucky ball (one in each world) to win it.' : `Hidden ${LUCKY[sel.found]?.hint || 'high up'} (${THEMES[sel.found]?.name}).`, 440, 548); }
       else if (!owned) btn(x, pn, 'buy', `Buy for ${sel.price}`, 440, 512, 290, 70, () => { if (P.buy(p, sel.id)) { this.game.audio?.play('buy'); this.game.fx?.celebrate?.(this.fig.getWorldPosition(new V3()).add(new V3(0, 1.2, 0)), p, false); this.game.applyLook?.(); } pn.redraw(); }, { enabled: p.tickets >= sel.price, color: MENU.amber, size: 0.36 });
       else btn(x, pn, 'wear', wearing ? 'Wearing it' : 'Wear it', 440, 512, 290, 70, () => { P.wear(p, sel.id); this.game.applyLook?.(); pn.redraw(); }, { enabled: !wearing, color: MENU.teal, size: 0.36 });
       if (!owned && p.tickets < sel.price) { x.font = `500 22px ${FONT}`; x.fillStyle = MENU.muted; x.fillText(`${sel.price - p.tickets} more tickets`, 750, 552); }
@@ -372,7 +387,7 @@ export class Menus {
     panelBg(x, pn, MENU.gold);
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = MENU.text;
     if (!r) { x.font = `700 56px ${FONT}`; x.fillText('Tonight\'s best', W / 2, 80); x.font = `500 30px ${FONT}`; x.fillStyle = MENU.muted; wrap(x, 'Finish a round to see the podium here.', W / 2, 180, W - 120, 40); return; }
-    x.font = `700 52px ${FONT}`; x.fillText(`${r.size} booths: ${r.players.length > 1 ? (r.results[0].p.name + ' wins!') : 'round complete!'}`, W / 2, 62);
+    x.font = `700 52px ${FONT}`; x.fillText(r.campaign ? `Stage ${r.campaign.s}: ${r.campaign.name}` : `${r.size} booths: ${r.players.length > 1 ? (r.results[0].p.name + ' wins!') : 'round complete!'}`, W / 2, 62);
     r.results.forEach((s, i) => {
       const rowH = Math.min(72, (H - 250) / r.results.length), y = 140 + i * rowH;
       drawCard(x, s.p, 40, y - 30, 340, 62, this.P.titleName(s.p));
@@ -381,8 +396,9 @@ export class Menus {
       x.font = `500 28px ${FONT}`; x.fillStyle = MENU.gold; x.fillText(`${s.aces} ace${s.aces === 1 ? '' : 's'} ★`, 620, y);
       x.fillStyle = MENU.amber; x.fillText(`+${s.bonus} tickets`, 770, y);
       if (s.titles?.length) { x.fillStyle = MENU.teal; x.font = `500 22px ${FONT}`; x.fillText('New title: ' + s.titles.map(t => t.name).join(', '), 410, y + 26); }
+      if (s.stage) { x.fillStyle = MENU.gold; x.font = `700 30px ${FONT}`; x.fillText(`${'★'.repeat(s.stage.stars)}${'☆'.repeat(3 - s.stage.stars)}  ${s.stage.newRecord ? 'New headset record!' : s.stage.newBest ? 'New personal best!' : 'Best ' + s.stage.best}`, 410, y + 34); }
     });
-    btn(x, pn, 'again', 'Play again', 60, H - 100, 300, 76, () => this.game.startRound(r.size), { color: MENU.amber, size: 0.4 });
+    btn(x, pn, 'again', r.campaign ? 'Try again' : 'Play again', 60, H - 100, 300, 76, () => r.campaign ? this.game.startCampaign(r.campaign) : this.game.startRound(r.size), { color: MENU.amber, size: 0.4 });
     btn(x, pn, 'home', 'Back to the board', 380, H - 100, 340, 76, () => this.game.goHome(), { size: 0.36 });
     btn(x, pn, 'shop2', 'Prize shop', 740, H - 100, 220, 76, () => this.game.goShop(), { color: MENU.lilac, size: 0.36 });
   }

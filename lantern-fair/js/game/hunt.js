@@ -3,7 +3,7 @@
 // manor's tallest spire, in a hot-air balloon's basket, on top of the gate out on Europa's ice. Fly up to it (hold the
 // right stick forward while pointing up) and grab it, or point at it from close by and pull the trigger.
 // Finding one makes that ball yours: it becomes the ball you throw at every booth (change it in the shop's Balls tab).
-// Find all four and the Comet Ball (it leaves a trail of stars) and the Star Mitts are yours too. Skill and curiosity
+// Find them all (one per world: six) and the Comet Ball (it leaves a trail of stars) and the Star Mitts are yours too. Skill and curiosity
 // only: nothing random. Each player on the headset finds their own.
 import { THREE, V3, HEADLESS } from '../core/util.js';
 import { BY_ID } from './cosmetics.js';
@@ -14,6 +14,8 @@ export const LUCKY = {
   gothic: { ball: 'ball-moonstone', pos: [55, 32.45, -110], hint: "on the manor's tallest spire" },
   clouds: { ball: 'ball-cloud', pos: [28.75, 13.75, 52.6], hint: "in a hot-air balloon's basket" },
   europa: { ball: 'ball-jupiter', pos: [6, 11.8, -95], hint: 'on top of the red gate out on the ice' },
+  mars: { ball: 'ball-mars', pos: null, hint: 'on the crown of the tallest Art Deco tower' },
+  titan: { ball: 'ball-saturn', pos: null, hint: 'on the very top of the campanile' },
 };
 export const RARE = ['ball-comet', 'glove-star'];
 
@@ -21,7 +23,8 @@ export class LuckyBalls {
   constructor(game) {
     this.game = game;
     const th = game.theme.id, L = LUCKY[th];
-    this.spot = L ? { ...L, pos: new V3(...L.pos), theme: th } : null;
+    const at = L?.pos ? new V3(...L.pos) : game.fair?.luckyAt;   // Mars and Titan place theirs with the scenery
+    this.spot = L && at ? { ...L, pos: at.clone(), theme: th } : null;
     if (HEADLESS || !this.spot) return;
     const mat = ballMaterial(L.ball) || game.material(0xffffff);
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), mat);
@@ -62,10 +65,11 @@ export class LuckyBalls {
     const c = this.count(p);
     g.fx?.popup?.(`You found the ${BY_ID[id].name}! (${c.found} of ${c.total})`, at.clone().add(new V3(0, 0.5, 0)), p, { color: '#ffe08a', size: 0.4, life: 4 });
     g.fx?.say?.("It's your ball now: you'll throw it at every booth.", at.clone().add(new V3(0, 0.1, 0)));
+    const total = Object.keys(LUCKY).length;
     if (c.found === c.total && !RARE.every(r => p.owned.includes(r))) {
       for (const r of RARE) if (!p.owned.includes(r)) p.owned.push(r);
       p.look.ball = 'ball-comet'; p.look.glove = 'glove-star';
-      g.later(2.2, () => { g.fx?.ace?.(at, p); g.fx?.popup?.('All four! The Comet Ball and Star Mitts are yours', at.clone().add(new V3(0, 0.9, 0)), p, { color: '#bff4ff', size: 0.42, life: 5 }); g.audio?.play('cheer'); });
+      g.later(2.2, () => { g.fx?.ace?.(at, p); g.fx?.popup?.(`All ${total}! The Comet Ball and Star Mitts are yours`, at.clone().add(new V3(0, 0.9, 0)), p, { color: '#bff4ff', size: 0.42, life: 5 }); g.audio?.play('cheer'); });
     }
     g.profiles.save();
     this.refresh();

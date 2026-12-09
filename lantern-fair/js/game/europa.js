@@ -8,6 +8,7 @@
 import { THREE, V3, HEADLESS } from '../core/util.js';
 import { paint } from '../core/kit.js';
 import { FAIR_RADIUS } from './districts.js';
+import { dreamMode } from './dream.js';
 
 export const JUPITER_DIR = new V3(0.08, 0.36, -1).normalize();   // above the ice shore, beyond the welcome board
 const J_DIST = 400, J_R = 182;
@@ -66,7 +67,7 @@ export function europaScenery(fair, k) {
   paint(ice, fair.theme.water, { ground: false });
   { const col = ice.attributes.color, pos = ice.attributes.position, a = new THREE.Color(fair.theme.water), b = new THREE.Color(night ? 0x2a5a7a : 0xe4f6fb);
     for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), n = 0.5 + 0.5 * Math.sin(x * 0.045 + Math.cos(z * 0.031) * 3) * Math.cos(z * 0.052 + x * 0.01); const c = a.clone().lerp(b, n * 0.7); col.setXYZ(i, c.r, c.g, c.b); } }
-  ice.translate(0, -0.12, 0); if (!g.glowSink) k.parts.push(ice);   // the dreamy look puts a glowing sea here instead
+  ice.translate(0, -0.12, 0); if (dreamMode(g) !== 'full') k.parts.push(ice);   // the dreamy look puts a glowing sea here instead
   // the shoreline: a band of pale wet sand
   const shore = new THREE.RingGeometry(R + 1, R + 9, 96).rotateX(-Math.PI / 2); shore.translate(0, -0.06, 0);
   k.parts.push(paint(shore, night ? 0x8a8676 : 0xf1e8d2, { ground: false }));

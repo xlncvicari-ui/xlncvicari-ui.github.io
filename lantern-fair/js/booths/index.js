@@ -47,9 +47,19 @@ export const EUROPA_IDS = [
   'snowfort',    // Snowball Fort (pack snowballs, hit the snow-sprites)
   'jellyscoop',  // Jelly Scoop (net the glowing jellies into the lantern jar)
 ];
-export const ALL_IDS = [...BOOTH_IDS, ...EUROPA_IDS];
-// which booths stand in each world
-export const REALM_BOOTHS = { earth: BOOTH_IDS, europa: EUROPA_IDS };
+// added 2026-12-09 (owner: every world should have lots of games; reuse only the best kinds; more shooting games)
+export const EARTH_NEW = ['skeet', 'quickdraw'];                    // Lantern Skeet, Quickdraw
+export const MARS_IDS = ['meteor', 'lasers', 'lowghoops', 'crater'];    // Meteor Blaster, Laser Mirrors, Low-G Hoops, Crater Roll
+export const TITAN_IDS = ['canalcannon', 'crossbow', 'ringsaturn'];     // Canal Cannons, Carnevale Crossbow, Ring Saturn
+// the classics that travel: the strongest kinds, repainted in each world's colours
+const BEST = { europa: ['bottles', 'rings', 'skee', 'hoops', 'archery', 'corkgun', 'slingshot', 'cans'],
+  mars: ['hoops', 'cans', 'archery', 'bowling', 'whack', 'balloons', 'corkgun', 'cannon', 'tiltmaze'],
+  titan: ['rings', 'skee', 'duckpond', 'skipping', 'squirt', 'slingshot', 'bottles', 'balloons', 'cannon'] };
+BOOTH_IDS.push(...EARTH_NEW);
+export const ALL_IDS = [...new Set([...BOOTH_IDS, ...EUROPA_IDS, ...MARS_IDS, ...TITAN_IDS])];
+// which booths stand in each world (each world's own games first)
+export const REALM_BOOTHS = { earth: BOOTH_IDS, europa: [...EUROPA_IDS, ...BEST.europa], mars: [...MARS_IDS, ...BEST.mars], titan: [...TITAN_IDS, ...BEST.titan] };
+export const homeRealm = id => MARS_IDS.includes(id) ? 'mars' : TITAN_IDS.includes(id) ? 'titan' : EUROPA_IDS.includes(id) ? 'europa' : 'earth';
 export const realmBooths = realm => REALM_BOOTHS[realm] || BOOTH_IDS;
 
 const cache = new Map();

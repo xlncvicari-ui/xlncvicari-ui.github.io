@@ -4,18 +4,19 @@
 //    what stops most people feeling sick). You slide along counters, posts and rails instead of walking through them.
 //  - TELEPORT: push the right stick forward (either stick in teleport-only mode), aim the arc, let go. Behind a short fade.
 //  - SNAP TURN: flick the right stick sideways (either stick in teleport-only mode). Behind a short fade.
-//  - FLY (2026-12-08, owner: "hold the joystick up to the sky and fly around, then land back on the floor"): point the
-//    right controller up at the sky and hold its stick forward: you lift off and fly where it points, at an easy pace,
-//    with the soft dark edges on. Let go and you hover where you are. Point down and push to fly down, or pull the stick
-//    back to sink straight down and land. Walking (left stick) still works up there. Off in teleport-only mode and
-//    during your turn at a booth. You can't land outside the fair (you hover 2 m up instead).
+//  - FLY (reworked 2026-12-09 to work like the best mini golf game's flying): CLICK THE RIGHT STICK to start flying.
+//    The left stick then moves you wherever you're looking, up and down included (look up and push forward to climb);
+//    the right stick pushed up or down rises or sinks straight; flicking it sideways still snap turns. Let go and you
+//    hover. Touch down on the ground (or click the right stick again) and you're walking. Holding the left stick
+//    speeds you up gently. Soft dark edges while you move. Off in teleport-only mode and during your turn at a booth.
+//    You can't land outside the fair (you hover 2 m up instead).
 // Rounds move you between booths with the same fade. Nothing else moves your view: no camera shake, no forced motion.
 import { THREE, V3, Q, clamp, RAPIER } from './util.js';
 import { G, groups } from './phys.js';
 import { COMFORT } from '../game/data.js';
 
 const UP = new V3(0, 1, 0);
-export const FLY = { SPEED: 3.2, FAST: 6, FAST_AFTER: 2.5, MAX_ALT: 70, RADIUS: 140, TAKEOFF_UP: 0.42, SINK: 2.4 };
+export const FLY = { SPEED: 3.2, FAST: 6.5, FAST_AFTER: 1.5, RISE: 2.6, MAX_ALT: 70, RADIUS: 140 };
 export const SHELL_LAYER = 4;   // things glued to your head (the fade, the comfort edges): never seen by the mirror
 
 export class Rig {
@@ -57,7 +58,7 @@ export class Rig {
     });
     this.edges = new THREE.Mesh(new THREE.SphereGeometry(0.25, 24, 16), this.edgeMat);
     this.edges.renderOrder = 9998; this.edges.frustumCulled = false; this.edges.visible = false; this.edges.layers.set(SHELL_LAYER);
-    this.flying = null; this.flyV = new V3(); this.flyT = 0; this.flyOn = true;
+    this.flying = null; this.flyMode = false; this.flyV = new V3(); this.flyT = 0; this.flyOn = true;
     this.camera.add(this.edges);
     this.body = null;            // the walking collider (made per physics world)
   }
@@ -72,7 +73,7 @@ export class Rig {
   // Put your head at pos (x, z) looking along yaw, keeping your real-room offset. instant: no fade.
   place(pos, yaw, keepView = false) {
     if (!keepView) this.game.setView?.(false, true);
-    this.flying = null; this.flyV.set(0, 0, 0);
+    this.setFly(false); this.flyV.set(0, 0, 0);
     this.group.updateMatrixWorld(true);
     const camLocal = this.camera.position.clone();
     const camYawLocal = (() => { const d = new V3(0, 0, -1).applyQuaternion(this.camera.quaternion); return Math.atan2(-d.x, -d.z); })();
@@ -126,10 +127,10 @@ export class Rig {
     });
 
     // fly: the right stick forward while pointing up (or anywhere once you're up)
-    this._fly(dt, hands[1]);
+    this._fly(dt, hands);
     // teleport: push a stick forward, aim, let go
     let aiming = null;
-    if (this.teleportOn && !this.flying && this.altitude() < 0.05) for (const h of hands) if (h.connected && !h.held && !(this.walk && h.index === 0) && h.stick.y < -0.6 && Math.abs(h.stick.x) < 0.7) { aiming = h; break; }
+    if (this.teleportOn && !this.flyMode && this.altitude() < 0.05) for (const h of hands) if (h.connected && !h.held && !(this.walk && h.index === 0) && h.stick.y < -0.6 && Math.abs(h.stick.x) < 0.7) { aiming = h; break; }
     if (aiming) { this.aimHand = aiming; this._arc(aiming); }
     else if (this.aimHand) {
       const land = this.landing;
@@ -141,7 +142,7 @@ export class Rig {
 
   _walk(dt, h) {
     let want = 0;
-    if (this.walk && this.teleportOn && h?.connected && !this.game.paused) {
+    if (this.walk && this.teleportOn && !this.flyMode && h?.connected && !this.game.paused) {
       const sx = h.stick.x, sy = h.stick.y, mag = Math.hypot(sx, sy);
       if (mag > 0.18) {
         want = Math.min(1, (mag - 0.18) / 0.82);
@@ -159,19 +160,33 @@ export class Rig {
   }
   // Move your body (your head's spot on the floor) by 'move', sliding along counters, posts and rails, staying in the fair.
   // Flying: velocity eases toward where the right controller points; collisions with solid scenery; a ceiling and an edge.
-  _fly(dt, h) {
-    const can = this.walk && this.flyOn && this.teleportOn && !this.game.riding && !this.game.paused && h?.connected && !h.held;
-    const up = this.altitude() > 0.05;
+  setFly(on) {
+    if (!!on === !!this.flyMode) return;
+    this.flyMode = !!on; this.flying = on ? true : null; this.flyT = 0;
+    this.game.audio?.play(on ? 'whoosh' : 'thunk', { strength: 0.35 });
+    for (const h of this.game.input.hands) h.pulse(on ? 0.4 : 0.25, 40);
+    if (on && !this.flyTold) { this.flyTold = true; this.game.fx?.say?.('Flying! Left stick: go where you look. Right stick up or down: rise or sink. Click it again to land.', this.head().add(this.forward().multiplyScalar(1.5))); }
+  }
+  _fly(dt, hands) {
+    const L = hands[0], Rh = hands[1];
+    const can = this.walk && this.flyOn && this.teleportOn && !this.game.riding && !this.game.paused && !this.game.travel?.trip;
+    if (!can) { this.setFly(false); this.flyV.set(0, 0, 0); return; }
+    if (Rh?.connected && Rh.down('stickBtn')) this.setFly(!this.flyMode);
     let want = null;
-    if (can) {
-      const push = -h.stick.y;
-      if (this.flying || (push > 0.55 && Math.abs(h.stick.x) < 0.6 && (up || h.aimDir.y > FLY.TAKEOFF_UP))) {
-        if (push > 0.25) { this.flying = h; this.flyT += dt; const sp = (this.flyT > FLY.FAST_AFTER && this.altitude() > 6 ? FLY.FAST : FLY.SPEED) * Math.min(1, (push - 0.2) / 0.6); want = h.aimDir.clone().multiplyScalar(sp); }
-        else { this.flying = null; this.flyT = 0; }
+    if (this.flyMode) {
+      want = new V3();
+      if (L?.connected && !this.game.paused) {
+        const sx = L.stick.x, sy = L.stick.y, mag = Math.hypot(sx, sy);
+        if (mag > 0.18) {
+          this.flyT += dt;
+          const k = Math.min(1, (mag - 0.18) / 0.82), sp = this.flyT > FLY.FAST_AFTER && k > 0.9 ? FLY.FAST : FLY.SPEED;
+          const fwd = new V3(0, 0, -1).applyQuaternion(this.camera.getWorldQuaternion(new Q())), right = new V3().crossVectors(fwd, UP).normalize();
+          want.addScaledVector(fwd, -sy / mag).addScaledVector(right, sx / mag).normalize().multiplyScalar(k * sp);
+        } else this.flyT = 0;
       }
-      if (!this.flying && up && h.stick.y > 0.6 && Math.abs(h.stick.x) < 0.6) want = new V3(0, -FLY.SINK, 0);   // pull back: sink and land
-    } else { this.flying = null; this.flyT = 0; }
-    this.flyV.lerp(want || new V3(), 1 - Math.exp(-dt * (want ? 3 : 4)));
+      if (Rh?.connected && Math.abs(Rh.stick.y) > 0.5 && Math.abs(Rh.stick.x) < 0.6) want.y += -Rh.stick.y * FLY.RISE;
+    }
+    this.flyV.lerp(want || new V3(), 1 - Math.exp(-dt * (want && want.lengthSq() ? 3 : 4)));
     if (this.flyV.lengthSq() < 1e-4) { this.flyV.set(0, 0, 0); return; }
     if (this.game.seated) this.game.standUp?.();
     this._move3(this.flyV.clone().multiplyScalar(dt));
@@ -185,10 +200,11 @@ export class Rig {
     const nx = head.x + m.x, nz = head.z + m.z;
     if (Math.hypot(nx, nz) > FLY.RADIUS && Math.hypot(nx, nz) > Math.hypot(head.x, head.z)) { m.x = 0; m.z = 0; }
     let alt = this.altitude() + m.y;
+    if (move.y < 0 && this.altitude() < 0.45) alt = 0;   // sinking the last bit: set down on the ground (the body collider can stop a little above it)
     const inside = this.game.walkable?.(new V3(nx, 0, nz)) !== false;
     if (!inside) alt = Math.max(alt, Math.min(2, this.altitude()));   // no landing outside the fair
     alt = Math.min(Math.max(0, alt), FLY.MAX_ALT);
-    if (alt < 0.05 && this.altitude() >= 0.05) { alt = 0; this.flyV.set(0, 0, 0); this.flying = null; this.game.audio?.play('thunk', { strength: 0.3 }); }
+    if (alt < 0.05 && this.altitude() >= 0.05) { alt = 0; this.flyV.set(0, 0, 0); this.setFly(false); }   // touched down: walking again
     this.group.position.x += m.x; this.group.position.z += m.z; this.group.position.y = this.boost + alt + (this.game.viewOffset?.y || 0);
     this.group.updateMatrixWorld(true);
   }
