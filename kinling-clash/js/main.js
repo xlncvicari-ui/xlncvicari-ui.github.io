@@ -21,6 +21,8 @@ import { BY_SPECIES } from './data/roster.js';
 import { HomeMode } from './game/home.js';
 import { BattleMode } from './game/battlemode.js';
 import { ExploreMode } from './game/explore.js';
+import { Wrist } from './game/wrist.js';
+import { buildGlove } from './game/look.js';
 
 export async function createGame(canvas) { await loadCreatures(); return new Game(canvas); }
 
@@ -54,7 +56,12 @@ export class Game {
     this.save = new Save();
     this.audio.vol.sfx = this.save.settings.sfx ?? 0.9;
     this.time = 0; this.mode = null; this.xrKind = null; this.place = null;
+    // what this game can get from the Meta account: only store purchases, and only inside the Horizon Store (the
+    // Digital Goods API). Meta's sign-in and user id are for native and Unity apps; web games don't get them (2026-12).
+    this.account = { storePurchases: typeof window !== 'undefined' && 'getDigitalGoodsService' in window, signIn: null };
     this._pointers();
+    this.wrist = new Wrist(this);
+    this.applyLook();
     this._desktop();
     addEventListener('resize', () => this._resize()); this._resize();
   }
@@ -101,6 +108,7 @@ export class Game {
     if (!xr && !this.scripted) this._desktopAim();
     if (this.placing) this._placeFrame(dt);
     else {
+      this.wrist.update(dt);
       this.ui.update();
       try { this.mode?.update(dt); } catch (e) { console.error('mode error', e); if (!this._modeErr) { this._modeErr = true; setTimeout(() => { this._modeErr = false; this.goHome(); }, 50); } }
     }
@@ -157,20 +165,25 @@ export class Game {
       this.scene.add(line, dot);
       return { line, dot };
     });
-    // simple controller stand-ins (a rounded grip and a ring) so you see your hands
-    this.handMeshes = [0, 1].map(i => {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.06, 4, 10).rotateX(Math.PI / 2 - 0.5), new THREE.MeshStandardMaterial({ color: 0x2a2e3a, roughness: 0.6 }));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.006, 8, 24), new THREE.MeshStandardMaterial({ color: i ? 0x5ad0ff : 0xffb347, roughness: 0.4, emissive: i ? 0x1a4050 : 0x40301a }));
-      ring.position.set(0, 0.03, -0.02); ring.rotation.x = 0.4;
-      g.add(body, ring); g.visible = false; this.scene.add(g); return g;
-    });
+    this.handMeshes = [null, null];   // your gloves (applyLook builds them)
   }
+  // Your gloves, in your team color and style, with your emblem (the wrist menu's Look tab).
+  applyLook() {
+    const look = this.save.coach.look;
+    this.handMeshes = this.handMeshes.map((old, i) => {
+      if (old) { this.scene.remove(old); old.userData.dispose?.(); }
+      const g = buildGlove(look, i); g.visible = false; this.scene.add(g); return g;
+    });
+    this.mode?.panel?.redraw?.();
+  }
+  // Raise or lower the whole table a little (the wrist menu), on top of where it was placed.
+  applyTableLift() { this.world.position.y = (this._worldY || 0) + (this.save.settings.tableLift || 0); }
   _pointerFrame() {
     const xr = this.renderer.xr.isPresenting;
     for (const h of this.input.hands) {
       const L = this.lasers[h.index], hm = this.handMeshes[h.index];
-      hm.visible = xr && h.connected; if (hm.visible) { hm.position.copy(h.pos); hm.quaternion.copy(h.quat); }
+      hm.visible = xr && h.connected; if (hm.visible) { hm.position.copy(h.pos); hm.quaternion.copy(h.quat); hm.userData.update?.(this.time); }
+      if (h.uiOff) { L.line.visible = L.dot.visible = false; continue; }
       let at = null;
       const ui = this.ui.hits[h.index];
       if (ui) at = ui.point;
@@ -209,7 +222,8 @@ export class Game {
       this.audio.unlock();
       const k = e.key.toLowerCase();
       if (k === '1' || k === '2' || k === '3') this.useMove(+k);
-      else if (k === 'escape') this.mode?.back ? this.mode.back() : this.goHome();
+      else if (k === 'tab') { e.preventDefault(); this.wrist.toggle(); }
+      else if (k === 'escape') { if (this.wrist.open) this.wrist.close(); else if (this.mode?.back) this.mode.back(); else this.goHome(); }
       else this.mode?.onKey?.(k);
     });
   }
@@ -273,7 +287,8 @@ export class Game {
     const yaw = Math.atan2(-fwd.x, -fwd.z);
     this.world.rotation.set(0, yaw, 0);
     const edge = new V3(0, 0, TABLE.d / 2 + 0.35).applyAxisAngle(new V3(0, 1, 0), yaw);
-    this.world.position.set(head.x - edge.x, 0, head.z - edge.z);
+    this._worldY = 0;
+    this.world.position.set(head.x - edge.x, this.save.settings.tableLift || 0, head.z - edge.z);
   }
   // Mixed reality: aim at your counter and pull the trigger to put the board there.
   async startPlacing() {
@@ -304,7 +319,8 @@ export class Game {
       const toHead = Math.atan2(head.x - hit.x, head.z - hit.z);
       this.reticle.position.copy(hit);
       this.world.rotation.set(0, toHead + P.yaw, 0);
-      this.world.position.set(hit.x, hit.y - TABLE.h, hit.z);
+      this._worldY = hit.y - TABLE.h;
+      this.world.position.set(hit.x, this._worldY + (this.save.settings.tableLift || 0), hit.z);
     }
     if (h.down('trigger') || this.input.hands[0].down('trigger')) { this.placing = null; this.reticle.visible = false; this.sfx('send'); }
   }

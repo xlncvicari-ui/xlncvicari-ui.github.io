@@ -171,6 +171,8 @@ export class HomeMode {
           if (this.confirm !== k.uid) { this.confirm = k.uid; pn.redraw(); return; }
           this.save.release(k.uid); this.sel = null; this.go('satchel');
         }, { enabled: c.kin.length > 1, color: MENU.rose, on: this.confirm === k.uid, size: 0.34 });
+        btn(x, pn, 'nick', 'Nickname ✎', 618, 470, 260, 56, () => this.g.wrist.editText({ title: `Nickname for ${sp.name} (empty = its kind's name)`, value: k.nick || '', max: 14,
+          onDone: v => { k.nick = v.trim() || null; this.save.save(); pn.redraw(); } }), { color: MENU.lilac, size: 0.34 });
         break;
       }
       case 'guide': {

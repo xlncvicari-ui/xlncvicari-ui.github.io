@@ -8,18 +8,25 @@ import { AFF_IDS } from '../data/affinities.js';
 import { rng } from '../sim/rng.js';
 
 const KEY = 'kinling-clash-v1';
-const COLORS = ['#ffb347', '#7ad8c8', '#c47aff', '#ff8a8a', '#8ad0ff', '#b6f08a'];
+const COLORS = ['#5ad0ff', '#7ad8c8', '#c47aff', '#ffb347', '#ff8a8a', '#b6f08a'];
+// A coach's look (the wrist menu's Look tab): team color (your rings, flag, gloves, console), glove style, emblem.
+export const DEFAULT_LOOK = { color: '#5ad0ff', glove: 'band', emblem: 'paw' };
+export const DEFAULT_SETTINGS = { sfx: 0.9, music: 0.5, mode: 'mr', wrist: 'left', tableLift: 0, hints: true };
 
 function newCoach(name, i) {
   return { id: 'c' + Date.now().toString(36) + i, name, color: COLORS[i % COLORS.length], kin: [], party: [], charms: { bond: 8, kindred: 1, star: 0 },
-    glints: 50, seen: {}, caught: {}, unlocked: 1, record: { wins: 0, losses: 0, caught: 0 }, started: false, hand: 'right' };
+    glints: 50, seen: {}, caught: {}, unlocked: 1, record: { wins: 0, losses: 0, caught: 0 }, started: false, hand: 'right',
+    look: { ...DEFAULT_LOOK, color: COLORS[i % COLORS.length] } };
 }
 
 export class Save {
   constructor() {
     this.data = null;
     try { this.data = JSON.parse(globalThis.localStorage?.getItem(KEY) || 'null'); } catch { }
-    if (!this.data?.coaches?.length) this.data = { coaches: [newCoach('Coach', 0)], active: 0, settings: { sfx: 0.9, music: 0.5, mode: 'vr' } };
+    if (!this.data?.coaches?.length) this.data = { coaches: [newCoach('Coach', 0)], active: 0, settings: { ...DEFAULT_SETTINGS } };
+    // saves from before the wrist menu: fill in what is new
+    this.data.settings = { ...DEFAULT_SETTINGS, ...this.data.settings };
+    for (const c of this.data.coaches) c.look = { ...DEFAULT_LOOK, ...(c.look || {}) };
   }
   get coach() { return this.data.coaches[this.data.active] || this.data.coaches[0]; }
   get settings() { return this.data.settings; }

@@ -16,6 +16,7 @@ const STATUS_WORD = { burn: 'Burned', soak: 'Soaked', root: 'Rooted', knock: 'Sh
 export class BattleView {
   constructor(game, battle, parent) {
     this.game = game; this.b = battle; this.root = new THREE.Group(); parent.add(this.root);
+    this.colors = [game.save?.coach?.look?.color || SIDE_COLOR[0], SIDE_COLOR[1]];   // your team color from the wrist menu's Look tab
     this.fx = game.fx;
     this.units = [null, null];      // { u, view, bar, ring, pos, shown }
     this.shots = new Map();
@@ -29,9 +30,9 @@ export class BattleView {
     const g = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.06, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     pole.position.y = 0.03; g.add(pole);
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.018), new THREE.MeshBasicMaterial({ color: SIDE_COLOR[0], side: THREE.DoubleSide }));
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.018), new THREE.MeshBasicMaterial({ color: this.colors[0], side: THREE.DoubleSide }));
     fl.position.set(0.015, 0.05, 0); g.add(fl);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.018, 0.024, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: SIDE_COLOR[0], transparent: true, opacity: 0.8 }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.018, 0.024, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.colors[0], transparent: true, opacity: 0.8 }));
     ring.position.y = 0.002; g.add(ring);
     g.visible = false; return g;
   }
@@ -49,7 +50,7 @@ export class BattleView {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: bar.tex, transparent: true, depthTest: false, fog: false }));
     sprite.renderOrder = 40; sprite.scale.set(0.12, 0.034, 1);
     this.root.add(sprite);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(u.r * 1.05, u.r * 1.3, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: SIDE_COLOR[u.side], transparent: true, opacity: 0.75, depthWrite: false }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(u.r * 1.05, u.r * 1.3, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.colors[u.side], transparent: true, opacity: 0.75, depthWrite: false }));
     ring.position.set(u.x, 0.002, u.z);
     this.root.add(ring);
     const e = { u, view, bar, sprite, ring, pos: new V3(u.x, 0, u.z), key: '', pop: 0, gone: 0 };
