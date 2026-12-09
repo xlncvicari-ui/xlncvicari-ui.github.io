@@ -15,6 +15,7 @@ export const THEMES = {
       cloth1: 0xe85d5d, cloth2: 0xfdf6ec, bulb: 0xffe7a8, bulb2: 0xfff6dc, metal: 0x9aa7b0, gold: 0xf2c14e,
       accent: 0xff8a5b, ball: 0xfafafa, red: 0xe5484d, blue: 0x3d8fd6, yellow: 0xf7c843, green: 0x5bbf7a, white: 0xfbf8f2,
       cream: 0xf5e6c8, dark: 0x3b4a59, glass: 0xbfe6e0, pink: 0xf59bb6, purple: 0x9b7fd1, teal: 0x3fb7a8,
+      ice: 0xcfeef5, snow: 0xffffff, sand: 0xf0d9a8, stone: 0x8a8580,
     },
   },
   gothic: {
@@ -31,6 +32,7 @@ export const THEMES = {
       cloth1: 0x7a2f5a, cloth2: 0xe8d9b0, bulb: 0xffb15c, bulb2: 0xffd28a, metal: 0x4a4f5c, gold: 0xc9a14a,
       accent: 0xd8a24a, ball: 0xf1e6cf, red: 0xa83a4a, blue: 0x4a5fa8, yellow: 0xe0b04a, green: 0x4a8a6a, white: 0xeee6d6,
       cream: 0xe8dcc0, dark: 0x1e1a26, glass: 0x9fb4c8, pink: 0xc87aa0, purple: 0x6a4aa0, teal: 0x3a8a8a,
+      ice: 0xa8c4d8, snow: 0xe8ecf4, sand: 0x8a7a6a, stone: 0x5a5660,
     },
   },
   clouds: {
@@ -47,6 +49,24 @@ export const THEMES = {
       cloth1: 0x9cc8f2, cloth2: 0xfff7e8, bulb: 0xfff2c2, bulb2: 0xffffff, metal: 0xc6ccd8, gold: 0xf2cf6a,
       accent: 0xf7a6c4, ball: 0xffffff, red: 0xf07a8a, blue: 0x7aa8f0, yellow: 0xf7d76a, green: 0x8fd48a, white: 0xffffff,
       cream: 0xfdf3dc, dark: 0x5a6680, glass: 0xd6f0ff, pink: 0xf7b6d2, purple: 0xb8a2f0, teal: 0x7ad6cc,
+      ice: 0xdaf2ff, snow: 0xffffff, sand: 0xf4ead4, stone: 0xb0b4c0,
+    },
+  },
+  europa: {
+    id: 'europa', realm: 'europa', name: 'Europa', style: 'europa', tag: 'a zen beach resort on an ice moon',
+    blurb: 'A calm resort on the frozen shore of Europa: raked sand, paper lanterns, steaming pools and an ice ocean, with Jupiter filling the sky.',
+    sky: { top: 0x0a1432, mid: 0x2f5f8e, bottom: 0x7fb4cc, sun: 0xfff4e0, sunDir: [0.7, 0.4, 0.6], jupiter: true },
+    fog: { color: 0x3e6a8c, near: 70, far: 260 },
+    light: { hemiSky: 0xd6e8ff, hemiGround: 0xb08a6a, hemi: 1.2, sun: 0xffe6c4, sunI: 1.25, lanterns: 0xffd49a },
+    ground: 0xf4e4c2, groundAlt: 0xe8d4ac, water: 0x9fdcec,
+    music: 'europa',
+    night: { sky: { top: 0x02030a, mid: 0x0c1630, bottom: 0x23466a, sun: 0xfff4e0, sunDir: [0.75, 0.12, 0.62], jupiter: true }, fog: { color: 0x1e3550, near: 50, far: 220 }, light: { hemiSky: 0xa8c0f0, hemiGround: 0x8a6a50, hemi: 1.1, sun: 0xffd2a0, sunI: 0.9, lanterns: 0xffc070 }, water: 0x5aa8c4 },
+    pal: {
+      floor: 0xe9dfcc, deck: 0xd8c6a8, wood: 0xcfae84, wall: 0xf6f8fb, trim: 0x2f7f8a, post: 0xece4d6,
+      cloth1: 0x7fd0e0, cloth2: 0xfbf8f2, bulb: 0xffe2b0, bulb2: 0xfff4dc, metal: 0x9eb0bc, gold: 0xf0c060,
+      accent: 0xff8f6a, ball: 0xf8fbff, red: 0xe0605a, blue: 0x4aa0e0, yellow: 0xf6d070, green: 0x7cc49a, white: 0xfbfdff,
+      cream: 0xf3ead8, dark: 0x223040, glass: 0xcdeef8, pink: 0xf4b0c4, purple: 0xa894e0, teal: 0x46c2c0,
+      ice: 0xbfeaf5, snow: 0xf4fbff, sand: 0xe9dcc0, stone: 0x8f9aa3,
     },
   },
 };

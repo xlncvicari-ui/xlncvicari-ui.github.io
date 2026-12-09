@@ -4,12 +4,19 @@
 //    what stops most people feeling sick). You slide along counters, posts and rails instead of walking through them.
 //  - TELEPORT: push the right stick forward (either stick in teleport-only mode), aim the arc, let go. Behind a short fade.
 //  - SNAP TURN: flick the right stick sideways (either stick in teleport-only mode). Behind a short fade.
+//  - FLY (2026-12-08, owner: "hold the joystick up to the sky and fly around, then land back on the floor"): point the
+//    right controller up at the sky and hold its stick forward: you lift off and fly where it points, at an easy pace,
+//    with the soft dark edges on. Let go and you hover where you are. Point down and push to fly down, or pull the stick
+//    back to sink straight down and land. Walking (left stick) still works up there. Off in teleport-only mode and
+//    during your turn at a booth. You can't land outside the fair (you hover 2 m up instead).
 // Rounds move you between booths with the same fade. Nothing else moves your view: no camera shake, no forced motion.
 import { THREE, V3, Q, clamp, RAPIER } from './util.js';
 import { G, groups } from './phys.js';
 import { COMFORT } from '../game/data.js';
 
 const UP = new V3(0, 1, 0);
+export const FLY = { SPEED: 3.2, FAST: 6, FAST_AFTER: 2.5, MAX_ALT: 70, RADIUS: 140, TAKEOFF_UP: 0.42, SINK: 2.4 };
+export const SHELL_LAYER = 4;   // things glued to your head (the fade, the comfort edges): never seen by the mirror
 
 export class Rig {
   constructor(game) {
@@ -27,6 +34,7 @@ export class Rig {
     this.fadeMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false });
     this.fadeMesh = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), this.fadeMat);
     this.fadeMesh.renderOrder = 9999; this.fadeMesh.visible = false; this.fadeMesh.frustumCulled = false;
+    this.fadeMesh.layers.set(SHELL_LAYER); this.camera.layers.enable(SHELL_LAYER);
     this.camera.add(this.fadeMesh);
     this.fade = { a: 0, target: 0, cb: null, hold: 0 };
     // teleport arc and landing ring
@@ -48,7 +56,8 @@ export class Rig {
       fragmentShader: 'uniform float k; varying vec3 vp; void main(){ float c = dot(vp, vec3(0.0,0.0,-1.0)); float a = k * (1.0 - smoothstep(0.55, 0.86, c)); gl_FragColor = vec4(0.02,0.02,0.05,a); }',
     });
     this.edges = new THREE.Mesh(new THREE.SphereGeometry(0.25, 24, 16), this.edgeMat);
-    this.edges.renderOrder = 9998; this.edges.frustumCulled = false; this.edges.visible = false;
+    this.edges.renderOrder = 9998; this.edges.frustumCulled = false; this.edges.visible = false; this.edges.layers.set(SHELL_LAYER);
+    this.flying = null; this.flyV = new V3(); this.flyT = 0; this.flyOn = true;
     this.camera.add(this.edges);
     this.body = null;            // the walking collider (made per physics world)
   }
@@ -61,7 +70,9 @@ export class Rig {
   forward(out = new V3()) { const y = this.headYaw(); return out.set(-Math.sin(y), 0, -Math.cos(y)); }
 
   // Put your head at pos (x, z) looking along yaw, keeping your real-room offset. instant: no fade.
-  place(pos, yaw) {
+  place(pos, yaw, keepView = false) {
+    if (!keepView) this.game.setView?.(false, true);
+    this.flying = null; this.flyV.set(0, 0, 0);
     this.group.updateMatrixWorld(true);
     const camLocal = this.camera.position.clone();
     const camYawLocal = (() => { const d = new V3(0, 0, -1).applyQuaternion(this.camera.quaternion); return Math.atan2(-d.x, -d.z); })();
@@ -70,9 +81,9 @@ export class Rig {
     this.group.position.set(pos.x - off.x, this.boost + (pos.y || 0), pos.z - off.z);
     this.group.updateMatrixWorld(true);
   }
-  goTo(pos, yaw, cb = null, instant = false) {
-    if (instant || this.game.headless) { this.place(pos, yaw); cb?.(); return; }
-    this.fadeTo(1, () => { this.place(pos, yaw); cb?.(); this.fadeTo(0); });
+  goTo(pos, yaw, cb = null, instant = false, keepView = false) {
+    if (instant || this.game.headless) { this.place(pos, yaw, keepView); cb?.(); return; }
+    this.fadeTo(1, () => { this.place(pos, yaw, keepView); cb?.(); this.fadeTo(0); });
   }
   snap(dir) {
     const head = this.head();
@@ -81,13 +92,16 @@ export class Rig {
       this.group.rotation.y += ang;
       this.group.updateMatrixWorld(true);
       const now = this.head();
-      this.group.position.x += head.x - now.x; this.group.position.z += head.z - now.z;
+      // in the see-yourself view you swing round your figure, not round the camera
+      const off = this.game.viewOffset, want = off ? head.clone().sub(off).add(off.applyAxisAngle(UP, ang)) : head;
+      this.group.position.x += want.x - now.x; this.group.position.z += want.z - now.z;
       this.group.updateMatrixWorld(true);
     };
     this.fadeTo(0.85, () => { go(); this.fadeTo(0); }, 0.06);
     this.game.audio?.play('turn');
   }
   setBoost(b) { this.group.position.y += b - this.boost; this.boost = b; }
+  altitude() { return this.group.position.y - this.boost - (this.game.viewOffset?.y || 0); }   // how high you're flying (0 on the ground)
   fadeTo(a, cb = null, speed = null) { this.fade.target = a; this.fade.cb = cb; this.fade.speed = speed; }
 
   update(dt) {
@@ -111,14 +125,16 @@ export class Rig {
       if (Math.abs(x) < 0.3) this.snapArmed[i] = true;
     });
 
+    // fly: the right stick forward while pointing up (or anywhere once you're up)
+    this._fly(dt, hands[1]);
     // teleport: push a stick forward, aim, let go
     let aiming = null;
-    if (this.teleportOn) for (const h of hands) if (h.connected && !h.held && !(this.walk && h.index === 0) && h.stick.y < -0.6 && Math.abs(h.stick.x) < 0.7) { aiming = h; break; }
+    if (this.teleportOn && !this.flying && this.altitude() < 0.05) for (const h of hands) if (h.connected && !h.held && !(this.walk && h.index === 0) && h.stick.y < -0.6 && Math.abs(h.stick.x) < 0.7) { aiming = h; break; }
     if (aiming) { this.aimHand = aiming; this._arc(aiming); }
     else if (this.aimHand) {
       const land = this.landing;
       this.aimHand = null; this.arc.visible = false; this.ring.visible = false;
-      if (land) { this.game.audio?.play('teleport'); this.game.standUp?.(); this.goTo(land, this.headYaw()); }
+      if (land) { this.game.audio?.play('teleport'); this.game.standUp?.(); const off = this.game.viewOffset; if (off) this.goTo(land.clone().add(off), this.headYaw(), null, false, true); else this.goTo(land, this.headYaw()); }
       this.landing = null;
     }
   }
@@ -137,12 +153,58 @@ export class Rig {
     }
     // comfort edges ease in and out with your speed
     this.moving += (want - this.moving) * Math.min(1, dt * 8);
-    const k = this.comfortEdges === false ? 0 : Math.max(this.moving * 0.85, this.extraEdges || 0);
+    const fly = Math.min(1, this.flyV.length() / FLY.SPEED);
+    const k = this.comfortEdges === false ? 0 : Math.max(this.moving * 0.85, fly * 0.9, this.extraEdges || 0);
     this.edgeMat.uniforms.k.value = k; this.edges.visible = k > 0.01;
   }
   // Move your body (your head's spot on the floor) by 'move', sliding along counters, posts and rails, staying in the fair.
+  // Flying: velocity eases toward where the right controller points; collisions with solid scenery; a ceiling and an edge.
+  _fly(dt, h) {
+    const can = this.walk && this.flyOn && this.teleportOn && !this.game.riding && !this.game.paused && h?.connected && !h.held;
+    const up = this.altitude() > 0.05;
+    let want = null;
+    if (can) {
+      const push = -h.stick.y;
+      if (this.flying || (push > 0.55 && Math.abs(h.stick.x) < 0.6 && (up || h.aimDir.y > FLY.TAKEOFF_UP))) {
+        if (push > 0.25) { this.flying = h; this.flyT += dt; const sp = (this.flyT > FLY.FAST_AFTER && this.altitude() > 6 ? FLY.FAST : FLY.SPEED) * Math.min(1, (push - 0.2) / 0.6); want = h.aimDir.clone().multiplyScalar(sp); }
+        else { this.flying = null; this.flyT = 0; }
+      }
+      if (!this.flying && up && h.stick.y > 0.6 && Math.abs(h.stick.x) < 0.6) want = new V3(0, -FLY.SINK, 0);   // pull back: sink and land
+    } else { this.flying = null; this.flyT = 0; }
+    this.flyV.lerp(want || new V3(), 1 - Math.exp(-dt * (want ? 3 : 4)));
+    if (this.flyV.lengthSq() < 1e-4) { this.flyV.set(0, 0, 0); return; }
+    if (this.game.seated) this.game.standUp?.();
+    this._move3(this.flyV.clone().multiplyScalar(dt));
+  }
+  _move3(move) {
+    const phys = this.game.phys, head = this.head();
+    this._body();
+    this.body.setTranslation({ x: head.x, y: Math.max(1.04, head.y - 0.6), z: head.z });
+    this.cc.computeColliderMovement(this.body, { x: move.x, y: move.y, z: move.z }, undefined, groups(G.PLAYER, G.STATIC));
+    const m = this.cc.computedMovement();
+    const nx = head.x + m.x, nz = head.z + m.z;
+    if (Math.hypot(nx, nz) > FLY.RADIUS && Math.hypot(nx, nz) > Math.hypot(head.x, head.z)) { m.x = 0; m.z = 0; }
+    let alt = this.altitude() + m.y;
+    const inside = this.game.walkable?.(new V3(nx, 0, nz)) !== false;
+    if (!inside) alt = Math.max(alt, Math.min(2, this.altitude()));   // no landing outside the fair
+    alt = Math.min(Math.max(0, alt), FLY.MAX_ALT);
+    if (alt < 0.05 && this.altitude() >= 0.05) { alt = 0; this.flyV.set(0, 0, 0); this.flying = null; this.game.audio?.play('thunk', { strength: 0.3 }); }
+    this.group.position.x += m.x; this.group.position.z += m.z; this.group.position.y = this.boost + alt + (this.game.viewOffset?.y || 0);
+    this.group.updateMatrixWorld(true);
+  }
+  _body() {
+    const phys = this.game.phys, head = this.head();
+    if (!this.body || this.bodyWorld !== phys.world) {
+      this.bodyWorld = phys.world;
+      this.cc = phys.world.createCharacterController(0.02);
+      this.cc.setSlideEnabled(true);
+      const d = RAPIER.ColliderDesc.capsule(0.62, 0.22).setCollisionGroups(groups(G.PLAYER, G.STATIC)).setTranslation(head.x, 1.04, head.z);
+      this.body = phys.world.createCollider(d);
+    }
+  }
   _slide(move) {
     const phys = this.game.phys, head = this.head();
+    if (this.altitude() > 0.05) return this._move3(move);   // walking in the air
     if (!this.body || this.bodyWorld !== phys.world) {
       // a standing-person capsule that only bumps into solid scenery (feet start 20 cm up, so deck edges don't trip you)
       this.bodyWorld = phys.world;

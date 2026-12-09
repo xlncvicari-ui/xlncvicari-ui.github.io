@@ -110,7 +110,10 @@ export class Booth {
   ball(r = 0.036, mass = 0.15, color = this.pal.ball || 0xffffff, opts = {}) {
     const geo = new THREE.SphereGeometry(r, 18, 12);
     const t = this.kit.thing(geo, color, [0, 1, 0], { type: 'ball', r }, { mat: opts.mat || 'ball', mass, ccd: true, linDamp: opts.linDamp ?? 0.05, angDamp: opts.angDamp ?? 0.3, look: opts.look || 'gloss' });
-    return new Item(this.game, t, this, { kind: 'ball', radius: r, gain: opts.gain ?? 1, ...opts });
+    const it = new Item(this.game, t, this, { kind: 'ball', radius: r, gain: opts.gain ?? 1, ...opts });
+    // a plain throwing ball shows the player's ball skin on their turn (a booth's own special balls keep their look)
+    it.skinnable = !opts.noSkin && color === (this.pal.ball || 0xffffff) && r >= 0.02 && r <= 0.08;
+    return it;
   }
   // A ring: centre radius R, tube r. Built from capsules round the circle so it really catches on necks and pegs.
   ring(R = 0.05, r = 0.007, mass = 0.03, color = this.pal.accent, opts = {}) {
@@ -144,6 +147,7 @@ export class Booth {
     this.items.forEach((it, i) => { it.counted = false; it.foul = false; it.rest(this.slotPos(i, this.items.length), this.restQuat(it)); });
     for (const t of this.targets) t.reset();
     this.setup();
+    this.game.skinBalls?.(this, player);
     this.state = 'play';
     this.signUpdate();
   }

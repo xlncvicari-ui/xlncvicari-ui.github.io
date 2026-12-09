@@ -106,6 +106,9 @@ export function buildShell(booth) {
       k.sphere(0.07, [s * hw, postH + 0.07, COUNTER_Z + 0.02], pal.metal, { collide: false });
       k.cone(0.03, 0.18, [s * hw, postH + 0.2, COUNTER_Z + 0.02], pal.metal, { collide: false });
     }
+  } else if (st === 'europa') {
+    // paper lanterns on the post tops
+    for (const s of [-1, 1]) { k.cyl(0.08, 0.08, 0.2, [s * hw, postH + 0.12, COUNTER_Z + 0.02], pal.bulb2, { collide: false, glow: true, seg: 10 }); k.cyl(0.05, 0.08, 0.04, [s * hw, postH + 0.24, COUNTER_Z + 0.02], pal.dark, { collide: false, seg: 10 }); }
   } else if (st === 'cloud') {
     for (const s of [-1, 1]) k.sphere(0.09, [s * hw, postH + 0.05, COUNTER_Z + 0.02], pal.gold, { collide: false });
   } else {

@@ -6,6 +6,8 @@ import { THREE, V3, Q, rng, HEADLESS, makeCanvas, rrect, FONT } from '../core/ut
 import { Kit, paint } from '../core/kit.js';
 import { mergeGeometries } from '../../lib/addons/BufferGeometryUtils.js';
 import { planDistricts, buildDistricts, FAIR_RADIUS } from './districts.js';
+import { realmBooths } from '../booths/index.js';
+import { jupiter, europaScenery, europaTick, europaLife, JUPITER_DIR } from './europa.js';
 
 export const OVAL = { a: 21, b: 16 };   // booth ring (x and z half-widths, metres)
 export const SPAWN = { pos: new V3(0, 0, 6.4), yaw: 0 };          // facing -Z: the welcome board, the wheel behind it
@@ -41,10 +43,13 @@ export class Fair {
     this.r = rng(11);
   }
 
-  async build(BoothClasses) {
+  async build(AllClasses) {
+    // each world (realm) has its own booths: Earth's fairs share theirs, Europa has its own
+    this.realm = this.theme.realm || 'earth';
+    const BoothClasses = Object.fromEntries(realmBooths(this.realm).filter(id => AllClasses[id]).map(id => [id, AllClasses[id]]));
     this._sky(); this._lights(); this._ground();
     const ids = Object.keys(BoothClasses);
-    this.plan = planDistricts(BoothClasses);
+    this.plan = planDistricts(BoothClasses, this.realm);
     const slots = ids.map(id => this.plan.slots[id]);
     this.classes = BoothClasses;
     ids.forEach((id, i) => {
@@ -90,6 +95,7 @@ export class Fair {
       if (i < 0) continue;
       const old = this.booths[i];
       if (old.variant === v || old.state === 'play' || old.state === 'wrap') continue;
+      if (this.game.glowSink) this.game.glowSink = this.game.glowSink.filter(e => e.o !== old);
       old.dispose();
       const nb = this._make(id, old.slot, v);
       if (!nb) continue;
@@ -98,7 +104,7 @@ export class Fair {
       this.game.menus?.tagFor?.(nb);
       changed++;
     }
-    if (changed) this.game.booths = this.booths;
+    if (changed) { this.game.booths = this.booths; this.game.dream?.halos(); }
     return changed;
   }
 
@@ -122,8 +128,9 @@ export class Fair {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(450, 32, 16), mat);
     sky.renderOrder = -10; sky.frustumCulled = false;
     this.root.add(sky); this.sky = sky;
-    if (s.moon) {   // stars
-      const n = 700, pos = new Float32Array(n * 3);
+    if (s.jupiter) this.jupiter = jupiter(this.root, s.sunDir);
+    if (s.moon || s.jupiter) {   // stars
+      const n = s.jupiter ? 1400 : 700, pos = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { const v = new V3(this.r() - 0.5, this.r() * 0.9 + 0.08, this.r() - 0.5).normalize().multiplyScalar(420); pos.set([v.x, v.y, v.z], i * 3); }
       const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
       this.root.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff8e0, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 })));
@@ -137,7 +144,8 @@ export class Fair {
     const hemi = new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemi);
     const sun = new THREE.DirectionalLight(L.sun, L.sunI);
     sun.position.set(...this.theme.sky.sunDir).multiplyScalar(50);
-    this.root.add(hemi, sun);
+    this.root.add(hemi, sun); this.hemi = hemi; this.sunLight = sun;
+    if (this.theme.sky.jupiter) { const js = new THREE.DirectionalLight(0xffd2a0, this.theme.isNight ? 0.55 : 0.35); js.position.copy(JUPITER_DIR).multiplyScalar(50); this.root.add(js); }
   }
   _ground() {
     const k = new Kit(this.game, this.root, null), p = this.pal, th = this.theme;
@@ -149,7 +157,7 @@ export class Fair {
     k.parts.push(ground);
     // the walkway ring in front of the booths, and the plaza disc
     const plaza = new THREE.CircleGeometry(7.5, 48).rotateX(-Math.PI / 2); plaza.translate(0, 0.014, 0);
-    k.parts.push(paint(plaza, this.theme.style === 'cloud' ? 0xfbf6ee : this.theme.style === 'gothic' ? 0x5e5868 : 0xe6c79c, { ground: false }));
+    k.parts.push(paint(plaza, this.theme.style === 'cloud' ? 0xfbf6ee : this.theme.style === 'gothic' ? 0x5e5868 : this.theme.style === 'europa' ? 0xece6da : 0xe6c79c, { ground: false }));
     // a two-tone tile ring round the plaza
     for (let i = 0; i < 32; i++) { const seg = new THREE.RingGeometry(6.35, 6.85, 3, 1, i / 32 * Math.PI * 2, Math.PI * 2 / 32).rotateX(-Math.PI / 2); seg.translate(0, 0.02, 0); k.parts.push(paint(seg, i % 2 ? p.cloth1 : p.cloth2, { ground: false })); }
     k.commit();
@@ -294,12 +302,13 @@ export class Fair {
     };
     // a ring of trees behind the booths
     // trees round the edge of the fair, and a few between the districts
-    for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2 + r() * 0.08, rr = FAIR_RADIUS - 5 + r() * 4; tree(Math.sin(a) * rr, Math.cos(a) * rr, 0.9 + r() * 0.5); }
-    for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) for (const rr of [16, 30]) tree(Math.sin(a) * rr + (r() - 0.5) * 2, Math.cos(a) * rr + (r() - 0.5) * 2, 0.8 + r() * 0.4);
+    if (st !== 'europa') for (let i = 0; i < 30; i++) { const a = i / 30 * Math.PI * 2 + r() * 0.08, rr = FAIR_RADIUS - 5 + r() * 4; tree(Math.sin(a) * rr, Math.cos(a) * rr, 0.9 + r() * 0.5); }
+    if (st !== 'europa') for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) for (const rr of [16, 30]) if (a !== 0) tree(Math.sin(a) * rr + (r() - 0.5) * 2, Math.cos(a) * rr + (r() - 0.5) * 2, 0.8 + r() * 0.4);
+    if (st === 'europa') { europaScenery(this, k); k.commit(); europaLife(this); return; }
     if (st === 'boardwalk') {
       const sea = new THREE.Mesh(new THREE.CircleGeometry(440, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: this.theme.water }));
-      sea.position.y = -0.4; this.root.add(sea);
-      const beach = new THREE.RingGeometry(58, 75, 64).rotateX(-Math.PI / 2); beach.translate(0, -0.05, 0); k.parts.push(paint(beach, 0xf0d9a8, { ground: false }));
+      sea.position.y = -0.4; this.root.add(sea); this.sea = sea;
+      const beach = new THREE.RingGeometry(58, this.game.glowSink ? 63 : 75, 64).rotateX(-Math.PI / 2); beach.translate(0, -0.05, 0); k.parts.push(paint(beach, 0xf0d9a8, { ground: false }));
       // lighthouse
       const lx = -70, lz = -95;
       for (let i = 0; i < 6; i++) k.cyl(2.2 - i * 0.18, 2.4 - i * 0.18, 3, [lx, 1.5 + i * 3, lz], i % 2 ? p.red : p.white, { seg: 14 });
@@ -336,6 +345,8 @@ export class Fair {
   // ------------------------------------------------------------------ per frame
   update(dt, head) {
     for (const f of this.anim) f(dt);
+    if (this.jupiter) this.jupiter.material.uniforms.t.value += dt * 0.004;
+    if (this.steam) europaTick(this, dt, head);
     // embers rising from the campfires
     if (this.fires?.length && this.game.fx?.add) {
       this._ember = (this._ember || 0) - dt;

@@ -67,7 +67,7 @@ export class Profiles {
   // ---- tickets and prizes
   earn(p, n, why = '') { n = Math.max(0, Math.round(n)); p.tickets += n; p.ticketsEver += n; this.save(); return n; }
   owns(p, id) { return p.owned.includes(id); }
-  canBuy(p, id) { const it = BY_ID[id]; return it && !this.owns(p, id) && p.tickets >= it.price; }
+  canBuy(p, id) { const it = BY_ID[id]; return it && !it.found && !this.owns(p, id) && p.tickets >= it.price; }   // found prizes are found, never bought
   buy(p, id) {
     const it = BY_ID[id];
     if (!this.canBuy(p, id)) return false;

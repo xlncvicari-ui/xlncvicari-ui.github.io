@@ -21,6 +21,9 @@ export const MATERIALS = {
   rope:    { friction: 0.9,  restitution: 0.1,  sound: 'cloth' },
   ground:  { friction: 0.8,  restitution: 0.2,  sound: 'ground' },
   water:   { friction: 0.2,  restitution: 0.0,  sound: 'water' },
+  ice:     { friction: 0.025, restitution: 0.15, sound: 'glass' },   // Europa: stones glide on it
+  snow:    { friction: 1.0,  restitution: 0.0,  sound: 'cloth' },
+  stone:   { friction: 0.75, restitution: 0.12, sound: 'wood' },
 };
 
 // Collision groups (16-bit membership << 16 | 16-bit filter).

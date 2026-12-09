@@ -10,6 +10,7 @@ export const CATS = [
   { id: 'hat', name: 'Hats' }, { id: 'shirt', name: 'Shirts' }, { id: 'pet', name: 'Pets' },
   { id: 'cursor', name: 'Pointers' }, { id: 'trail', name: 'Trails' }, { id: 'effect', name: 'Score Effects' },
   { id: 'namestyle', name: 'Name Styles' }, { id: 'card', name: 'Title Cards' },
+  { id: 'ball', name: 'Balls' }, { id: 'glove', name: 'Mitts' },
 ];
 
 // theme: only sold at that fair's shop (a reason to visit every fair). free: everyone starts with it.
@@ -96,10 +97,27 @@ export const CATALOG = [
   { id: 'card-waves', cat: 'card', name: 'Sea Breeze', price: 120, bg: ['#e1f5fe', '#81d4fa'], edge: '#0288d1', waves: true, theme: 'boardwalk' },
   { id: 'card-ivy', cat: 'card', name: 'Ivy and Iron', price: 120, bg: ['#2e2a3a', '#4a3f5c'], edge: '#7cb342', ivy: true, theme: 'gothic' },
   { id: 'card-cloud', cat: 'card', name: 'Silver Lining', price: 120, bg: ['#ffffff', '#e3f2fd'], edge: '#90caf9', clouds: true, theme: 'clouds' },
+  // balls you throw at every booth (2026-12-08). 'found' ones can't be bought: one lucky ball hides high up in every
+  // world (fly to find it); find all four and the Comet Ball and Star Mitts are yours.
+  { id: 'ball-plain', cat: 'ball', name: 'Fair Ball', price: 0, free: true },
+  { id: 'ball-beach', cat: 'ball', name: 'Beach Ball', price: 90 },
+  { id: 'ball-starry', cat: 'ball', name: 'Starry Ball', price: 140 },
+  { id: 'ball-gold', cat: 'ball', name: 'Gold Ball', price: 320 },
+  { id: 'ball-seaglass', cat: 'ball', name: 'Sea Glass Ball', price: 0, found: 'boardwalk' },
+  { id: 'ball-moonstone', cat: 'ball', name: 'Moonstone Ball', price: 0, found: 'gothic' },
+  { id: 'ball-cloud', cat: 'ball', name: 'Cloud Puff Ball', price: 0, found: 'clouds' },
+  { id: 'ball-jupiter', cat: 'ball', name: 'Jupiter Ball', price: 0, found: 'europa' },
+  { id: 'ball-comet', cat: 'ball', name: 'Comet Ball', price: 0, found: 'all', rare: true },
+  // mitts (your hands)
+  { id: 'glove-plain', cat: 'glove', name: 'Comfy Mitts', price: 0, free: true },
+  { id: 'glove-stripe', cat: 'glove', name: 'Candy Mitts', price: 80, color: '#ffffff', color2: '#e5484d' },
+  { id: 'glove-ice', cat: 'glove', name: 'Ice Mitts', price: 150, color: '#bfeaf5', theme: 'europa' },
+  { id: 'glove-gold', cat: 'glove', name: 'Gold Mitts', price: 260, color: '#f2c14e', metal: true },
+  { id: 'glove-star', cat: 'glove', name: 'Star Mitts', price: 0, found: 'all', rare: true, color: '#fff2a8', glow: true },
 ];
 export const BY_ID = Object.fromEntries(CATALOG.map(c => [c.id, c]));
 export const FREE = CATALOG.filter(c => c.free).map(c => c.id);
-export const DEFAULT_LOOK = { hat: 'hat-none', shirt: 'shirt-plain', pet: 'pet-none', cursor: 'cur-dot', trail: 'trail-none', effect: 'fx-confetti', namestyle: 'ns-plain', card: 'card-plain' };
+export const DEFAULT_LOOK = { hat: 'hat-none', shirt: 'shirt-plain', pet: 'pet-none', cursor: 'cur-dot', trail: 'trail-none', effect: 'fx-confetti', namestyle: 'ns-plain', card: 'card-plain', ball: 'ball-plain', glove: 'glove-plain' };
 export const SKINS = ['#f6d7c3', '#eac0a0', '#d9a27b', '#b87c55', '#8d5a3b', '#5e3a26'];
 export const COLORS = ['#ff8a5b', '#3d8fd6', '#5bbf7a', '#f7c843', '#9b7fd1', '#f59bb6', '#3fb7a8', '#e5484d'];
 

@@ -3,12 +3,13 @@
 //   boardwalk  84 BPM, F major, ukulele-ish plucks on the off-beats, marimba tune, warm bass, a whisper of shaker
 //   gothic     72 BPM waltz in D minor (dorian), music box tune, harp arpeggios, soft strings. Cosy, never spooky.
 //   clouds     64 BPM, C lydian, kalimba and glassy keys over airy pads. Floaty.
+//   europa     58 BPM, D yo (a five-note zen scale), koto-like plucks and a soft harp over a slow pad. Lots of rests.
 // The tune is built from short motifs that repeat and vary in 4-bar phrases, with rests: it sounds composed, not random.
 import { clamp } from '../core/util.js';
 
 const midi = m => 440 * Math.pow(2, (m - 69) / 12);
 const SCALES = {
-  major: [0, 2, 4, 5, 7, 9, 11], dorian: [0, 2, 3, 5, 7, 9, 10], lydian: [0, 2, 4, 6, 7, 9, 11],
+  major: [0, 2, 4, 5, 7, 9, 11], yo: [0, 2, 5, 7, 9], dorian: [0, 2, 3, 5, 7, 9, 10], lydian: [0, 2, 4, 6, 7, 9, 11],
 };
 
 export const MOODS = {
@@ -21,6 +22,9 @@ export const MOODS = {
   clouds: { bpm: 64, beats: 4, root: 48, scale: 'lydian', swing: 0,
     progs: [[[0], [1], [2], [5]], [[0], [4], [5], [1]], [[3], [1], [0], [0]], [[0], [5], [1], [4]]],
     lead: 'kalimba', leadOct: 2, comp: 'keys', pad: 0.06, bass: 0.1, shaker: 0, rest: 0.4 },
+  europa: { bpm: 58, beats: 4, root: 50, scale: 'yo', swing: 0,
+    progs: [[[0], [3], [1], [4]], [[0], [2], [3], [0]], [[3], [1], [4], [0]], [[0], [4], [2], [3]]],
+    lead: 'koto', leadOct: 1, comp: 'harp', pad: 0.055, bass: 0.09, shaker: 0, rest: 0.45 },
 };
 
 // rhythm cells per bar (in beats) for the tune; null = rest
@@ -111,6 +115,7 @@ export class Music {
     const inst = this.mood.lead;
     if (inst === 'marimba') { const g = this._env(t, 0.005, 0.7, 0.11 * k); this._osc('sine', f, t, t + 0.8, g); const g2 = this._env(t, 0.003, 0.12, 0.03 * k); this._osc('sine', f * 4, t, t + 0.2, g2); }
     else if (inst === 'musicbox') { const g = this._env(t, 0.003, 1.6, 0.08 * k); this._osc('sine', f * 2, t, t + 1.7, g, 4); const g2 = this._env(t, 0.002, 0.3, 0.025 * k); this._osc('sine', f * 2 * 5.4, t, t + 0.35, g2); }
+    else if (inst === 'koto') { this._pluck(f, t, 1.6, 0.075 * k); const g = this._env(t, 0.003, 0.9, 0.03 * k); this._osc('sine', f * 2, t, t + 1, g); }
     else { const g = this._env(t, 0.004, 1.3, 0.1 * k); this._osc('sine', f, t, t + 1.4, g); const g2 = this._env(t, 0.002, 0.25, 0.03 * k); this._osc('sine', f * 5.4, t, t + 0.3, g2); }
   }
   _pluck(f, t, dur, vol) {

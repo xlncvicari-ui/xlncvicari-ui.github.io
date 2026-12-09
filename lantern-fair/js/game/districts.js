@@ -10,14 +10,24 @@ import { Kit } from '../core/kit.js';
 
 export const DISTRICTS = [
   { id: 'midway', name: 'The Midway', kind: 'street', angle: Math.PI * 1.25, dist: 24, ground: 0x8a6a4a, groundNight: 0x6a5240, lamp: 0xffc46a,
-    booths: ['bottles', 'rings', 'cans', 'bucket', 'hoops', 'fishbowl', 'dunk', 'slingshot'] },
+    booths: ['bottles', 'rings', 'cans', 'bucket', 'hoops', 'fishbowl', 'dunk', 'slingshot', 'corkgun'] },
   { id: 'lanes', name: 'Lantern Lanes', kind: 'lanes', angle: Math.PI * 0.75, dist: 22, ground: 0x6f9a5a, groundNight: 0x4a6a48, lamp: 0xfff0b0,
     booths: ['skee', 'bowling', 'beanbag', 'horseshoes', 'hoopla', 'shuffle', 'bocce', 'discs'] },
   { id: 'tinker', name: 'Tinker Yard', kind: 'circle', angle: Math.PI * 1.75, dist: 25, ground: 0x9a7f62, groundNight: 0x6a5a4a, lamp: 0xffa860,
-    booths: ['striker', 'whack', 'frogbog', 'duckpond', 'squirt', 'drums', 'cupstack', 'juggle'] },
+    booths: ['striker', 'whack', 'frogbog', 'duckpond', 'squirt', 'drums', 'cupstack', 'juggle', 'tiltmaze'] },
   { id: 'sky', name: 'Skyward Green', kind: 'arc', angle: Math.PI * 0.25, dist: 25, ground: 0x8fbf7a, groundNight: 0x5a7a5a, lamp: 0xbfe0ff,
-    booths: ['balloons', 'archery', 'planes', 'skipping', 'tire', 'starcatch'] },
+    booths: ['balloons', 'archery', 'planes', 'skipping', 'tire', 'starcatch', 'cannon', 'bubbles'] },
 ];
+// Europa's districts: the ice shore facing Jupiter, a zen garden of bells and pools, and a snowy cove.
+export const EUROPA_DISTRICTS = [
+  { id: 'shore', name: 'Ice Shore', kind: 'lanes', angle: Math.PI, dist: 23, ground: 0xe4d8bc, groundNight: 0x8a8070, lamp: 0xbfeaff,
+    booths: ['icecurl', 'stonestack'] },
+  { id: 'garden', name: 'Zen Garden', kind: 'circle', angle: Math.PI * 0.4, dist: 23, ground: 0xefe6d2, groundNight: 0x8a8274, lamp: 0xffe2b0,
+    booths: ['bells', 'jellyscoop'] },
+  { id: 'cove', name: 'Snow Cove', kind: 'arc', angle: Math.PI * 1.6, dist: 23, ground: 0xf2f6fa, groundNight: 0x9aa4b4, lamp: 0xd6f0ff,
+    booths: ['snowfort', 'geyser'] },
+];
+export const DISTRICTS_BY_REALM = { earth: DISTRICTS, europa: EUROPA_DISTRICTS };
 const GAP = 1.3;          // metres between neighbouring booths
 export const FAIR_RADIUS = 56;
 
@@ -25,9 +35,9 @@ const footprint = C => ({ w: C?.info?.shell?.w ?? C?.info?.footprint?.w ?? 3, d:
 const rotY = (v, a) => new V3(v.x * Math.cos(a) + v.z * Math.sin(a), v.y, -v.x * Math.sin(a) + v.z * Math.cos(a));
 
 // Where every booth goes. Returns { slots: { id: { pos, yaw } }, districts: [{ ...def, origin, yaw, entrance, ids, toWorld }] }.
-export function planDistricts(classes) {
+export function planDistricts(classes, realm = 'earth') {
   const ids = Object.keys(classes), used = new Set(), out = { slots: {}, districts: [] };
-  const defs = DISTRICTS.map(d => ({ ...d, ids: d.booths.filter(id => classes[id]) }));
+  const defs = (DISTRICTS_BY_REALM[realm] || DISTRICTS).map(d => ({ ...d, ids: d.booths.filter(id => classes[id]) }));
   for (const d of defs) d.ids.forEach(id => used.add(id));
   // booths no district names (new ones) join the district with the fewest booths
   for (const id of ids) if (!used.has(id)) defs.reduce((a, b) => a.ids.length <= b.ids.length ? a : b).ids.push(id);
@@ -52,7 +62,8 @@ export function planDistricts(classes) {
       // side by side, all playing away from the plaza; the players' end is a terrace with bleachers behind it
       const total = fp.reduce((s, f) => s + f.w, 0) + GAP * (fp.length - 1);
       let x = -total / 2;
-      d.ids.forEach((id, i) => { place(i, x + fp[i].w / 2, 2.5, 0); x += fp[i].w + GAP; });
+      d.gaps = [x - GAP / 2];
+      d.ids.forEach((id, i) => { place(i, x + fp[i].w / 2, 2.5, 0); x += fp[i].w + GAP; d.gaps.push(x - GAP / 2); });
       d.terrace = { w: total + 2, z: 5.2 };
       entranceZ = 9;
     } else if (d.kind === 'circle' || d.kind === 'arc') {
@@ -77,7 +88,7 @@ export function planDistricts(classes) {
 
 // Everything round the booths: ground, gates, paths, lantern strings, lights, and the places to sit.
 export function buildDistricts(fair, plan) {
-  const g = fair.game, p = fair.pal, night = fair.theme.isNight;
+  const g = fair.game, p = fair.pal, night = fair.theme.isNight, eu = fair.theme.style === 'europa';
   const k = new Kit(g, fair.root, null);
   fair.seats = fair.seats || [];
   const seat = (pos, yaw, h = 0.45, kind = 'bench') => fair.seats.push({ pos, yaw, h, kind });
@@ -146,18 +157,26 @@ export function buildDistricts(fair, plan) {
         k.box(tw, h, 0.85, [q.x, h / 2, q.z], row % 2 ? p.wood : p.deck, { rot: [0, yaw, 0], collide: true });
         for (let x = -tw / 2 + 1; x < tw / 2 - 0.5; x += 1.4) seat(W(x, z), yaw, h + 0.02, 'bleacher');
       }
-      for (let x = -tw / 2; x <= tw / 2 + 0.01; x += tw / 4) post(W(x, d.terrace.z - 0.4), 3.6, d.lamp);
-      for (let x = -tw / 2; x < tw / 2 - 0.01; x += tw / 4) { const a = W(x, d.terrace.z - 0.4), b = W(x + tw / 4, d.terrace.z - 0.4); swag(new V3(a.x, 3.5, a.z), new V3(b.x, 3.5, b.z), 0.5, 8, [p.bulb, d.lamp, p.bulb2]); }
+      // lamp posts stand in the gaps between the lanes, never in front of one
+      const px = d.gaps.filter((x, i) => i % 2 === 0 || i === d.gaps.length - 1);
+      for (const x of px) post(W(x, d.terrace.z - 0.4), 3.6, d.lamp);
+      for (let i = 1; i < px.length; i++) { const a = W(px[i - 1], d.terrace.z - 0.4), b = W(px[i], d.terrace.z - 0.4); swag(new V3(a.x, 3.5, a.z), new V3(b.x, 3.5, b.z), 0.5, 8, [p.bulb, d.lamp, p.bulb2]); }
     } else if (d.kind === 'circle') {
       // a campfire in the middle with log seats round it
       const c = W(0, 0);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; k.cyl(0.06, 0.08, 0.7, [c.x + Math.sin(a) * 0.25, 0.2, c.z + Math.cos(a) * 0.25], 0x5a3a2a, { rot: [0.9, a, 0], seg: 6 }); }
-      k.cone(0.32, 0.6, [c.x, 0.4, c.z], 0xffa040, { glow: true, seg: 7 }); k.cone(0.18, 0.4, [c.x, 0.5, c.z], 0xffe08a, { glow: true, seg: 7 });
-      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; k.sphere(0.12, [c.x + Math.sin(a) * 0.55, 0.06, c.z + Math.cos(a) * 0.55], 0x7a7a80, { seg: 6, scale: [1, 0.6, 1] }); }
-      fair.fires = fair.fires || []; fair.fires.push(c);
+      if (eu) {
+        // Europa: a raked sand circle with three stones and a stone lantern instead of a campfire
+        for (let i = 1; i <= 6; i++) k.torus(i * 0.42, 0.022, [c.x, 0.015, c.z], night ? 0x9a9284 : 0xd6caae, { rot: [Math.PI / 2, 0, 0], seg: 40 });
+        k.sphere(0.5, [c.x - 0.4, 0.05, c.z], p.stone, { seg: 7, scale: [1.3, 0.7, 1] }); k.sphere(0.32, [c.x + 0.5, 0.05, c.z + 0.3], p.stone, { seg: 6, scale: [1, 0.8, 1.2] }); k.sphere(0.22, [c.x + 0.2, 0.05, c.z - 0.6], p.stone, { seg: 6 });
+        k.box(0.32, 0.3, 0.32, [c.x + 1.9, 1.05, c.z], 0xffd9a0, { glow: true }); k.cyl(0.08, 0.1, 0.75, [c.x + 1.9, 0.5, c.z], p.stone, { seg: 8 }); k.cone(0.36, 0.26, [c.x + 1.9, 1.33, c.z], p.stone, { seg: 4, rot: [0, Math.PI / 4, 0] });
+      }
+      if (!eu) for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; k.cyl(0.06, 0.08, 0.7, [c.x + Math.sin(a) * 0.25, 0.2, c.z + Math.cos(a) * 0.25], 0x5a3a2a, { rot: [0.9, a, 0], seg: 6 }); }
+      if (!eu) { k.cone(0.32, 0.6, [c.x, 0.4, c.z], 0xffa040, { glow: true, seg: 7 }); k.cone(0.18, 0.4, [c.x, 0.5, c.z], 0xffe08a, { glow: true, seg: 7 }); }
+      if (!eu) for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; k.sphere(0.12, [c.x + Math.sin(a) * 0.55, 0.06, c.z + Math.cos(a) * 0.55], 0x7a7a80, { seg: 6, scale: [1, 0.6, 1] }); }
+      if (!eu) { fair.fires = fair.fires || []; fair.fires.push(c); }
       for (let i = 0; i < 5; i++) {
         const a = (i + 0.5) / 5 * Math.PI * 2 + Math.PI / 5, q = c.clone().add(new V3(Math.sin(a) * 2.6, 0, Math.cos(a) * 2.6)), ly = Math.atan2(c.x - q.x, c.z - q.z) + Math.PI;
-        k.cyl(0.2, 0.2, 1.4, [q.x, 0.2, q.z], 0x7a5236, { rot: [0, ly, Math.PI / 2], seg: 8, collide: true });
+        if (eu) k.box(1.3, 0.38, 0.55, [q.x, 0.19, q.z], p.stone, { rot: [0, ly, 0], collide: true }); else k.cyl(0.2, 0.2, 1.4, [q.x, 0.2, q.z], 0x7a5236, { rot: [0, ly, Math.PI / 2], seg: 8, collide: true });
         seat(q, ly, 0.4, 'log');
       }
       for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; post(c.clone().add(new V3(Math.sin(a) * ((d.ringR || 8) - 2.6), 0, Math.cos(a) * ((d.ringR || 8) - 2.6))), 3.2, d.lamp); }

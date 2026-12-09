@@ -70,6 +70,7 @@ export class Kit {
     geom.applyMatrix4(_m);
     paint(geom, color, { emissive: !!opts.glow, seed: this.seed++, ground: opts.ground !== false, shade: opts.shade ?? 0.22 });
     (opts.glow ? this.glow : this.parts).push(geom);
+    if (opts.glow && this.game.glowSink) this.game.noteGlow?.(geom, this.root, color, this.owner);   // the dreamy look's halos
     if (opts.collide) this._collider(geom, opts, p, q);
     return geom;
   }

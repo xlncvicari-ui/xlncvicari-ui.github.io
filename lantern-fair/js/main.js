@@ -20,6 +20,13 @@ import { petGeometry } from './game/cosmetics.js';
 import { loadBooths } from './booths/index.js';
 import { Net } from './net/net.js';
 import { HiddenLanterns } from './game/lanterns.js';
+import { Figure, SELF_LAYER } from './game/avatar.js';
+import { Mirror } from './game/mirror.js';
+import { SkyBoard, mirrorPose, GIANT } from './game/skyboard.js';
+import { LuckyBalls } from './game/hunt.js';
+import { Travel } from './game/travel.js';
+import { ballMaterial, gloveMaterial } from './game/skins.js';
+import { Dream, dreamOn, noteGlow } from './game/dream.js';
 
 // Physics must be loaded before anything builds a world, so make the game through this.
 export async function createGame(canvas) { await initRapier(); return new Game(canvas); }
@@ -60,7 +67,7 @@ export class Game extends Core {
     this.renderer.setAnimationLoop((t) => {
       const now = performance.now(), dt = clamp((now - last) / 1000, 0.001, 0.05); last = now;
       this.frame(dt);
-      this.renderer.render(this.scene, this.rig.camera);
+      this.renderer.render(this.renderScene || this.scene, this.rig.camera);
     });
   }
 
@@ -78,15 +85,28 @@ export class Game extends Core {
     this.phys.onSound = (name, k, p) => this.audio.play(name, { pos: p, strength: k });
     this.scene.add(this.rig.group, this.rig.arc, this.rig.ring);
     this._mcache = new Map();
+    this.glowSink = dreamOn(this) ? [] : null;   // the dreamy look collects every light for its halos
     this.ui = new UI(this); this.fx = new FX(this); this.pointer = new Pointer(this);
     this.fair = await new Fair(this).build(this.classes);
     this.booths = this.fair.booths;
     this.lanterns = new HiddenLanterns(this);
     this.menus = new Menus(this); this.menus.build();
     this._hands(); this._pet();
+    // you as others see you (mirror, see-yourself view, the giant in the sky), the mirror by the shop, the sky board,
+    // this world's lucky ball, and the rocket pad with the sky gate
+    this.viewOffset = null; this.remoteGiants = null;
+    this.self = new Figure(this, { layer: SELF_LAYER }); this.scene.add(this.self.group);
+    const sr = this.menus.shopRoot;
+    this.mirror = sr ? new Mirror(this, sr.localToWorld(new V3(2.75, 0, -0.35)), sr.rotation.y - 0.35) : null;
+    this.skyboard = new SkyBoard(this);
+    this.hunt = new LuckyBalls(this);
+    this.travel = new Travel(this);
+    this.dream = new Dream(this);
     this.setActivePlayer(this.activePlayer || this.profiles.active[0]);
     if (this.audio.ctx) this.music.start(this.theme.music);
   }
+  noteGlow(geom, root, color, owner) { noteGlow(this, geom, root, color, owner); }
+  setLook(v) { if (this.round?.state === 'playing') return; this.profiles.global.look = v; this.profiles.save(); this.loadTheme(this.theme.id, true); }
   setTimeOfDay(t) { if (this.round?.state === 'playing') return; this.profiles.global.time = t; this.profiles.save(); this.loadTheme(this.theme.id, true); }
   async loadTheme(id, force = false) {
     if (this.round?.state === 'playing' || (id === this.theme.id && !force)) return;
@@ -111,6 +131,9 @@ export class Game extends Core {
     if (!xr) this._desktopFrame(dt);
     this.input.update(dt);
     if (!xr) this._desktopAim();
+    // in the rocket: only the cockpit runs (the next world is built behind the fade when you arrive)
+    if (this.travel?.trip) { this.rig.update(dt); this.travel.update(dt); this.ui.update(); return; }
+    for (const h of this.input.hands) if (h.down('a') && !h.held) { if (h.index === 0) this.skyboard?.toggle(); else this.setView(); }
     for (const h of this.input.hands) if (h.down('b')) { if (this.riding) this.leaveWheel(); else this.menus.togglePocket(); }
     this.ui.update();
     this._walkUpAndPlay();
@@ -125,7 +148,14 @@ export class Game extends Core {
     this._handsFrame(); this._petFrame(dt, head);
     this.net.update(dt);
     this.lanterns?.update(dt, this.time);
+    this.hunt?.update(dt, this.time);
+    this.travel?.update(dt);
     this._seatsFrame();
+    this._selfFrame();
+    this.skyboard?.update();
+    this.dream?.update(dt, head);
+    this._remoteGiantsFrame();
+    this._cometTrail(dt);
     const right = new V3(1, 0, 0).applyQuaternion(this.rig.camera.getWorldQuaternion(new Q()));
     this.audio.setListener(head, right);
   }
@@ -153,8 +183,10 @@ export class Game extends Core {
     this.rig.snapDeg = s.snap || COMFORT.SNAP_DEFAULT;
     this.input.dominant = s.hand === 'left' ? 0 : 1;
     this._pet();
-    this.gloveMat?.color.set(p.color);
+    this._mitts();
+    this.self?.setLook(p);
     this.lanterns?.refresh();
+    this.hunt?.refresh();
   }
   applySettings() { this.setActivePlayer(this.activePlayer); }
   // Height. 'auto' (the default): whoever is wearing the headset gets their eyes to about 1.55 m if they are shorter or
@@ -173,7 +205,43 @@ export class Game extends Core {
     if (Math.abs(boost - this.rig.boost) < 0.04) return;
     if (withFade) this.rig.fadeTo(1, () => { this.rig.setBoost(boost); this.rig.fadeTo(0); }); else this.rig.setBoost(boost);
   }
-  applyLook() { this._pet(); this.net.shareLook(); }
+  applyLook() { this._pet(); this._mitts(); this.self?.setLook(this.activePlayer); if (this.skyboard?.open) this.skyboard.giant.setLook(this.activePlayer); this.net.shareLook(); }
+  _mitts() { const p = this.activePlayer; if (!p || !this.handObjs) return; const m = gloveMaterial(p.look?.glove, p.color); if (!m) return; for (const o of this.handObjs) o.traverse(c => { if (c.isMesh) c.material = m; }); }
+
+  // ------------------------------------------------------------------ seeing yourself
+  // The see-yourself view (A on the right controller): your view steps back 2.3 m and up behind your figure, so you see
+  // yourself in the fair in everything you've won. Your head still moves the view one to one (nothing else moves it),
+  // you can walk and fly, and snap turns swing round your figure. A again, or starting a turn, steps you back in.
+  setView(on = !this.viewOffset, instant = false) {
+    if (!!on === !!this.viewOffset || (on && (this.travel?.trip || this.riding))) return;
+    if (on && this.round?.state === 'playing' && ['play', 'wrap'].includes(this.round.booth?.state)) return;
+    const apply = () => {
+      if (on) { const f = this.rig.forward(); this.viewOffset = new V3(-f.x * 2.3, 0.75, -f.z * 2.3); this.rig.group.position.add(this.viewOffset); this.rig.camera.layers.enable(SELF_LAYER); }
+      else { const o = this.viewOffset; this.viewOffset = null; if (!instant) this.rig.group.position.sub(o); this.rig.camera.layers.disable(SELF_LAYER); }
+      this.rig.group.updateMatrixWorld(true);
+    };
+    if (instant || this.headless) apply(); else { this.audio.play('turn'); this.rig.fadeTo(1, () => { apply(); this.rig.fadeTo(0); }); }
+  }
+  // Your figure follows your headset and controllers every frame (it's what the mirror, the view and the sky giant show).
+  _selfFrame() {
+    if (!this.self) return;
+    const off = this.viewOffset || new V3(), cam = this.rig.camera, xr = this.renderer.xr.isPresenting;
+    const head = cam.getWorldPosition(new V3()).sub(off), hq = cam.getWorldQuaternion(new Q());
+    const hands = this.input.hands.map(h => ({ on: h.connected && (xr || h.index === 1), pos: h.pos.clone().sub(off), quat: h.quat }));
+    this.self.pose(head, hq, hands, this.rig.group.position.y - this.rig.boost - off.y);
+  }
+  // Your ball skin on every plain ball while it's your turn (booths call this when a turn begins).
+  skinBalls(b, p) {
+    const m = ballMaterial(p?.look?.ball);
+    for (const it of b.items) { if (!it.skinnable) continue; it._mat0 ||= it.obj.material; it.obj.material = m || it._mat0; }
+  }
+  // The Comet Ball leaves a trail of little stars.
+  _cometTrail(dt) {
+    const b = this.round?.state === 'playing' ? this.round.booth : null;
+    if (!b || b.player?.look?.ball !== 'ball-comet' || !this.fx?.add) return;
+    this._ct = (this._ct || 0) - dt; if (this._ct > 0) return; this._ct = 0.025;
+    for (const it of b.items) if (it.skinnable && it.state === 'flying' && it.body.linvel) { const v = it.body.linvel(); if (v.x * v.x + v.y * v.y + v.z * v.z > 4) this.fx.add({ pos: it.position.clone(), vel: new V3((Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.2), life: 0.6, size: 0.03, color: Math.random() < 0.5 ? '#bff4ff' : '#ffffff', shape: 'star', drag: 2, spin: 4 }); }
+  }
   setMusic(v) { v = clamp(Math.round(v * 10) / 10, 0, 1); this.profiles.global.music = v; this.profiles.save(); this.audio.setVolume('music', v); }
 
   // ------------------------------------------------------------------ sitting, and the Ferris wheel
@@ -270,6 +338,26 @@ export class Game extends Core {
     if (m.e === 'round') this._onlineRound(m.ids, m.order, m.variants);
     else if (m.e === 'turnDone') this.round?.remoteDone?.(m);
     else if (m.e === 'endRound') { this.round?.quit(); this.net.endRemote(); this.goHome(); }
+    else if (m.e === 'sky') this._remoteGiant(m);
+  }
+  // Someone in the room opened their sky board: their giant floats in the sky for everyone, copying them.
+  _remoteGiant(m) {
+    const G = (this.remoteGiants ||= new Map()), old = G.get(m.id);
+    if (old) { this.scene.remove(old.fig.group); G.delete(m.id); }
+    const mem = this.net.members.get(m.id);
+    if (!m.on || !mem?.avatar || !m.at) return;
+    const fig = new Figure(this, { layer: 0 });
+    fig.setLook({ look: mem.info.look, skin: mem.info.skin, color: mem.info.color });
+    fig.group.position.set(...m.at); fig.group.rotation.y = m.yaw; fig.group.scale.setScalar(GIANT);
+    this.scene.add(fig.group);
+    G.set(m.id, { fig, yaw: m.yaw - Math.PI, av: mem.avatar });
+  }
+  _remoteGiantsFrame() {
+    for (const [id, x] of this.remoteGiants || []) {
+      if (!this.net.members.has(id)) { this.scene.remove(x.fig.group); this.remoteGiants.delete(id); continue; }
+      const a = x.av, [hp, hq] = a.c.h, hand = k => a.t[k] ? { on: true, pos: a.c[k][0], quat: a.c[k][1] } : { on: false };
+      mirrorPose(x.fig, x.yaw, hp, hq, [hand('l'), hand('r')], Math.max(0, hp.y - 1.6));
+    }
   }
   freePlay(booth) {
     if (this.round?.state === 'playing') return;
@@ -279,7 +367,7 @@ export class Game extends Core {
   // Free play the natural way: walk up to any booth and pick something up; a free turn starts right there (same layout,
   // no teleport). When you've played it and walked away, the booth quietly changes its layout for next time.
   _walkUpAndPlay() {
-    if (this.riding || (this.round?.state === 'playing')) return;
+    if (this.riding || (this.round?.state === 'playing') || this.viewOffset) return;
     const head = this.rig.head();
     for (const h of this.input.hands) {
       if (!h.connected || h.held || !(h.down('grip') || h.down('trigger')) || this.ui?.wants?.(h)) continue;
@@ -328,7 +416,7 @@ export class Game extends Core {
   _handsFrame() {
     this.input.hands.forEach((h, i) => {
       const o = this.handObjs[i];
-      o.visible = h.connected && (this.renderer.xr.isPresenting || i === 1);
+      o.visible = h.connected && (this.renderer.xr.isPresenting || i === 1) && !this.viewOffset;
       o.position.copy(h.pos); o.quaternion.copy(h.quat);
     });
   }
@@ -374,6 +462,7 @@ export class Game extends Core {
       if (k === 'escape' || k === 'm') this.menus.togglePocket();
       if (k === 'p') { const b = this.round?.booth; if (b?.state === 'play') b.bot(this.driver, 0.75, rng(Date.now())); }
       if (k === 'q') this.rig.snap(1); if (k === 'e') this.rig.snap(-1);
+      if (k === 'v') this.setView(); if (k === 'x') this.skyboard?.toggle();
     });
     addEventListener('keyup', e => d.keys.delete(e.key.toLowerCase()));
   }
@@ -382,7 +471,10 @@ export class Game extends Core {
     cam.rotation.set(d.pitch, d.yaw, 0, 'YXZ');
     if (this.rig.teleportOn) {
       const mv = new V3((d.keys.has('d') ? 1 : 0) - (d.keys.has('a') ? 1 : 0), 0, (d.keys.has('s') ? 1 : 0) - (d.keys.has('w') ? 1 : 0));
-      if (mv.lengthSq()) { mv.normalize().applyAxisAngle(new V3(0, 1, 0), this.rig.group.rotation.y + d.yaw).multiplyScalar(dt * 3); const np = this.rig.group.position.clone().add(mv); if (this.fair.walkable(np)) this.rig.group.position.copy(np); }
+      const fy = (d.keys.has('r') ? 1 : 0) - (d.keys.has('f') ? 1 : 0);
+      if (fy && this.rig.flyOn) this.rig._move3(new V3(0, fy * dt * 3, 0));
+      if (mv.lengthSq() && this.rig.altitude() > 0.05) { mv.normalize().applyAxisAngle(new V3(0, 1, 0), this.rig.group.rotation.y + d.yaw).multiplyScalar(dt * 4); this.rig._move3(mv); }
+      else if (mv.lengthSq()) { mv.normalize().applyAxisAngle(new V3(0, 1, 0), this.rig.group.rotation.y + d.yaw).multiplyScalar(dt * 3); const np = this.rig.group.position.clone().add(mv); if (this.fair.walkable(np)) this.rig.group.position.copy(np); }
     }
     // the right hand rests in front of you; menus are clicked through it
     const h = this.input.hands[1];
