@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinling Clash</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#181c2a">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  @font-face { font-family: 'Fredoka'; font-weight: 500; src: url(fonts/fredoka-latin-500-normal.woff2) format('woff2'); }
+  @font-face { font-family: 'Fredoka'; font-weight: 700; src: url(fonts/fredoka-latin-700-normal.woff2) format('woff2'); }
+  html, body { margin: 0; height: 100%; background: #1d1a17; font-family: Fredoka, system-ui, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #panel { position: fixed; left: 14px; top: 14px; z-index: 5; width: min(420px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto;
+           background: rgba(24, 28, 42, 0.95); color: #f1e8d6; padding: 16px 18px; border-radius: 18px; box-sizing: border-box; box-shadow: 0 8px 30px #0007; }
+  #panel h1 { margin: 0; font-size: 32px; color: #ffe9a8; }
+  #panel .sub { color: #7ad8c8; font-weight: 700; font-size: 13px; letter-spacing: .05em; margin: 2px 0 10px; }
+  #panel p { margin: 6px 0; font-size: 14px; line-height: 1.45; font-family: system-ui, sans-serif; color: #d8d0c4; }
+  #panel h2 { font-size: 16px; margin: 14px 0 6px; color: #f2a65a; }
+  button { font: 700 16px Fredoka, system-ui; border: 0; border-radius: 12px; padding: 10px 14px; cursor: pointer; background: #3d4865; color: #f1e8d6; }
+  button.big { font-size: 21px; padding: 13px 18px; background: #f2a65a; color: #2a1c10; width: 100%; margin-top: 8px; }
+  button.mr { background: #7ad8c8; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .row input { flex: 1; padding: 7px 9px; border-radius: 9px; border: 2px solid #3d4865; background: #1b2131; color: #f1e8d6; font: 500 15px Fredoka, system-ui; }
+  #status { font-size: 13px; color: #aaa3b8; margin-top: 8px; white-space: pre-wrap; font-family: system-ui; }
+  details summary { cursor: pointer; color: #7ad8c8; font-weight: 700; margin-top: 10px; }
+  #hide { position: absolute; right: 12px; top: 12px; padding: 4px 9px; font-size: 13px; }
+  kbd { background: #3d4865; border-radius: 4px; padding: 0 4px; font-size: 12px; }
+  #launch { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+            background: radial-gradient(circle at 50% 40%, #23403a, #10161c 70%); color: #f1e8d6; text-align: center; font-size: 20px; }
+  #launch h1 { margin: 0 0 6px; font-size: 54px; color: #ffe9a8; }
+  #launch button { font: 700 34px Fredoka, system-ui; padding: 22px 44px; border-radius: 22px; min-width: 520px; }
+  #launch .mr { background: #7ad8c8; color: #10221f; } #launch .vr { background: #f2a65a; color: #2a1c10; } #launch .ghost { font-size: 16px; min-width: 0; padding: 8px 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="launch"><h1>Kinling Clash</h1><button class="mr">On my real table</button><button class="vr">In VR</button><p>Press the Meta button to leave.</p><button class="ghost">Settings page</button></div>
+<div id="panel">
+  <button id="hide">Hide</button>
+  <h1>Kinling Clash</h1>
+  <div class="sub">TABLETOP CREATURE BATTLES · VR AND MIXED REALITY</div>
+  <p>Gather round the kitchen island. Your <b>kinlings</b> battle on the table and you coach them: point to move them, call their moves, throw charms to swap them in. Explore twelve places to find and catch more: 36 kinds, five rarities, and some matchups that are simply unfair.</p>
+  <button id="mr" class="big mr" disabled>Play on my real table (mixed reality)</button>
+  <button id="vr" class="big" disabled>Play in VR</button>
+  <div id="status">Loading…</div>
+  <h2>Coach name</h2>
+  <div class="row"><input id="name" maxlength="16" placeholder="Coach"><button id="saveName">Save</button></div>
+  <details>
+    <summary>How to play</summary>
+    <p><b>Battles:</b> your kinling fights by itself with its basic move. You coach: point at the table and pull the trigger to send it there (it holds the spot: hide behind a rock, stand in a pool, take the glowing spirit pad). Point at the rival to chase it. <b>A, B</b> (right hand) and <b>X</b> (left) call its three moves, aimed where you point. Moves cost <b>spirit</b> (the blue bar).</p>
+    <p><b>Swapping:</b> your party's charms sit in a tray on your edge of the table. Squeeze the grip to pick one up and throw it onto your half: that kinling comes out where it lands. Or point at its card on your console.</p>
+    <p><b>Catching:</b> in Explore, point at a wild kinling (or rustling tall grass) and pull the trigger. Weaken it, then throw a <b>bond charm</b> from the right tray onto it. Hold the trigger: a thread of light ties your hand to it. <b>Pull back when it rests, give when it tugs</b>: keep the needle in the green band until the bar fills.</p>
+    <p><b>Affinities:</b> Ember, Tide, Bloom, Gale, Stone, Volt, Frost, Shade, Lumen, Echo, and Rift for mythics. Some matchups are lopsided on purpose (Tide drowns Ember, Volt does almost nothing to Stone). The console tells you when a move is strong or weak against the rival.</p>
+    <p><b>On a PC:</b> right-drag to walk round the table, wheel to zoom, click = trigger, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> moves, <kbd>Z</kbd> <kbd>X</kbd> <kbd>C</kbd> swap, <kbd>F</kbd> throw a bond charm, hold the mouse and drag down to pull in the tug, <kbd>Esc</kbd> back.</p>
+  </details>
+</div>
+<script type="module">
+  import { createGame } from './js/main.js';
+  const $ = id => document.getElementById(id), status = $('status');
+  let game;
+  try {
+    game = await createGame($('c'));
+    window.KC = game;
+    game.start();
+    $('name').value = game.save.coach.name;
+    status.textContent = 'Ready. On a PC you can play right here (see How to play).';
+  } catch (e) { status.textContent = 'Could not start: ' + e.message; console.error(e); }
+  $('hide').onclick = () => { $('panel').style.display = 'none'; };
+  $('saveName').onclick = () => { const n = $('name').value.trim(); if (n && game) { game.save.coach.name = n.slice(0, 16); game.save.save(); game.mode?.panel?.redraw?.(); status.textContent = 'Saved.'; } };
+  const xr = navigator.xr;
+  const vrOk = xr && await xr.isSessionSupported('immersive-vr').catch(() => false);
+  const arOk = xr && await xr.isSessionSupported('immersive-ar').catch(() => false);
+  $('vr').disabled = !vrOk; $('mr').disabled = !arOk;
+  if (!vrOk && !arOk) status.textContent += '\nNo headset here: open this page in the Meta Quest browser to play in VR.';
+  const enter = kind => async () => { try { game.save.settings.mode = kind; game.save.save(); await game.enterXR(kind); } catch (e) { status.textContent = 'Could not start ' + kind.toUpperCase() + ': ' + e.message; } };
+  $('vr').onclick = enter('vr'); $('mr').onclick = enter('mr');
+
+  // Opened as the installed app (?app=1): no page. It goes straight in, in the mode you used last (mixed reality the
+  // first time, when the headset can do it). If it can't start without a press, two big buttons wait, and it tries
+  // again whenever the window comes into view. Borrowed from Lantern Fair's index.html (adapted).
+  if (game && new URLSearchParams(location.search).has('app')) {
+    const L = $('launch');
+    let leftOnPurpose = false, starting = false;
+    $('panel').style.display = 'none'; L.style.display = 'flex';
+    L.querySelector('.mr').disabled = !arOk; L.querySelector('.vr').disabled = !vrOk;
+    const go = async kind => {
+      if (starting || game.renderer.xr.isPresenting) return;
+      starting = true;
+      try {
+        game.save.settings.mode = kind; game.save.save();
+        const s = await game.enterXR(kind);
+        L.style.display = 'none';
+        s.addEventListener('end', () => { L.style.display = 'flex'; leftOnPurpose = true; });
+      } catch { L.style.display = 'flex'; }
+      starting = false;
+    };
+    const pick = () => { const m = game.save.settings.mode; return m === 'vr' && vrOk ? 'vr' : arOk ? 'mr' : 'vr'; };
+    const auto = () => { if (!leftOnPurpose && !document.hidden && (vrOk || arOk) && !game.renderer.xr.isPresenting) go(pick()); };
+    L.querySelector('.mr').onclick = () => { leftOnPurpose = false; go('mr'); };
+    L.querySelector('.vr').onclick = () => { leftOnPurpose = false; go('vr'); };
+    L.querySelector('.ghost').onclick = () => { L.style.display = 'none'; $('panel').style.display = ''; };
+    document.addEventListener('visibilitychange', auto);
+    addEventListener('focus', auto);
+    auto();
+  }
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+</body>
+</html>
