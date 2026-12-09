@@ -27,6 +27,7 @@ import { LuckyBalls } from './game/hunt.js';
 import { Travel } from './game/travel.js';
 import { ballMaterial, gloveMaterial } from './game/skins.js';
 import { Dream, dreamOn, noteGlow } from './game/dream.js';
+import { bakeShadows } from './game/bakeshadow.js';
 
 // Physics must be loaded before anything builds a world, so make the game through this.
 export async function createGame(canvas) { await initRapier(); return new Game(canvas); }
@@ -102,6 +103,8 @@ export class Game extends Core {
     this.hunt = new LuckyBalls(this);
     this.travel = new Travel(this);
     this.dream = new Dream(this);
+    bakeShadows(this);   // the sun's shadows, worked out once for this world
+    this.setQuality?.(this.quality || 0);
     this.setActivePlayer(this.activePlayer || this.profiles.active[0]);
     if (this.audio.ctx) this.music.start(this.theme.music);
   }
@@ -111,6 +114,12 @@ export class Game extends Core {
     console.error('booth stopped after an error:', b.info.id, e);
     try { if (b.state === 'play' || b.state === 'wrap') b.finish(); } catch { }
     this.fx?.say?.('This booth needs a fix. Try another one!', b.kit.toWorld([0, 1.8, -1]));
+  }
+  setQuality(q) {
+    this.quality = q;
+    const d = this.dream; if (d?.halo) d.halo.visible = q < 1; if (d?.dust) d.dust.visible = q < 1;
+    for (const P of this.fair?.people || []) P.m.visible = q < 2;
+    if (this.mirror?.mesh) this.mirror.off = q >= 3;
   }
   noteGlow(geom, root, color, owner) { noteGlow(this, geom, root, color, owner); }
   setLook(v) { if (this.round?.state === 'playing') return; this.profiles.global.look = v; this.profiles.save(); this.loadTheme(this.theme.id, true); }
@@ -177,9 +186,12 @@ export class Game extends Core {
     k.t += dt; k.n++; k.sum += dt;
     if (k.t < 2) return;
     const avg = k.sum / k.n; k.t = 0; k.n = 0; k.sum = 0;
-    const f = this.fair;
-    if (avg > 1 / 68 && f.dynRange > 5) { f.dynRange = Math.max(5, f.dynRange - 2.5); k.good = 0; }
-    else if (avg < 1 / 76) { k.good += 2; if (k.good >= 8 && f.dynRange < 12) { f.dynRange = Math.min(12, f.dynRange + 2); k.good = 0; } }
+    // Late frames make the world judder in the headset (it feels like the ground shaking), so when frames run late the
+    // fair sheds its extras in steps, most decorative first, and brings them back once there's time to spare:
+    //   1 glow halos and stardust   2 the wandering visitors   3 the magic mirror and far booths' moving parts
+    const f = this.fair, q = this.quality || 0;
+    if (avg > 1 / 68) { k.good = 0; if (q < 3) this.setQuality(q + 1); else if (f.dynRange > 5) f.dynRange = Math.max(5, f.dynRange - 2.5); }
+    else if (avg < 1 / 76) { k.good += 2; if (k.good >= 8) { k.good = 0; if (f.dynRange < 12) f.dynRange = Math.min(12, f.dynRange + 2); else if (q > 0) this.setQuality(q - 1); } }
   }
 
   // ------------------------------------------------------------------ players
@@ -190,7 +202,7 @@ export class Game extends Core {
     this.rig.walk = s.move !== 'teleport';
     this.fitHeight(this.renderer.xr.isPresenting);
     this.rig.snapDeg = s.snap || COMFORT.SNAP_DEFAULT;
-    this.input.dominant = s.hand === 'left' ? 0 : 1;
+    this.input.dominant = (s.hand === 'auto' || !s.hand ? p.handSeen : s.hand) === 'left' ? 0 : 1;
     this._pet();
     this._mitts();
     this.self?.setLook(p);

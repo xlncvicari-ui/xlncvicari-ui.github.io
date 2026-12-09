@@ -30,6 +30,10 @@ const MAX_DRAW = 0.5, MIN_DRAW = 0.07, V_MIN = 4, V_MAX = 15;   // draw (m past 
 const ARROW_L = 0.71, NOCK_R = 0.11;                            // tip distance from the nock; how close the nock must come
 const speedFor = draw => V_MIN + (V_MAX - V_MIN) * clamp(draw / MAX_DRAW, 0, 1);
 const drawFor = speed => clamp((speed - V_MIN) / (V_MAX - V_MIN), 0, 1) * MAX_DRAW;
+// The controller's pointing ray relative to its grip (2026-12-09 precision pass). On a headset people point with the ray;
+// the grip pose runs along the handle (tilted), so the bow faces where the controller points. The tests and the desktop
+// have no separate ray (identity), so the bots and the PC controls behave as before.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const lookQ = (dir, up = new V3(0, 1, 0)) => {
   const z = dir.clone().normalize().negate();
   let x = new V3().crossVectors(up, z); if (x.lengthSq() < 1e-8) x = new V3(1, 0, 0); x.normalize();
@@ -211,7 +215,7 @@ export default class Archery extends Booth {
   slotPos(i, n) {
     if (i === 0) {
       const sp = this.standLocal();
-      return this.kit.toWorld([sp.x, sp.y + 0.82, sp.z]);
+      return this.kit.toWorld([sp.x, sp.y + 0.82, sp.z]);   // standLocal() carries the player's height fit
     }
     const a = (i - 1) / 3 * Math.PI * 2 + 0.5;
     return this.tray.localToWorld(new V3(Math.cos(a) * 0.03, 1.12 + (i - 1) * 0.015, Math.sin(a) * 0.03));
@@ -220,12 +224,14 @@ export default class Archery extends Booth {
     if (it?.kind === 'bow') return this.kit.quatWorld([0, 0, 0]);
     return this.kit.quatWorld([-Math.PI / 2 + 0.08, 0, 0]);   // standing in the quiver, nock up
   }
-  standLocal() { const s = this.side || 1; return new V3(-s * 0.45, 0, this.line - 0.12); }
+  // the bow stand: on the bow-hand side, raised or lowered with the player's height (fitY) so the bow is at an easy reach
+  standLocal() { const s = this.side || 1; return new V3(-s * 0.45, this.fitY || 0, this.line - 0.12); }
 
   setup() {
     this.items.forEach((it, i) => { it.index = i; });   // the bow is items[0]: keep each index equal to its place
     const sp = this.standLocal();
-    this.stand.position.copy(sp); this.stand.updateMatrixWorld(true);
+    // the stand stays on the ground and grows or shrinks (its cradle at 0.70 m tracks the fit), the bow 12 cm above it
+    this.stand.position.set(sp.x, 0, sp.z); this.stand.scale.y = (0.7 + sp.y) / 0.7; this.stand.updateMatrixWorld(true);
     this.bow.rest(this.slotPos(0, 4), this.restQuat(this.bow));
     for (const a of this.arrows) a.stuck = null;
     for (const t of this.tg) t.t0 = this.game.phys.time;    // every player meets the rail at the same moment
@@ -235,6 +241,10 @@ export default class Archery extends Booth {
   }
 
   // ------------------------------------------------------------------ bow, nock, draw, release (per frame)
+  // Before the base works out where held things go this frame: the bow turns with the controller's pointing ray. Set once
+  // per frame, so the drawn bow, its string, the nocked arrow and the shot all use the very same pose.
+  _hands(now) { this._aimBow(); super._hands(now); this._aimBow(); }
+  _aimBow() { const b = this.bow; if (b?.hand) aimRel(this.game, b.hand, b.holdQuat); }
   bowPose() {
     const b = this.bow;
     if (b.state === 'held') return { p: b.to.p.clone(), q: b.to.q.clone() };

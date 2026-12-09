@@ -4,6 +4,7 @@ import { THREE, RAPIER, V3, HEADLESS } from './util.js';
 import { Phys } from './phys.js';
 import { Input } from './input.js';
 import { THEMES } from '../game/themes.js';
+import { shadowShader } from '../game/bakeshadow.js';
 
 // The shared scenery material: lit by the sun and sky, except vertices whose 'glow' attribute is 1 (bulbs, lanterns),
 // which show their own color at full strength. Geometry without the attribute reads 0 (lit).
@@ -11,6 +12,7 @@ function litOrGlow(m) {
   m.onBeforeCompile = sh => {
     sh.vertexShader = `attribute float glow;\nvarying float vGlow;\n` + sh.vertexShader.replace('#include <begin_vertex>', `vGlow = glow;\n#include <begin_vertex>`);
     sh.fragmentShader = `varying float vGlow;\n` + sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, diffuseColor.rgb, vGlow);\n#include <opaque_fragment>`);
+    shadowShader(sh);   // baked sun shadows (bakeshadow.js); glowing parts stay bright
   };
   m.customProgramCacheKey = () => 'litOrGlow';
   return m;

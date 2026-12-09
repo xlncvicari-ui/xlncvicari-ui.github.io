@@ -37,6 +37,7 @@ const ROUND = 45, CP_TOTAL = 36, GOAL_PTS = 16, TIME_PTS = 47;
 const TRAY_Y = PY - 0.19;                          // top of the catch tray's floor
 const BACK = 1.0;                                  // a dropped marble is back at START this long after it fell
 const GATE = { cycle: 4.0, closed: 1.7, swing: 0.5, open: 1.3, len: 0.172 };
+const LIFT_MAX = 0.1;                              // the board rises up to this much on its post for a tall player (m)
 
 const P = (x, z, cp = false) => ({ x, z, cp });
 // walls: [x0, z0, x1, z1] (board-local, x right, z toward you); holes: [x, z]; path: the painted line from START to
@@ -113,6 +114,12 @@ export default class TiltMaze extends Booth {
     }
     k.cyl(0.012, 0.016, PY - FT - TRAY_Y - 0.03, [0, (PY - FT + TRAY_Y) / 2 - 0.01, BZ], p.metal, { seg: 10 });
     k.sphere(0.028, [0, PY - FT - 0.026, BZ], p.metal, { seg: 12 });
+    // the telescoping top of the post: shows when the board is raised for a tall player
+    this.lift = 0;
+    this.riser = new THREE.Group(); this.riser.position.set(0, PY - FT - 0.026, BZ); this.riser.visible = false; this.root.add(this.riser);
+    this.riserRod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1, 10).translate(0, 0.5, 0), this.game.material(p.metal, 'metal'));
+    this.riserKnob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 8), this.game.material(p.metal, 'metal'));
+    this.riser.add(this.riserRod, this.riserKnob);
     // a low rail of posts behind, a lantern arch over the stand (an open-air booth)
     for (let i = 0; i <= 8; i++) { const x = -1.1 + i * 0.275; k.box(0.035, 0.45, 0.035, [x, 0.225, STAND - 1.5], p.post, {}); }
     k.box(2.25, 0.04, 0.04, [0, 0.43, STAND - 1.5], p.trim, { collide: true, mat: 'wood' });
@@ -213,7 +220,10 @@ export default class TiltMaze extends Booth {
     return this.item(t, { kind: 'handle', tool: true, radius: 0.04 });
   }
   _buildTray() { return new THREE.Group(); }
-  slotPos(i) { return this.kit.toWorld([i === 0 ? -HX : HX, PY + 0.01, BZ]); }
+  slotPos(i) { return this.kit.toWorld([i === 0 ? -HX : HX, PY + this.liftFor() + 0.01, BZ]); }
+  // Fit to the player: a tall adult gets the board (and its handles) raised a little on its post. Never lowered: the
+  // catch tray sits under it, and looking down onto the maze is what lets you read it.
+  liftFor() { return clamp(this.fitY || 0, 0, LIFT_MAX); }
 
   // ------------------------------------------------------------------ board pose
   boardQuatLocal(pitch = this.pitch, roll = this.roll) { return rz(roll).multiply(rx(pitch)); }
@@ -246,6 +256,14 @@ export default class TiltMaze extends Booth {
   afterPhysics() { super.afterPhysics(); this._poses(); }
   // level board, gate shut, the marble at START
   _place() {
+    const lift = this.liftFor();
+    if (Math.abs(lift - this.lift) > 0.002) {
+      this.lift = lift;
+      this.pivot = this.kit.toWorld([0, PY + lift, BZ]);
+      this.board.body.setTranslation(this.pivot, true);
+      this.riser.visible = lift > 0.005;
+      this.riserRod.scale.y = Math.max(0.001, lift); this.riserKnob.position.y = lift;
+    }
     this.pitch = this.roll = this.tPitch = this.tRoll = 0;
     for (const g of this.gates) g.a = g.base;
     this._setBoard(true);

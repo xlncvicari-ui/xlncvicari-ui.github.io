@@ -184,7 +184,7 @@ export class Menus {
       row('Height', 410, [['auto', 'Auto'], [0, 'None'], [1, '+20 cm'], [2, '+40 cm']], ed.settings.height ?? 'auto', v => ed.settings.height = v, 'Auto lifts kids and seated players so they can see into every booth.');
       row('Throw line', 550, Object.entries(LINE_NAMES), ed.settings.line, v => ed.settings.line = v, 'Junior stands at the counter, Pro stands further back.');
       row('Aim helper', 690, Object.entries(HELP_NAMES), ed.settings.assist, v => ed.settings.assist = v, 'Off: throws go exactly where your hand sends them.');
-      row('Hand', 830, [['left', 'Left'], ['right', 'Right']], ed.settings.hand, v => ed.settings.hand = v);
+      row('Hand', 830, [['auto', 'Auto'], ['left', 'Left'], ['right', 'Right']], ed.settings.hand || 'auto', v => ed.settings.hand = v, 'Auto learns the hand you throw with; booths put the tray and tools on that side.');
       x.fillStyle = M.text; x.font = `500 34px ${FONT}`; x.fillText('Music', 50, 990);
       btn(x, pn, 'm-', '–', 330, 950, 90, 80, () => g.setMusic(g.profiles.global.music - 0.1), { size: 0.5 });
       btn(x, pn, 'm+', '+', 560, 950, 90, 80, () => g.setMusic(g.profiles.global.music + 0.1), { size: 0.5 });

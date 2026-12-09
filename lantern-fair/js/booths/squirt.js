@@ -29,7 +29,10 @@ const LAYOUTS = [
   { name: 'Two Mouths', fish: [{ x: -0.46, y: 1.3, s: 0.75 }, { x: 0.46, y: 1.44, s: 0.75 }], swap: 5, col: { x: 0, z: -2.42 }, tAce: 8.6, curve: 2.2 },
 ];
 const POOL = 150, DROP_R = 0.0075;
-const GUN_PITCH = -0.3;                                // barrel tipped down from the grip's forward axis (headset: tune)
+// Held like a real pistol: the barrel points exactly along the controller's pointing ray (the line Quest draws from the
+// front of the controller, the way people point). The grip pose is tipped up along the handle, so a fixed pitch from it
+// (the old -0.3 rad) never quite matched. Off the headset (tests, desktop) the grip is the pointing ray.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const NOZZLE = new V3(0, 0.045, -0.16);                // in the pistol's own frame (barrel along -z)
 
 const gaussOf = rnd => () => { let u = 0, w = 0; while (!u) u = rnd(); while (!w) w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
@@ -171,7 +174,7 @@ export default class SquirtRace extends Booth {
       { type: 'box', hx: 0.022, hy: 0.05, hz: 0.022, pos: new V3(0, -0.035, 0.012) },
       { type: 'box', hx: 0.022, hy: 0.025, hz: 0.075, pos: new V3(0, 0.03, -0.045) },
     ], { mat: 'plastic', mass: 0.3 });
-    this.tool = this.item(t, { kind: 'pistol', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [GUN_PITCH, 0, 0], radius: 0.08 });
+    this.tool = this.item(t, { kind: 'pistol', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.08 });
     return this.tool;
   }
   slotPos(i, n) { const v = super.slotPos(i, n); v.y += 0.05; return v; }
@@ -290,6 +293,9 @@ export default class SquirtRace extends Booth {
     this.later(1.2, () => this.clear());
   }
 
+  // every frame, before the hands are read and again after a fresh pick-up: the barrel follows the pointing ray
+  _hands(now) { this._aimHold(); super._hands(now); this._aimHold(); }
+  _aimHold() { const g = this.tool; if (g?.hand && (g.state === 'held' || g.state === 'fetch')) aimRel(this.game, g.hand, g.holdQuat); }
   // ------------------------------------------------------------------ per frame: the countdown, the clock, drawing
   tick(dt) {
     const tool = this.tool;
@@ -320,9 +326,9 @@ export default class SquirtRace extends Booth {
         if (this.turnTime - (this._click || 0) > 0.4) { this._click = this.turnTime; this.game.audio?.play('tick', { pos: tool.position, strength: 0.2 }); }
       }
     }
-    this._show();
   }
   idleTick() { this._show(); }
+  afterPhysics() { super.afterPhysics(); this._show(); }   // droplets drawn where this frame's physics steps left them
   _show() {
     const m = new THREE.Matrix4(), hide = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < POOL; i++) {
@@ -354,7 +360,7 @@ export default class SquirtRace extends Booth {
     const P = { bias: bySkill(skill, BOT.bias), shake: bySkill(skill, BOT.shake) * (0.45 + 1.1 * rnd()), fix: bySkill(skill, BOT.fix), react: bySkill(skill, BOT.react), lead: clamp(bySkill(skill, BOT.lead), 0, 1) };
     const side = this.side === -1 ? 'left' : 'right', sx = this.side === -1 ? -1 : 1;
     const handAt = new V3(0.16 * sx, 1.32, this.line - 0.28);
-    const holdQ = rx(GUN_PITCH);
+    const holdQ = new Q();                                 // the barrel is the pointing ray (see aimRel)
     // the barrel direction that sends water through a point from here (low arc), and the hand pose that points it
     const aimDir = target => {
       const p0 = handAt.clone().add(NOZZLE.clone().applyQuaternion(holdQ));

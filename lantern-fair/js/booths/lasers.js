@@ -27,6 +27,7 @@ const TILLER = 0.24, HANDLE_DY = -0.05;                 // the handle sits this 
 const NOSE = 0.3;                                       // the beam leaves this far in front of the swivel
 const YAW_MAX = 1.25;                                   // how far it turns each way (rad)
 const GRAB_R = 0.12;
+const LIFT_MIN = -0.06, LIFT_MAX = 0.12;                // the handle rises or drops this much to fit the player (m)
 const PULSES = 7, COOL = 0.7, SHOW = 0.85;              // pulses per turn, time between pulses, how long a beam shows (s)
 const XW = 2.12, ZB = -6.05, ZF = 0.8;                  // the hall's walls (beam stops)
 const PTS = { 0: 10, 1: 18, 2: 26 }, COMBO = 8;
@@ -228,19 +229,9 @@ export default class LaserMirrors extends Booth {
     k.cyl(0.08, 0.11, BY - 0.38, [PIV.x, (BY - 0.38) / 2 + 0.2, PIV.z], p.white, { seg: 8, collide: true, mat: 'metal' });
     for (let j = 0; j < 3; j++) k.cyl(0.16 - j * 0.03, 0.16 - j * 0.03, 0.035, [PIV.x, BY - 0.2 + j * 0.035, PIV.z], j % 2 ? p.gold : p.trim, { seg: 16 });
     this.turret = new THREE.Group(); this.turret.position.copy(PIV); this.root.add(this.turret);
-    const hz = TILLER, arm = new V3(0, HANDLE_DY + 0.01, hz - 0.03);
-    this.turret.add(new THREE.Mesh(merged([
-      { geom: new THREE.CylinderGeometry(0.075, 0.075, 0.03, 18), color: p.gold, pos: [0, -0.1, 0] },
-      { geom: new THREE.BoxGeometry(0.06, 0.08, 0.06), color: p.trim, pos: [0, -0.055, 0] },
-      { geom: new THREE.CylinderGeometry(0.042, 0.05, 0.36, 18), color: p.gold, pos: [0, 0, -0.06], rot: [Math.PI / 2, 0, 0] },
-      ...[-0.17, -0.11, -0.05, 0.01].map((z, i) => ({ geom: new THREE.CylinderGeometry(0.062 - i * 0.004, 0.062 - i * 0.004, 0.012, 18), color: i % 2 ? p.white : p.trim, pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
-      { geom: new THREE.CylinderGeometry(0.03, 0.045, 0.06, 16), color: p.white, pos: [0, 0, -0.26], rot: [Math.PI / 2, 0, 0] },
-      { geom: new THREE.SphereGeometry(0.024, 12, 8), color: p.red, pos: [0, 0, -0.29], glow: true },
-      { geom: new THREE.BoxGeometry(0.006, 0.05, 0.2), color: p.gold, pos: [0, 0.055, -0.06] },
-      { geom: new THREE.CylinderGeometry(0.012, 0.012, arm.length(), 8), color: p.white, pos: arm.clone().multiplyScalar(0.5).add(new V3(0, 0, 0.06)).toArray(), rot: [Math.PI / 2 + Math.atan2(arm.y, arm.z) * -1, 0, 0] },
-      { geom: new THREE.CylinderGeometry(0.022, 0.022, 0.12, 12), color: p.red, pos: [0, HANDLE_DY, hz], rot: [0, 0, Math.PI / 2] },
-      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.026, 10, 8), color: p.gold, pos: [s * 0.065, HANDLE_DY, hz] })),
-    ]), this.game.material(0, 'vertex')));
+    this.hdy = HANDLE_DY;
+    this.turretMesh = new THREE.Mesh(this.turretGeo(this.hdy), this.game.material(0, 'vertex'));
+    this.turret.add(this.turretMesh);
     // the pulse lamps: one per pulse left
     this.lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.016, 8, 6), new THREE.MeshBasicMaterial({ color: p.red }), PULSES);
     const m = new THREE.Matrix4();
@@ -249,6 +240,33 @@ export default class LaserMirrors extends Booth {
     // the aiming dot (where the beam would first land)
     this.dot = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshBasicMaterial({ color: p.red, transparent: true, opacity: 0.85 }));
     this.dot.visible = false; this.root.add(this.dot);
+  }
+  // the brass laser with its handle hdy below the beam (rebuilt when the handle is lifted for a new player). The beam
+  // leaves the red lens at the nose, on the barrel's own axis.
+  turretGeo(hdy) {
+    const p = this.pal, hz = TILLER, a0 = new V3(0, 0, 0.06), a1 = new V3(0, hdy + 0.01, hz + 0.03), arm = a1.clone().sub(a0);
+    return merged([
+      { geom: new THREE.CylinderGeometry(0.075, 0.075, 0.03, 18), color: p.gold, pos: [0, -0.1, 0] },
+      { geom: new THREE.BoxGeometry(0.06, 0.08, 0.06), color: p.trim, pos: [0, -0.055, 0] },
+      { geom: new THREE.CylinderGeometry(0.042, 0.05, 0.36, 18), color: p.gold, pos: [0, 0, -0.06], rot: [Math.PI / 2, 0, 0] },
+      ...[-0.17, -0.11, -0.05, 0.01].map((z, i) => ({ geom: new THREE.CylinderGeometry(0.062 - i * 0.004, 0.062 - i * 0.004, 0.012, 18), color: i % 2 ? p.white : p.trim, pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.CylinderGeometry(0.03, 0.045, 0.06, 16), color: p.white, pos: [0, 0, -0.26], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.024, 12, 8), color: p.red, pos: [0, 0, -0.29], glow: true },
+      { geom: new THREE.BoxGeometry(0.006, 0.05, 0.2), color: p.gold, pos: [0, 0.055, -0.06] },
+      { geom: new THREE.CylinderGeometry(0.012, 0.012, arm.length(), 8), color: p.white, pos: a0.clone().add(a1).multiplyScalar(0.5).toArray(), rot: [Math.atan2(arm.z, arm.y), 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.022, 0.022, 0.12, 12), color: p.red, pos: [0, hdy, hz], rot: [0, 0, Math.PI / 2] },
+      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.026, 10, 8), color: p.gold, pos: [s * 0.065, hdy, hz] })),
+    ]);
+  }
+  // Fit the handle to the player: a little higher for a tall adult, a little lower for a small one. Only the handle moves
+  // (the beam stays at the targets' height, so the shots are the same for everyone).
+  fitHandle() {
+    const hdy = HANDLE_DY + clamp(this.fitY || 0, LIFT_MIN, LIFT_MAX);
+    if (Math.abs(hdy - this.hdy) < 0.005) return;
+    this.hdy = hdy;
+    const old = this.turretMesh.geometry;
+    this.turretMesh.geometry = this.turretGeo(hdy);
+    old.dispose();
   }
 
   // ---- the gold sunburst targets on posts, with a crest above that shows its bounces as dots (seen over the screens)
@@ -324,6 +342,8 @@ export default class LaserMirrors extends Booth {
   // ------------------------------------------------------------------ a turn
   setup() {
     this.turnId = (this.turnId || 0) + 1;
+    this.fitHandle();
+    this.fireHand = null;
     this.yaw = this.tYaw = 0; this.tiller = null; this.cool = 0; this.beamT = 0; this.clock = 0;
     this.shots = []; this.detail = ''; this.lastTrace = null;
     for (const t of this.tg) { t.lit = false; t.glow = 0; t.spin = 0; }
@@ -331,8 +351,9 @@ export default class LaserMirrors extends Booth {
   }
   busy() { return this.beamT > 0; }
 
-  handleAt(yaw = this.yaw) { const d = dirOf(yaw); return new V3(PIV.x - d.x * TILLER, BY + HANDLE_DY, PIV.z - d.z * TILLER); }
-  yawFor(handL) { return clamp(Math.atan2(PIV.x - handL.x, -(PIV.z - handL.z)), -YAW_MAX, YAW_MAX); }
+  handleAt(yaw = this.yaw) { const d = dirOf(yaw); return new V3(PIV.x - d.x * TILLER, BY + (this.hdy ?? HANDLE_DY), PIV.z - d.z * TILLER); }
+  yawRaw(handL) { return Math.atan2(PIV.x - handL.x, -(PIV.z - handL.z)); }
+  yawFor(handL) { return clamp(this.yawRaw(handL), -YAW_MAX, YAW_MAX); }
   poseLaser() {
     this.turret.rotation.set(0, -this.yaw, 0);
     for (const m of this.mirrors) if (m.swing) m.mesh.rotation.y = this.mirrorAngle(m, this.clock || 0);
@@ -349,20 +370,24 @@ export default class LaserMirrors extends Booth {
     for (const h of this.game.input.hands) {
       if (!h.connected || h.held || !play || this.tiller) continue;
       const btn = h.down('grip') ? 'grip' : h.down('trigger') ? 'trigger' : null;
-      if (btn && h.holdPoint().distanceTo(hW) < GRAB_R) { this.tiller = { hand: h, btn }; h.pulse(0.35, 25); this.game.audio?.play('pick', { pos: hW }); }
+      // the laser keeps the angle it has when you take the handle (a hand a few cm off the grip would otherwise swing
+      // it by a quarter turn at once); from then on it turns exactly as much as your hand turns the tiller
+      if (btn && h.holdPoint().distanceTo(hW) < GRAB_R) { this.tiller = { hand: h, btn, off: this.yawRaw(this.kit.toLocal(h.holdPoint())) - this.yaw }; h.pulse(0.35, 25); this.game.audio?.play('pick', { pos: hW }); }
     }
     if (this.tiller) {
       const h = this.tiller.hand;
       if (h.up(this.tiller.btn) || !h.connected || !play) this.tiller = null;
       else {
-        this.tYaw = this.yawFor(this.kit.toLocal(h.holdPoint()));
-        if (h.down(this.tiller.btn === 'grip' ? 'trigger' : 'grip')) this.fire(h);
+        this.tYaw = clamp(this.yawRaw(this.kit.toLocal(h.holdPoint())) - this.tiller.off, -YAW_MAX, YAW_MAX);
+        if (h.down(this.tiller.btn === 'grip' ? 'trigger' : 'grip')) this.fireHand = h;
       }
     }
     const k = 1 - Math.exp(-dt * 16), prev = this.yaw;
     this.yaw += (this.tYaw - this.yaw) * k;
     if (this.tiller && Math.abs(this.yaw - prev) > 0.003 && Math.floor(this.clock * 14) !== this._tk) { this._tk = Math.floor(this.clock * 14); this.tiller.hand.pulse(0.05, 6); }
     this.poseLaser();
+    // fire after this frame's aim is set: the pulse leaves along exactly the barrel (and the dot) you see
+    if (this.fireHand) { const fh = this.fireHand; this.fireHand = null; if (play) this.fire(fh); }
     // the aiming dot, while you hold the handle
     if (this.tiller && play) {
       const tr = this.trace(this.yaw), e = tr.legs[0].b;

@@ -21,6 +21,10 @@ const MAX_DRAW = 0.42, MIN_DRAW = 0.05, V_MIN = 4, V_MAX = 15;  // draw (m) -> s
 const LOAD_R = 0.1;                                             // how close a held ball must come to the pouch to load
 const speedFor = d => V_MIN + (V_MAX - V_MIN) * clamp(d / MAX_DRAW, 0, 1);
 const drawFor = s => clamp((s - V_MIN) / (V_MAX - V_MIN), 0, 1) * MAX_DRAW;
+// The controller's pointing ray relative to its grip (2026-12-09 precision pass). On a headset people point with the ray;
+// the grip pose runs along the handle (tilted), so the frame faces where the controller points, fork up. The tests and
+// the desktop have no separate ray (identity), so the bots and the PC controls behave as before.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const PTS = 22, PTS_SMALL = 28;
 const FLIP = 0.28;                                              // seconds to flip down
 const lookQ = (dir, up = new V3(0, 1, 0)) => {
@@ -171,6 +175,10 @@ export default class SlingshotGallery extends Booth {
     const pl = p.clone().add(hinge).add(hinge.clone().negate().applyQuaternion(ql));
     const w = this.kit.toWorld(pl), q = this.qW.clone().multiply(ql);
     const b = t.body;
+    // a tin that wraps round the end of its rail (or the star starting its next pass) jumps metres in one step: place it
+    // there outright. Swept as a kinematic move it would hit anything near its path at hundreds of m/s (2026-12-09: a
+    // ball resting by the star's track was flung out of the fair).
+    if (!teleport) { const c = b.translation(); if ((c.x - w.x) ** 2 + (c.y - w.y) ** 2 + (c.z - w.z) ** 2 > 0.09) teleport = true; }
     if (teleport) { b.setTranslation({ x: w.x, y: w.y, z: w.z }, true); b.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true); t.obj.position.copy(w); t.obj.quaternion.copy(q); }
     else { b.setNextKinematicTranslation({ x: w.x, y: w.y, z: w.z }); b.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w }); }
     t.pl = p;
@@ -220,11 +228,14 @@ export default class SlingshotGallery extends Booth {
     return this.tray.localToWorld(new V3(Math.cos(a) * 0.06, 0.92 + BR, Math.sin(a) * 0.06));
   }
   restQuat() { return this.kit.quatWorld([0, 0, 0]); }
-  standLocal() { const s = this.side || 1; return new V3(-s * 0.45, 0, this.line - 0.12); }
+  // the slingshot's stand: on the frame-hand side, raised or lowered with the player's height (fitY) for an easy reach
+  standLocal() { const s = this.side || 1; return new V3(-s * 0.45, this.fitY || 0, this.line - 0.12); }
 
   setup() {
     this.items.forEach((it, i) => { it.index = i; });
-    this.stand.position.copy(this.standLocal()); this.stand.updateMatrixWorld(true);
+    // the stand stays on the ground and grows or shrinks (its cradle at 0.78 m tracks the fit), the slingshot just above
+    const sp = this.standLocal();
+    this.stand.position.set(sp.x, 0, sp.z); this.stand.scale.y = (0.78 + sp.y) / 0.78; this.stand.updateMatrixWorld(true);
     this.sling.rest(this.slotPos(0, this.items.length), this.restQuat());
     this.loaded = null; this.loadHand = null; this.lastDraw = 0;
     this.t0 = this.game.phys.time;
@@ -236,6 +247,10 @@ export default class SlingshotGallery extends Booth {
   busy() { return this.tins.some(t => t.moving()); }
 
   // ------------------------------------------------------------------ every frame: hold, load, draw, release
+  // Before the base works out where held things go this frame: the frame turns with the controller's pointing ray. Set
+  // once per frame, so the drawn slingshot, its bands, the loaded ball and the shot all use the very same pose.
+  _hands(now) { this._aimSling(); super._hands(now); this._aimSling(); }
+  _aimSling() { const s = this.sling; if (s?.hand) aimRel(this.game, s.hand, s.holdQuat); }
   slingPose() {
     const s = this.sling;
     if (s.state === 'held') return { p: s.to.p.clone(), q: s.to.q.clone() };

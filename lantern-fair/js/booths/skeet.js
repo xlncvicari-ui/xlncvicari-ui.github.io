@@ -26,7 +26,10 @@ const V_SHOT = 30, DRAG = 0.012, G = 9.81;               // pellet muzzle speed 
 const PR = 0.008, PELLETS = 5, SPREAD = 0.019;          // pellet radius, pellets per shot, cross pattern half-angle (rad)
 const ZERO_D = 4.8;                                     // the rifle is zeroed here (m)
 const POOL = 40, LIFE = 0.9;                            // pellets alive at once, how long a pellet flies (s)
-const GUN_PITCH = -0.3;                                 // the barrel sits tipped down from the grip's forward axis
+// Held like a real pistol: the barrel points exactly along the controller's pointing ray (the line Quest draws from the
+// front of the controller, the way people point). The grip pose is tipped up along the handle, so a fixed pitch from it
+// (the old -0.3 rad) never quite matched. Off the headset (tests, desktop) the grip is the pointing ray.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const MUZZLE = new V3(0, 0.05, -0.43);                  // in the rifle's own frame (barrel along -z)
 const FORE = new V3(0, 0.025, -0.24);                   // the fore-end, where a steadying hand goes
 const FORE_R = 0.12;
@@ -182,7 +185,7 @@ export default class LanternSkeet extends Booth {
       { type: 'box', hx: 0.018, hy: 0.045, hz: 0.02, pos: new V3(0, -0.03, 0.012) },
       { type: 'box', hx: 0.02, hy: 0.03, hz: 0.12, pos: new V3(0, 0.035, 0.05) },
     ], { mat: 'wood', mass: 0.6 });
-    const gun = this.item(t, { kind: 'rifle', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [GUN_PITCH, 0, 0], radius: 0.12 });
+    const gun = this.item(t, { kind: 'rifle', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.12 });
     // two foam shells on the side show what's loaded
     this.shellMeshes = [0, 1, 2].map(i => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.035, 8).rotateX(Math.PI / 2), this.game.material(p.accent, 'gloss'));
@@ -309,6 +312,9 @@ export default class LanternSkeet extends Booth {
     this.log.push({ ev: 'lost', li: l.li, gold: this.isGold(l), t: this.turnTime });
   }
 
+  // every frame, before the hands are read and again after a fresh pick-up: the barrel follows the pointing ray
+  _hands(now) { this._aimHold(); super._hands(now); this._aimHold(); }
+  _aimHold() { const g = this.gun; if (g?.hand && (g.state === 'held' || g.state === 'fetch')) aimRel(this.game, g.hand, g.holdQuat); }
   // ------------------------------------------------------------------ per frame: calling, firing, the rhythm
   tick(dt) {
     const g = this.gun, h = g.hand, gt = this.galleryTime();
@@ -447,7 +453,7 @@ export default class LanternSkeet extends Booth {
       hold: bySkill(skill, [0.5, 0.36, 0.26]), shake: bySkill(skill, [0.008, 0.004, 0.0015]), call: skill >= 0.45,
     };
     const handAt = this.kit.toWorld([sx * 0.12, 1.4, this.line - 0.3]);
-    const holdInv = new Q().setFromAxisAngle(AX, GUN_PITCH).invert();
+    const holdInv = new Q();                               // the barrel is the pointing ray (see aimRel)
     await d.grab(gs, this.gun, handAt);
     while (alive() && this.phase !== 'end') {
       if (this.phase === 'wait') {

@@ -17,9 +17,9 @@
     ],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.funprojects.lanternfair",
+      "package_name": "com.funprojects.kinlingclash",
       "sha256_cert_fingerprints": [
-        "FA:11:25:09:1B:34:A0:29:D2:27:A1:CE:84:31:CE:E9:4B:40:48:E4:B8:05:72:F6:24:64:BE:4F:FC:F4:BB:1C"
+        "72:41:28:12:83:73:42:60:85:35:B1:FA:04:45:68:96:3C:2F:7A:B4:E3:7F:1C:D2:48:78:09:2A:37:7E:8A:C5"
       ]
     }
   },
@@ -29,9 +29,9 @@
     ],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.funprojects.kinlingclash",
+      "package_name": "com.funprojects.lanternfair",
       "sha256_cert_fingerprints": [
-        "72:41:28:12:83:73:42:60:85:35:B1:FA:04:45:68:96:3C:2F:7A:B4:E3:7F:1C:D2:48:78:09:2A:37:7E:8A:C5"
+        "FA:11:25:09:1B:34:A0:29:D2:27:A1:CE:84:31:CE:E9:4B:40:48:E4:B8:05:72:F6:24:64:BE:4F:FC:F4:BB:1C"
       ]
     }
   }

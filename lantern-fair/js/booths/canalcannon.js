@@ -30,6 +30,7 @@ const MUZ = 0.5;                                          // nozzle tip, from th
 const TILLER = 0.5, BETA = 0.32, GRIP_W = 0.14;           // handle bar distance behind the swivel, its angle up, grip spacing
 const HANDLE = new V3(0, TILLER * Math.sin(BETA), TILLER * Math.cos(BETA));   // centre of the handle bar (barrel frame)
 const YAW_MAX = 0.55, PITCH_MIN = -0.55, PITCH_MAX = 0.5; // aim limits (rad)
+const LIFT_MIN = -0.08, LIFT_MAX = 0.1;                   // the handle bar rises or drops this much to fit the player (m)
 const GRAB_R = 0.12;                                      // how close a hand must be to a grip to take it
 const V_WATER = 7.2, RATE = 70, SPREAD = 0.012;           // m/s, droplets per second, cone half-width (rad)
 const POOL = 130, DROP_R = 0.009;
@@ -227,10 +228,19 @@ export default class CanalCannons extends Booth {
       ...[-1, 1].map(s => ({ geom: new THREE.CylinderGeometry(0.022, 0.022, 0.02, 12), color: p.dark, pos: [s * 0.088, 0.02, 0], rot: [0, 0, Math.PI / 2] })),
     ]), this.game.material(0, 'vertex')));
     this.barrelG = new THREE.Group(); this.yokeG.add(this.barrelG);
-    // a brass monitor: a fat body, a tapering nozzle with rings, a flared lip shaped like a lily, the handle arms and bar
+    this.H = HANDLE.clone(); this.beta = BETA; this.lift = 0;
+    this.barrelMesh = new THREE.Mesh(this.barrelGeo(this.H), this.game.material(0, 'vertex'));
+    this.barrelG.add(this.barrelMesh);
+    // a hose down the balustrade into the canal
+    k.cyl(0.025, 0.025, 0.9, [0.12, 0.55, -0.8], p.dark, { seg: 8 });
+  }
+  // a brass monitor: a fat body, a tapering nozzle with rings, a flared lip shaped like a lily, the handle arms and bar
+  // (the handle bar's centre at H in the barrel's frame; rebuilt when the handles are lifted for a new player)
+  barrelGeo(H) {
+    const p = this.pal;
     const lathe = new THREE.LatheGeometry([[0.001, -0.12], [0.05, -0.12], [0.065, -0.08], [0.07, 0.04], [0.055, 0.1], [0.035, 0.36], [0.03, 0.44], [0.04, 0.47], [0.048, MUZ], [0.016, MUZ], [0.016, MUZ - 0.01]].map(([r, y]) => new THREE.Vector2(r, y)), 20);
     lathe.rotateX(-Math.PI / 2);
-    const H = HANDLE, armA = new V3(0, 0.03, 0.08), parts = [
+    const armA = new V3(0, 0.03, 0.08), parts = [
       { geom: lathe, color: p.gold },
       ...[0.05, 0.2, 0.33].map(z => ({ geom: new THREE.TorusGeometry(z < 0.1 ? 0.068 : 0.04, 0.006, 5, 20), color: p.cloth1, pos: [0, 0, -z] })),
       { geom: new THREE.SphereGeometry(0.03, 12, 8), color: p.gold, pos: [0, 0, 0.13] },
@@ -246,9 +256,19 @@ export default class CanalCannons extends Booth {
       parts.push({ geom: new THREE.SphereGeometry(0.024, 10, 8), color: p.gold, pos: [s * GRIP_W, H.y, H.z + 0.07] });
     }
     parts.push({ geom: new THREE.CylinderGeometry(0.011, 0.011, 2 * GRIP_W, 8), color: p.gold, pos: [0, H.y, H.z - 0.04], rot: [0, 0, Math.PI / 2] });
-    this.barrelG.add(new THREE.Mesh(merged(parts), this.game.material(0, 'vertex')));
-    // a hose down the balustrade into the canal
-    k.cyl(0.025, 0.025, 0.9, [0.12, 0.55, -0.8], p.dark, { seg: 8 });
+    return merged(parts);
+  }
+  // Fit the handles to the player: a little higher for a tall adult, a little lower for a small one. Only the handle bar
+  // moves (the nozzle and the canal stay put, so the shots are the same for everyone).
+  fitHandles() {
+    const lift = clamp(this.fitY || 0, LIFT_MIN, LIFT_MAX);
+    if (Math.abs(lift - this.lift) < 0.005) return;
+    this.lift = lift;
+    this.H = HANDLE.clone().add(new V3(0, lift, 0));
+    this.beta = Math.atan2(this.H.y, this.H.z);
+    const old = this.barrelMesh.geometry;
+    this.barrelMesh.geometry = this.barrelGeo(this.H);
+    old.dispose();
   }
 
   // ------------------------------------------------------------------ the floating targets (instanced per kind)
@@ -347,7 +367,8 @@ export default class CanalCannons extends Booth {
 
   setup() {
     this.turnId = (this.turnId || 0) + 1;
-    this.go = -1; this.ended = false; this.beats = 0; this.holds = [];
+    this.fitHandles();
+    this.go = -1; this.ended = false; this.beats = 0; this.holds = []; this.holdKey = ''; this.off = { y: 0, p: 0 };
     this.yaw = this.tYaw = 0; this.pitch = this.tPitch = 0.05;
     for (const d of this.drops) d.on = false;
     for (const t of this.tg) { t.soak = 0; t.wetT = -9; t.done = -1; t.wob = 0; t.vis = false; t.cur.set(0, -5, t.z); }
@@ -361,10 +382,11 @@ export default class CanalCannons extends Booth {
 
   // ------------------------------------------------------------------ aiming
   barrel(yaw = this.yaw, pitch = this.pitch) { const d = dirOf(yaw, pitch); return { dir: d, muzzle: PIVOT.clone().addScaledVector(d, MUZ) }; }
-  gripAt(s, yaw = this.yaw, pitch = this.pitch) { return HANDLE.clone().add(new V3(s * GRIP_W, 0, 0)).applyQuaternion(aimQ(yaw, pitch)).add(PIVOT); }
-  anglesFor(c) {
+  gripAt(s, yaw = this.yaw, pitch = this.pitch) { return this.H.clone().add(new V3(s * GRIP_W, 0, 0)).applyQuaternion(aimQ(yaw, pitch)).add(PIVOT); }
+  // the angles that put the handle bar's centre at c (booth-local), before the grab offset and the limits
+  anglesRaw(c) {
     const w = c.clone().sub(PIVOT).normalize();
-    return { yaw: clamp(Math.atan2(-w.x, w.z), -YAW_MAX, YAW_MAX), pitch: clamp(BETA - Math.asin(clamp(w.y, -1, 1)), PITCH_MIN, PITCH_MAX) };
+    return { yaw: Math.atan2(-w.x, w.z), pitch: this.beta - Math.asin(clamp(w.y, -1, 1)) };
   }
   poseCannon() { this.yokeG.rotation.set(0, -this.yaw, 0); this.barrelG.rotation.set(this.pitch, 0, 0); }
 
@@ -391,9 +413,13 @@ export default class CanalCannons extends Booth {
       // every hand on the bar pulls the bar's centre to where it holds; the cannon follows the average
       const q = aimQ(this.yaw, this.pitch), c = new V3();
       for (const x of this.holds) c.add(this.kit.toLocal(x.hand.holdPoint()).sub(new V3(x.s * GRIP_W, 0, 0).applyQuaternion(q)));
-      const a = this.anglesFor(c.divideScalar(this.holds.length));
-      this.tYaw = a.yaw; this.tPitch = a.pitch;
-    }
+      const a = this.anglesRaw(c.divideScalar(this.holds.length));
+      // whenever a hand takes or lets go, the cannon keeps the angle it has (no jump when a hand is a little off its
+      // grip); from then on it turns exactly as much as the hands turn the bar
+      const key = this.holds.map(x => x.s).join();
+      if (key !== this.holdKey) { this.holdKey = key; this.off = { y: a.yaw - this.yaw, p: a.pitch - this.pitch }; }
+      this.tYaw = clamp(a.yaw - this.off.y, -YAW_MAX, YAW_MAX); this.tPitch = clamp(a.pitch - this.off.p, PITCH_MIN, PITCH_MAX);
+    } else this.holdKey = '';
     const k = 1 - Math.exp(-dt * 16), py = this.yaw, pp = this.pitch;
     this.yaw += (this.tYaw - this.yaw) * k; this.pitch += (this.tPitch - this.pitch) * k;
     if (this.holds.length && Math.abs(this.yaw - py) + Math.abs(this.pitch - pp) > 0.004 && Math.floor(this.turnTime * 12) !== this._tk) { this._tk = Math.floor(this.turnTime * 12); for (const x of this.holds) x.hand.pulse(0.05, 8); }
@@ -411,9 +437,9 @@ export default class CanalCannons extends Booth {
       if (s > 0 && left <= 5 && left > 0 && left !== this._last) { this._last = left; this.game.audio?.play('tick', { pos: this.kit.toWorld([0, 1.6, -1]), strength: 0.4 }); }
       if (s >= ROUND && !this.ended) this.endRound();
     }
-    this.drawTargets(); this.drawDrops();
   }
-  idleTick() { this.drawTargets(); this.drawDrops(); }
+  // the water and the boats are drawn once a frame after physics has moved them, so the stream leaves the nozzle you see
+  afterPhysics() { super.afterPhysics(); this.drawTargets(); this.drawDrops(); }
   spraying() {
     if (!this.running()) return false;
     for (const x of this.holds) { const other = x.btn === 'grip' ? 'trigger' : 'grip'; if (x.hand[other] > 0.5) return x.hand; }

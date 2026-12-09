@@ -28,7 +28,10 @@ const ROUND = 40;
 const V_BOLT = 30, RANGE = 9, BOLT_L = 0.3, BOLTS = 8;   // bolt speed (m/s), how far it flies, drawn length, pool
 const RECHARGE = 0.26;                                   // coil recharge after a shot (s)
 const HEAT_SHOT = 0.3, COOL = 0.34, VENT = 1.5, VENT_TO = 0.35;   // heat per shot, cooling per second, vent time, heat after
-const GUN_PITCH = -0.3;                                  // the barrel tips down from the grip's forward axis (like the cork gun)
+// Held like a real pistol: the barrel points exactly along the controller's pointing ray (the line Quest draws from the
+// front of the controller, the way people point). The grip pose is tipped up along the handle, so a fixed pitch from it
+// (the old -0.3 rad) never quite matched. Off the headset (tests, desktop) the grip is the pointing ray.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const MUZZLE = new V3(0, 0.04, -0.25);                   // in the pistol's own frame (barrel along -z)
 const HIT_PAD = 0.018;                                   // a toy gallery: a bolt this close to a rock's skin still counts
 const CURVE = 0.8;                                       // points = 99 x (raw / par) ^ CURVE: the first hits count a bit more
@@ -223,7 +226,7 @@ export default class MeteorBlaster extends Booth {
       { type: 'box', hx: 0.017, hy: 0.05, hz: 0.022, pos: new V3(0, -0.035, 0.016) },
       { type: 'box', hx: 0.026, hy: 0.026, hz: 0.12, pos: new V3(0, 0.04, -0.09) },
     ], { mat: 'metal', mass: 0.4 });
-    const gun = this.item(t, { kind: 'raygun', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [GUN_PITCH, 0, 0], radius: 0.1 });
+    const gun = this.item(t, { kind: 'raygun', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.1 });
     // the coil: glowing rings round the body; their colour is the heat gauge
     this.coilMat = new THREE.MeshBasicMaterial({ color: this.pal.accent });
     const rings = [];
@@ -447,6 +450,9 @@ export default class MeteorBlaster extends Booth {
     this.crack(pc, atL);
   }
 
+  // every frame, before the hands are read and again after a fresh pick-up: the barrel follows the pointing ray
+  _hands(now) { this._aimHold(); super._hands(now); this._aimHold(); }
+  _aimHold() { const g = this.gun; if (g?.hand && (g.state === 'held' || g.state === 'fetch')) aimRel(this.game, g.hand, g.holdQuat); }
   // ------------------------------------------------------------------ per frame: holding, firing, heat, the clock
   tick(dt) {
     const g = this.gun, h = g.hand, play = this.state === 'play';
@@ -486,9 +492,8 @@ export default class MeteorBlaster extends Booth {
       }
     }
     this.show();
-    this.draw();
   }
-  idleTick(dt) { if (this.kick > 0) this.kick = Math.max(0, this.kick - dt * 7); this.show(); this.draw(); }
+  idleTick(dt) { if (this.kick > 0) this.kick = Math.max(0, this.kick - dt * 7); this.show(); }
 
   ready() { return this.vent <= 0 && this.recharge <= 0; }
   fire(h) {
@@ -548,6 +553,7 @@ export default class MeteorBlaster extends Booth {
   }
   afterPhysics() {
     super.afterPhysics();
+    this.draw();   // rocks and bolts where this frame's physics steps (and hit tests) left them, not a frame behind
     const g = this.gun;
     if (g.state === 'held' && this.kick > 0) {
       const k = this.kick * this.kick;
@@ -632,7 +638,7 @@ export default class MeteorBlaster extends Booth {
       lapse: bySkill(skill, [0.22, 0.08, 0.02]),
     };
     const handAt = this.kit.toWorld([sx * 0.1, 1.38, this.line - 0.36]);
-    const holdInv = new Q().setFromAxisAngle(AX, GUN_PITCH).invert();
+    const holdInv = new Q();                               // the barrel is the pointing ray (see aimRel)
     await d.grab(gs, this.gun, handAt);
     const seesComet = rnd() < P.comet;
     let cometTries = 0, last = null;

@@ -232,6 +232,7 @@ export class Rig {
     this.body.setTranslation({ x: head.x, y: 1.04, z: head.z });
     this.cc.computeColliderMovement(this.body, { x: move.x, y: 0, z: move.z }, undefined, groups(G.PLAYER, G.STATIC));
     const m = this.cc.computedMovement();
+    if (m.x * m.x + m.z * m.z < 1e-7) return;   // a tiny push-back from a counter you're leaning on: ignore it, so the view never trembles
     const next = new V3(head.x + m.x, 0, head.z + m.z);
     if (this.game.walkable?.(next) === false) return;
     this.group.position.x += m.x; this.group.position.z += m.z;

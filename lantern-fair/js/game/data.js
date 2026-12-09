@@ -27,7 +27,7 @@ export const COMFORT = {
 export const DEFAULT_SETTINGS = {
   line: 'regular',               // junior | regular | pro (where you stand)
   assist: 'off',                 // off | gentle | helper (aim helper; off by default since 2026-12-07: throws go where your hand sends them)
-  hand: 'right',                 // throwing hand
+  hand: 'auto',                  // throwing hand: 'auto' (learns from the hand you throw with), 'left' or 'right'
   height: 'auto',                // 'auto' (short players and seated players are lifted to see over the counters) or an index into COMFORT.HEIGHT_BOOST
   move: 'walk',                  // 'walk' (left stick walks, right stick turns and teleports) or 'teleport' (teleport and snap turn only)
   snap: 45,

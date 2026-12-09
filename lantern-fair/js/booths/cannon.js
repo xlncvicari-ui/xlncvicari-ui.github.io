@@ -31,6 +31,7 @@ const MUZ = 0.33, BORE = 0.047, BALL_R = 0.042, BALL_M = 0.5;
 const V_BALL = 9.2;                                      // every shot leaves at this speed (m/s)
 const TILLER = 0.24, BETA = 0.45;                        // handle distance from the pivot, its angle up from the barrel axis
 const HANDLE = new V3(0, TILLER * Math.sin(BETA), TILLER * Math.cos(BETA));   // in the barrel's frame (barrel along -z)
+const LIFT_MIN = -0.05, LIFT_MAX = 0.12;                 // the tiller handle rises or drops this much to fit the player (m)
 const YAW_MAX = 0.2, PITCH_MIN = 0.04, PITCH_MAX = 1.0;  // aim limits (rad)
 const GRAB_TILLER = 0.12, LOAD_R = 0.1, YANK = 0.13;     // grab reach, how close the ball must come to the muzzle, lanyard pull
 const MOVED = 0.1, TIPPED = 40;                          // a piece is knocked off its place (m, degrees)
@@ -118,18 +119,9 @@ export default class CannonCastle extends Booth {
     this.barrelG = new THREE.Group(); this.yokeG.add(this.barrelG);
     const lathe = new THREE.LatheGeometry([[0.001, -0.1], [0.04, -0.1], [0.058, -0.085], [0.07, -0.06], [0.07, 0.0], [0.064, 0.025], [0.06, 0.26], [0.067, 0.28], [0.069, 0.315], [0.06, MUZ], [BORE, MUZ], [BORE, MUZ - 0.012]].map(([r, y]) => new THREE.Vector2(r, y)), 22);
     lathe.rotateX(-Math.PI / 2);
-    const H = HANDLE, armA = new V3(0, 0.035, 0.06), armB = H.clone().add(new V3(0, -0.01, -0.02)), arm = armB.clone().sub(armA);
-    this.barrelMesh = new THREE.Mesh(merged([
-      { geom: lathe, color: p.gold },
-      { geom: new THREE.CircleGeometry(BORE, 16), color: p.dark, pos: [0, 0, -MUZ + 0.011], rot: [0, Math.PI, 0] },
-      ...[-0.03, 0.12, 0.27].map(z => ({ geom: new THREE.TorusGeometry(0.067, 0.006, 5, 22), color: p.dark, pos: [0, 0, -z - 0.005] })),
-      { geom: new THREE.SphereGeometry(0.026, 12, 8), color: p.gold, pos: [0, 0, 0.125] },
-      { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.2, 10), color: p.dark, rot: [0, 0, Math.PI / 2] },
-      { geom: new THREE.CylinderGeometry(0.012, 0.012, 0.012, 8), color: p.dark, pos: [0, 0.07, 0.02] },
-      { geom: new THREE.CylinderGeometry(0.013, 0.015, arm.length(), 8), color: p.wood, pos: armA.clone().add(armB).multiplyScalar(0.5).toArray(), rot: [Math.atan2(arm.z, arm.y), 0, 0] },
-      { geom: new THREE.CylinderGeometry(0.022, 0.022, 0.12, 12), color: p.cloth1, pos: H.toArray(), rot: [0, 0, Math.PI / 2] },
-      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.025, 10, 8), color: p.gold, pos: [s * 0.065, H.y, H.z] })),
-    ]), this.game.material(0, 'vertex'));
+    this.lathe = lathe;
+    this.H = HANDLE.clone(); this.beta = BETA; this.lift = 0;
+    this.barrelMesh = new THREE.Mesh(this.barrelGeo(this.H), this.game.material(0, 'vertex'));
     this.barrelG.add(this.barrelMesh);
     // the lanyard: a cord from the yoke to a wooden toggle that hangs on the side away from the ball bucket
     this.cordMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 5).translate(0, 0.5, 0), this.game.material(p.cream, 'matte'));
@@ -138,6 +130,33 @@ export default class CannonCastle extends Booth {
       ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.018, 8, 6), color: p.gold, pos: [s * 0.04, 0, 0] })),
     ]), this.game.material(0, 'vertex'));
     this.root.add(this.cordMesh); this.root.add(this.toggleMesh);
+  }
+  // the barrel with its tiller (handle at H in the barrel's frame): rebuilt when the handle is lifted for a new player
+  barrelGeo(H) {
+    const p = this.pal, armA = new V3(0, 0.035, 0.06), armB = H.clone().add(new V3(0, -0.01, -0.02)), arm = armB.clone().sub(armA);
+    return merged([
+      { geom: this.lathe.clone(), color: p.gold },
+      { geom: new THREE.CircleGeometry(BORE, 16), color: p.dark, pos: [0, 0, -MUZ + 0.011], rot: [0, Math.PI, 0] },
+      ...[-0.03, 0.12, 0.27].map(z => ({ geom: new THREE.TorusGeometry(0.067, 0.006, 5, 22), color: p.dark, pos: [0, 0, -z - 0.005] })),
+      { geom: new THREE.SphereGeometry(0.026, 12, 8), color: p.gold, pos: [0, 0, 0.125] },
+      { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.2, 10), color: p.dark, rot: [0, 0, Math.PI / 2] },
+      { geom: new THREE.CylinderGeometry(0.012, 0.012, 0.012, 8), color: p.dark, pos: [0, 0.07, 0.02] },
+      { geom: new THREE.CylinderGeometry(0.013, 0.015, arm.length(), 8), color: p.wood, pos: armA.clone().add(armB).multiplyScalar(0.5).toArray(), rot: [Math.atan2(arm.z, arm.y), 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.022, 0.022, 0.12, 12), color: p.cloth1, pos: H.toArray(), rot: [0, 0, Math.PI / 2] },
+      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.025, 10, 8), color: p.gold, pos: [s * 0.065, H.y, H.z] })),
+    ]);
+  }
+  // Fit the tiller to the player: a tall adult gets the handle a little higher, a small one a little lower. Only the
+  // handle moves (the cannon, its muzzle and the castle stay put, so every player gets the same shots).
+  fitHandle() {
+    const lift = clamp(this.fitY || 0, LIFT_MIN, LIFT_MAX);
+    if (Math.abs(lift - this.lift) < 0.005) return;
+    this.lift = lift;
+    this.H = HANDLE.clone().add(new V3(0, lift, 0));
+    this.beta = Math.atan2(this.H.y, this.H.z);
+    const old = this.barrelMesh.geometry;
+    this.barrelMesh.geometry = this.barrelGeo(this.H);
+    old.dispose();
   }
 
   // ------------------------------------------------------------------ the water, the island, the keep, the wall, the ship
@@ -330,7 +349,8 @@ export default class CannonCastle extends Booth {
 
   setup() {
     this.turnId = (this.turnId || 0) + 1;
-    this.loadedBall = null; this.tiller = null; this.yank = null; this.recoil = 0;
+    this.fitHandle();
+    this.loadedBall = null; this.tiller = null; this.yank = null; this.recoil = 0; this.fireHand = null;
     this.yaw = this.tYaw = 0; this.pitch = this.tPitch = 0.3;
     this.downBefore = new Set(); this.overBefore = new Set(); this.towersDown = new Set();
     this.goldAtShot2 = false; this.hits = []; this.lastShot = -9; this.carry = !!this.L.ship;
@@ -348,13 +368,14 @@ export default class CannonCastle extends Booth {
     const d = dirOf(yaw, pitch);
     return { dir: d, muzzle: PIVOT.clone().addScaledVector(d, MUZ - this.recoil * 0.06), q: aimQ(yaw, pitch) };
   }
-  handleAt(yaw = this.yaw, pitch = this.pitch) { return HANDLE.clone().applyQuaternion(aimQ(yaw, pitch)).add(PIVOT); }
-  toggleRest() { const s = -(this.side || 1); return PIVOT.clone().add(new V3(s * 0.13, -0.2, 0.05).applyAxisAngle(AY, -this.yaw)); }
-  // from a hand position (booth-local) on the tiller to the angles it sets
-  anglesFor(handL) {
+  handleAt(yaw = this.yaw, pitch = this.pitch) { return this.H.clone().applyQuaternion(aimQ(yaw, pitch)).add(PIVOT); }
+  toggleRest() { const s = -(this.side || 1); return PIVOT.clone().add(new V3(s * 0.13, -0.2 + Math.max(0, this.lift || 0), 0.05).applyAxisAngle(AY, -this.yaw)); }
+  // from a hand position (booth-local) on the tiller to the angles it sets (raw: before the grab offset and the limits)
+  anglesRaw(handL) {
     const w = handL.clone().sub(PIVOT).normalize();
-    return { yaw: clamp(Math.atan2(-w.x, w.z), -YAW_MAX, YAW_MAX), pitch: clamp(BETA - Math.asin(clamp(w.y, -1, 1)), PITCH_MIN, PITCH_MAX) };
+    return { yaw: Math.atan2(-w.x, w.z), pitch: this.beta - Math.asin(clamp(w.y, -1, 1)) };
   }
+  anglesFor(handL) { const a = this.anglesRaw(handL); return { yaw: clamp(a.yaw, -YAW_MAX, YAW_MAX), pitch: clamp(a.pitch, PITCH_MIN, PITCH_MAX) }; }
   poseCannon() {
     this.yokeG.rotation.set(0, -this.yaw, 0);
     this.barrelG.rotation.set(this.pitch, 0, 0);
@@ -440,23 +461,29 @@ export default class CannonCastle extends Booth {
       const btn = h.down('grip') ? 'grip' : h.down('trigger') ? 'trigger' : null;
       if (!btn || this.tiller?.hand === h || this.yank?.hand === h) continue;
       const hp = h.holdPoint();
-      if (!this.tiller && hp.distanceTo(handleW) < GRAB_TILLER) { this.tiller = { hand: h, btn }; h.pulse(0.35, 25); this.game.audio?.play('pick', { pos: handleW }); }
+      if (!this.tiller && hp.distanceTo(handleW) < GRAB_TILLER) {
+        // the cannon keeps the angle it has when you take the handle (no jump when your hand is a little off the grip);
+        // from then on it turns by exactly as much as your hand turns the tiller
+        const a = this.anglesRaw(this.kit.toLocal(hp));
+        this.tiller = { hand: h, btn, dy: a.yaw - this.yaw, dp: a.pitch - this.pitch };
+        h.pulse(0.35, 25); this.game.audio?.play('pick', { pos: handleW });
+      }
       else if (!this.yank && hp.distanceTo(toggleW) < 0.1) { this.yank = { hand: h, btn, from: hp.clone(), fired: false }; h.pulse(0.3, 20); }
     }
     if (this.tiller) {
       const h = this.tiller.hand;
       if (h.up(this.tiller.btn) || !h.connected || h.held || !play) this.tiller = null;
       else {
-        const a = this.anglesFor(this.kit.toLocal(h.holdPoint()));
-        this.tYaw = a.yaw; this.tPitch = a.pitch;
+        const a = this.anglesRaw(this.kit.toLocal(h.holdPoint()));
+        this.tYaw = clamp(a.yaw - this.tiller.dy, -YAW_MAX, YAW_MAX); this.tPitch = clamp(a.pitch - this.tiller.dp, PITCH_MIN, PITCH_MAX);
         // the other button on the tiller hand fires
-        if (h.down(this.tiller.btn === 'grip' ? 'trigger' : 'grip')) this.fire(h);
+        if (h.down(this.tiller.btn === 'grip' ? 'trigger' : 'grip')) this.fireHand = h;
       }
     }
     if (this.yank) {
       const h = this.yank.hand;
       if (h.up(this.yank.btn) || !h.connected || !play) this.yank = null;
-      else if (!this.yank.fired && h.holdPoint().distanceTo(toggleW) > YANK) { this.yank.fired = true; this.fire(h); }
+      else if (!this.yank.fired && h.holdPoint().distanceTo(toggleW) > YANK) { this.yank.fired = true; this.fireHand = h; }
     }
     // the cannon follows the hand smoothly (heavy, well-greased)
     const k = 1 - Math.exp(-dt * 14);
@@ -464,6 +491,8 @@ export default class CannonCastle extends Booth {
     this.yaw += (this.tYaw - this.yaw) * k; this.pitch += (this.tPitch - this.pitch) * k;
     if (this.tiller && Math.abs(this.yaw - prevY) + Math.abs(this.pitch - prevP) > 0.004 && Math.floor(this.turnTime * 12) !== this._tickT) { this._tickT = Math.floor(this.turnTime * 12); this.tiller.hand.pulse(0.06, 8); }
     this.poseCannon();
+    // fire after this frame's aim is set, so the ball leaves along exactly the barrel you see
+    if (this.fireHand) { const fh = this.fireHand; this.fireHand = null; if (play) this.fire(fh); }
     // the loaded ball rolls down the bore to the breech
     if (this.loadedBall) {
       this.loadT = Math.min(1, (this.loadT || 0) + dt / 0.25);

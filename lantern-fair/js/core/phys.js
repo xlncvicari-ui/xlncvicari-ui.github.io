@@ -59,6 +59,8 @@ export class Phys {
     this.acc += Math.min(dt, 0.1);
     let n = 0;
     while (this.acc >= STEP && n < MAX_STEPS) {
+      // just before the last step of this frame, remember where everything was, so drawing can blend between the two
+      if (this.acc < 2 * STEP || n === MAX_STEPS - 1) this._remember();
       for (const f of this.preStep) f(STEP, this.time);
       this.world.step(this.events);
       this.time += STEP;
@@ -76,12 +78,31 @@ export class Phys {
     return n;
   }
 
+  // Smooth drawing (2026-12-09, owner: things felt "spastic, like an earthquake"). Physics runs 120 steps a second and
+  // the headset draws 72 frames, so a frame gets one step or two in an uneven rhythm; drawn straight from the physics,
+  // moving things lurch. Instead each moving thing is drawn blended between its last two steps by how far the clock is
+  // into the next one: even motion every frame, at most one step (8 ms) behind. A jump (a reset, a teleport to the tray)
+  // is drawn at once, not slid.
+  _remember() {
+    for (const l of this.links) {
+      const b = l.body; if (b.isFixed?.()) { l.prev = null; continue; }
+      const t = b.translation(), r = b.rotation();
+      (l.prev ||= { p: new V3(), q: new Q(), ok: false }).p.set(t.x, t.y, t.z); l.prev.q.set(r.x, r.y, r.z, r.w); l.prev.ok = true;
+    }
+  }
   sync() {
+    const a = Math.max(0, Math.min(1, this.acc / STEP));
     for (const l of this.links) {
       if (l.body.userData?.owner?.remote) continue;   // someone else is playing this booth online: their headset moves it
       const t = l.body.translation(), r = l.body.rotation();
       l.obj.position.set(t.x, t.y, t.z);
       l.obj.quaternion.set(r.x, r.y, r.z, r.w);
+      const pv = l.prev;
+      if (pv?.ok && a < 1 && pv.p.distanceToSquared(l.obj.position) < 0.09) {
+        // the newest step is drawn a fraction (1 - a) back toward the step before it
+        l.obj.position.lerp(pv.p, 1 - a); l.obj.quaternion.slerp(pv.q, 1 - a);
+      }
+      if (pv) pv.ok = false;
     }
   }
 

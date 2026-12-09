@@ -27,7 +27,10 @@ import { assist } from '../core/throw.js';
 const V_SHOT = 26, DRAG = 0.01, G = 9.81, PR = 0.006;     // rubber pellet: speed (m/s), drag (1/m), radius
 const ZERO_D = 3.5;                                      // the barrel is zeroed here (m)
 const POOL = 10, LIFE = 0.7;
-const GUN_PITCH = -0.3;                                  // the barrel sits tipped down from the grip's forward axis
+// Held like a real pistol: the barrel points exactly along the controller's pointing ray (the line Quest draws from the
+// front of the controller, the way people point). The grip pose is tipped up along the handle, so a fixed pitch from it
+// (the old -0.3 rad) never quite matched. Off the headset (tests, desktop) the grip is the pointing ray.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const MUZZLE = new V3(0, 0.045, -0.19);                  // in the gun's own frame (barrel along -z)
 const SHOTS = 6, AUTO_RELOAD = 1.5, RELOAD_T = 0.3, FLICK = 11;   // cylinder, auto reload (s), reload time, flick roll (rad/s)
 const ROUNDS = 3, HOLSTER_WAIT = 3.5, HOLSTER_R = 0.3, BETWEEN = 0.9;
@@ -256,7 +259,7 @@ export default class Quickdraw extends Booth {
       { type: 'box', hx: 0.016, hy: 0.048, hz: 0.02, pos: new V3(0, -0.03, 0.02) },
       { type: 'box', hx: 0.014, hy: 0.025, hz: 0.07, pos: new V3(0, 0.035, -0.06) },
     ], { mat: 'metal', mass: 0.4 });
-    const gun = this.item(t, { kind: 'sixshooter', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [GUN_PITCH, 0, 0], radius: 0.1 });
+    const gun = this.item(t, { kind: 'sixshooter', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.1 });
     // the cylinder turns a sixth for every shot and spins on a reload; the caps show the shots left; the hammer cocks
     const cylGeo = merged([
       { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.042, 12), color: p.red, rot: [Math.PI / 2, 0, 0] },
@@ -408,6 +411,9 @@ export default class Quickdraw extends Booth {
     this.log.push({ ev: 'miss', round: pe.round, t: this.turnTime });
   }
 
+  // every frame, before the hands are read and again after a fresh pick-up: the barrel follows the pointing ray
+  _hands(now) { this._aimHold(); super._hands(now); this._aimHold(); }
+  _aimHold() { const g = this.gun; if (g?.hand && (g.state === 'held' || g.state === 'fetch')) aimRel(this.game, g.hand, g.holdQuat); }
   // ------------------------------------------------------------------ per frame: the rounds, firing, reloading
   tick(dt) {
     const g = this.gun, h = g.hand, gt = this.galleryTime();
@@ -576,7 +582,7 @@ export default class Quickdraw extends Booth {
       shake: bySkill(skill, [0.006, 0.0035, 0.0012]), reload: skill >= 0.75 ? 'flick' : skill >= 0.45 ? 'thumb' : 'auto', holster: skill >= 0.45,
     };
     const handAt = this.kit.toWorld([sx * 0.1, 1.4, this.line - 0.35]);
-    const holdInv = new Q().setFromAxisAngle(AX, GUN_PITCH).invert();
+    const holdInv = new Q();                               // the barrel is the pointing ray (see aimRel)
     const gh = d.hand(gs);
     const nearHolster = () => this.slotPos().clone().add(new V3(0, 0.12, 0.05));
     await d.move(gs, nearHolster(), 0.4);

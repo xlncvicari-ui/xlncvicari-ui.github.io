@@ -17,6 +17,10 @@ const BACK_Z = -3.08, BACK_W = 2.6, BACK_Y0 = 0.5, BACK_Y1 = 2.3;   // the cloth
 const TIP = 0.078;                                 // tip distance in front of the dart's origin (local -Z)
 const STICK_MIN = 2.0;                             // m/s: slower than this and the dart just drops
 const SIZES = { B: [0.098, 10], M: [0.084, 18], S: [0.068, 28], G: [0.042, 30] };
+// The controller's pointing ray relative to its grip (2026-12-09 precision pass). A dart is held pointing where the
+// controller points (the grip pose runs along the handle, tilted up), so it leaves the hand nose-first along your aim.
+// The tests and the desktop have no separate ray (identity), so the bots and the PC controls behave as before.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const FLIGHT = 0.38;                               // how long a scripted dart takes to the board (s)
 // Classic Board, top row first (G = the gold balloon in the middle)
 const ROWS = ['BSMBMSB', 'MBSSBM', 'SMBGBMS', 'MBSSBM', 'BSMBMSB'];
@@ -336,6 +340,10 @@ export default class BalloonDarts extends Booth {
     if (this.balloonMesh.instanceColor) this.balloonMesh.instanceColor.needsUpdate = true;
   }
 
+  // each dart points along its hand's pointing ray: set when the base reads the hands (before a release, and again for
+  // one just picked up), so the drawn dart, its physics pose and its release all use the same pose this frame
+  _hands(now) { this._aimDarts(); super._hands(now); this._aimDarts(); }
+  _aimDarts() { for (const d of this.darts || []) if (d.hand && (d.state === 'held' || d.state === 'fetch')) aimRel(this.game, d.hand, d.holdQuat); }
   tick() { if (!this.spinning) this.drawBalloons(this.game.time || 0); }
   idleTick() { if (!this.spinning) this.drawBalloons(this.game.time || 0); }
 

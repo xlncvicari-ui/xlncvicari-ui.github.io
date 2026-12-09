@@ -139,10 +139,19 @@ export class Booth {
     this.player = player;
     const pl = player?.settings || {};
     this.line = this.lines[pl.line || 'regular'] ?? LINES.regular;
-    this.side = pl.hand === 'left' ? -1 : 1;
+    // which side: the Hand setting, or (Auto, the default) the hand this player last threw or fired with
+    this.side = (pl.hand === 'auto' || !pl.hand ? (player?.handSeen || 'right') : pl.hand) === 'left' ? -1 : 1;
+    // fit to the player (2026-12-09): their standing eye height above the ground (with Auto height's lift), and a
+    // gentle offset booths use to raise or lower things you aim, hold or reach for (a tall adult gets a little higher,
+    // a short one a little lower; clamped so the game's targets and balance never change)
+    this.eye = this.game.rig?.head ? Math.max(1.0, Math.min(2.1, this.game.rig.head().y - ((this.game.rig.group?.position.y ?? 0) - (this.game.rig.boost ?? 0)))) : 1.6;
+    if (!(this.eye > 0)) this.eye = 1.6;
+    this.fitY = Math.max(-0.18, Math.min(0.15, (this.eye - 1.6) * 0.5));
     this.points = 0; this.ace = false; this.detail = ''; this.used = 0; this.cleared = false; this.fouls = 0;
     this.turnTime = 0; this.timers = []; this.log = []; this.pending = [];
     this._placeTray(this.line, this.side);
+    this.tray.position.y = this.fitY;   // the tray sits at a comfortable reach for this player
+    this.tray.updateMatrixWorld(true);
     for (const h of this.game.input.hands) if (h.held?.booth === this) { h.held = null; h.holdBtn = null; }
     this.items.forEach((it, i) => { it.counted = false; it.foul = false; it.rest(this.slotPos(i, this.items.length), this.restQuat(it)); });
     for (const t of this.targets) t.reset();
@@ -244,6 +253,7 @@ export class Booth {
   }
 
   releaseItem(it, h, now) {
+    if (this.player && h?.side) this.player.handSeen = h.side;   // Hand: Auto learns which hand you throw with
     const res = it.release(now, this.player?.settings?.assist || 'off', this.aimTargets());
     it.counted = false;
     if (it.tool) { it.dropAt = this.turnTime; return; }

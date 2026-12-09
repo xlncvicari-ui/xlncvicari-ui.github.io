@@ -175,6 +175,13 @@ export default class MilkBottles extends Booth {
     this.detail = `${off} of ${all} bottles`;
   }
 
+  // A bottle that was still rocking when the last throw was judged can topple later. Once every bottle is off and nothing
+  // is in the air, score it then and end the turn (before, the turn waited for a throw at an empty stand; 2026-12-09).
+  tick() {
+    if (this.state !== 'play' || this.cleared || this.pending.length || this.items.some(i => i.state === 'flying')) return;
+    if (this.offCount < this.bottles.length && this.bottles.every(b => this.isOff(b)) && !this.busy()) this.afterThrow(null, this.used);
+  }
+
   aimTargets() { return this.stands.map(S => this.kit.toWorld([S.x, S.y + 0.13, S.z])); }
 
   async bot(d, skill, rnd) {

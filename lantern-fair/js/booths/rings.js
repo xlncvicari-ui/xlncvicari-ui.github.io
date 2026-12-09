@@ -5,12 +5,17 @@
 // Points: 32 a ringer (40 on the Grand Stairs; on the Cake Stand 28, and 38 on the top two tiers). ACE: a ringer on the gold bottle.
 // Layouts: 0 Bottle Sea (a packed 5 x 6 table, gold in the middle), 1 Cake Stand (a round four-tier stand of 65 bottles,
 // the gold one at the front of the third tier), 2 Grand Stairs (five tall steps of seven, gold near the right end of the middle step).
-import { V3 } from '../core/util.js';
+import { V3, Q } from '../core/util.js';
 import { Booth } from './base.js';
 
 const R = 0.06, TUBE = 0.007;                     // ring centre radius, tube radius (inside 10.6 cm: kinder than a real one)
 const NECK = 0.016, LIP = 0.019, BODY = 0.034;    // bottle radii
 const GAP = 0.085;                                // a packed sea of bottles: a ring that lands on the tops can still slide down a neck
+
+// The controller's pointing ray relative to its grip (2026-12-09 precision pass). The ring is held flat in the frame of
+// where the controller points (the grip pose runs along the tilted handle, which held it tipped up), so pointing the
+// controller level gives a level ring. The tests and the desktop have no separate ray (identity): unchanged there.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 
 const LAYOUTS = [
   { kind: 'grid', rows: 5, cols: 6, z0: -2.55, y0: 0.78, rise: 0.06, gold: [2, 3], pts: 32 },
@@ -97,6 +102,9 @@ export default class RingToss extends Booth {
   }
 
   setup() { this.ringers = new Set(); }
+  // set before and after the base reads the hands, so a release and a fresh pick-up both use this frame's pose
+  _hands(now) { this._aimRings(); super._hands(now); this._aimRings(); }
+  _aimRings() { for (const r of this.items) if (r.hand && (r.state === 'held' || r.state === 'fetch')) aimRel(this.game, r.hand, r.holdQuat); }
 
   // which neck (if any) this ring sits around
   ringerOf(item) {

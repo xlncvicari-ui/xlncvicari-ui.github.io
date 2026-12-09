@@ -37,7 +37,7 @@ export class Mirror {
   }
   _render(renderer, scene, viewCam) {
     const g = this.game, f = g.stats.frames;
-    if (this.last === f || this.busy) return;          // once a frame (both eyes see the same picture)
+    if (this.last === f || this.busy || this.off) return;   // off: the frame-rate keeper needs the time          // once a frame (both eyes see the same picture)
     this.last = f;
     const E = g.rig.head();
     this.root.updateMatrixWorld(true);

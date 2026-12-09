@@ -29,7 +29,10 @@ import { assist } from '../core/throw.js';
 
 const V_BOLT = 30, DRAG = 0.004, G = 9.81;                 // m/s, air drag (1/m), gravity
 const BOLT_HL = 0.13, BOLT_R = 0.01, BOLT_M = 0.03;        // half length, shaft radius (collider), mass (kg)
-const GUN_PITCH = -0.3;                                    // held tipped down from the grip's forward axis, like a pistol
+// Held like a real pistol: the barrel points exactly along the controller's pointing ray (the line Quest draws from the
+// front of the controller, the way people point). The grip pose is tipped up along the handle, so a fixed pitch from it
+// (the old -0.3 rad) never quite matched. Off the headset (tests, desktop) the grip is the pointing ray.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const BORE_Y = 0.064, SIGHT_Y = 0.1, MUZ_Z = -0.3;         // bolt axis and sight line heights, the front of the rail
 const LOAD = new V3(0, BORE_Y, -0.16);                     // where a loaded bolt's middle sits (crossbow frame)
 const TIP_X = 0.2, TIP_Z = -0.2, REST_Z = -0.2, LATCH_Z = -0.035;   // prod tips, the string at rest and on the latch
@@ -285,14 +288,14 @@ export default class CarnevaleCrossbow extends Booth {
       { type: 'box', hx: 0.018, hy: 0.05, hz: 0.022, pos: new V3(0, -0.035, 0.016) },
       { type: 'box', hx: 0.02, hy: 0.025, hz: 0.24, pos: new V3(0, 0.035, -0.04) },
     ], { mat: 'wood', mass: 0.6 });
-    const bow = this.item(t, { kind: 'crossbow', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [GUN_PITCH, 0, 0], radius: 0.12 });
+    const bow = this.item(t, { kind: 'crossbow', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.12 });
     // the string (two pieces from the prod tips to its middle), the bolt sitting on the rail, the crank handle
     const sg = new THREE.CylinderGeometry(0.0022, 0.0022, 1, 5); sg.translate(0, 0.5, 0);
     const sm = this.game.material(p.cream, 'matte');
     this.string = [new THREE.Mesh(sg, sm), new THREE.Mesh(sg, sm)];
     for (const s of this.string) t.mesh.add(s);
     this.railBolt = new THREE.Mesh(this.boltGeo(), this.game.material(0, 'vertex'));
-    this.railBolt.position.copy(LOAD); t.mesh.add(this.railBolt);
+    this.railBolt.position.copy(LOAD); this.railBolt.quaternion.copy(BORE_Q); t.mesh.add(this.railBolt);   // lies along the bore it leaves on
     this.crankMesh = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.05, 0.008).translate(0, 0.022, 0), this.game.material(p.gold, 'metal'));
     this.crankMesh.position.set(0.033, 0.035, 0.02); t.mesh.add(this.crankMesh);
     // bolts left, standing in the magazine
@@ -544,6 +547,9 @@ export default class CarnevaleCrossbow extends Booth {
     if (it === this.bow && this.state === 'play' && h.holdBtn === 'grip' && !this.pump) { this.pump = { h, t: this.turnTime }; return; }
     super.releaseItem(it, h, now);
   }
+  // every frame, before the hands are read and again after a fresh pick-up: the barrel follows the pointing ray
+  _hands(now) { this._aimHold(); super._hands(now); this._aimHold(); }
+  _aimHold() { const g = this.bow; if (g?.hand && (g.state === 'held' || g.state === 'fetch')) aimRel(this.game, g.hand, g.holdQuat); }
   tick(dt) {
     const g = this.bow, h = g.hand;
     if (this.kick > 0) this.kick = Math.max(0, this.kick - dt * 6);
@@ -674,7 +680,7 @@ export default class CarnevaleCrossbow extends Booth {
       cock: skill >= 0.75 ? 'pull' : skill >= 0.45 ? (rnd() < 0.5 ? 'pump' : 'thumb') : 'auto',
     };
     const handAt = this.kit.toWorld([sx * 0.12, 1.38, this.line - 0.38]);
-    const holdInv = new Q().setFromAxisAngle(AX, GUN_PITCH).invert();
+    const holdInv = new Q();                               // the barrel is the pointing ray (see aimRel)
     await d.grab(gs, this.bow, handAt);
     if (this.bow.state !== 'held') return;
     const oh = d.hand(os);

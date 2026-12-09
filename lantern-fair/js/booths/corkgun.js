@@ -24,7 +24,10 @@ import { assist } from '../core/throw.js';
 
 const V_CORK = 22, DRAG = 0.012, G = 9.81;                 // muzzle speed (m/s), air drag (1/m), gravity
 const CORK_R = 0.009, CORK_HH = 0.011, CORK_M = 0.004;     // a real cork's size and weight (kg)
-const GUN_PITCH = -0.3;                                    // the barrel sits tipped down from the grip's forward axis
+// Held like a real pistol: the barrel points exactly along the controller's pointing ray (the line Quest draws from the
+// front of the controller, the way people point). The grip pose is tipped up along the handle, so a fixed pitch from it
+// (the old -0.3 rad) never quite matched. Off the headset (tests, desktop) the grip is the pointing ray.
+const aimRel = (game, h, out = new Q()) => game.input.mode === 'xr' && h?.connected ? out.copy(h.quat).invert().multiply(h.aimQuat).normalize() : out.identity();
 const MUZZLE = new V3(0, 0.05, -0.285);                    // in the gun's own frame (barrel along -z)
 const KNOB0 = new V3(0, 0.05, 0.085);                      // the cocking knob at the back (pulls back along +z)
 const RACK = 0.065, RACK_ON = 0.042, RACK_R = 0.1;         // knob travel, how far it must go to cock, grab distance
@@ -272,7 +275,7 @@ export default class CorkGallery extends Booth {
       { type: 'box', hx: 0.018, hy: 0.05, hz: 0.022, pos: new V3(0, -0.035, 0.016) },
       { type: 'box', hx: 0.02, hy: 0.025, hz: 0.075, pos: new V3(0, 0.035, -0.02) },
     ], { mat: 'wood', mass: 0.35 });
-    const gun = this.item(t, { kind: 'popgun', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [GUN_PITCH, 0, 0], radius: 0.1 });
+    const gun = this.item(t, { kind: 'popgun', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.1 });
     // the cocking knob (slides back when cocked) and the cork sitting in the muzzle when loaded
     this.knob = new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 8), this.game.material(p.gold, 'gloss'));
     this.plug = new THREE.Mesh(new THREE.CylinderGeometry(CORK_R * 0.95, CORK_R * 0.8, 0.02, 10).rotateX(Math.PI / 2), this.game.material(p.cream, 'matte'));
@@ -437,6 +440,9 @@ export default class CorkGallery extends Booth {
     this.log.push({ ev: 'shy', t: this.turnTime });
   }
 
+  // every frame, before the hands are read and again after a fresh pick-up: the barrel follows the pointing ray
+  _hands(now) { this._aimHold(); super._hands(now); this._aimHold(); }
+  _aimHold() { const g = this.gun; if (g?.hand && (g.state === 'held' || g.state === 'fetch')) aimRel(this.game, g.hand, g.holdQuat); }
   // ------------------------------------------------------------------ per frame: holding, firing, reloading
   tick(dt) {
     const g = this.gun, h = g.hand;
@@ -557,7 +563,7 @@ export default class CorkGallery extends Booth {
       reload: skill >= 0.75 ? 'rack' : skill >= 0.45 ? 'thumb' : 'auto',
     };
     const handAt = this.kit.toWorld([sx * 0.1, 1.38, this.line - 0.36]);
-    const holdInv = new Q().setFromAxisAngle(AX, GUN_PITCH).invert();
+    const holdInv = new Q();                               // the barrel is the pointing ray (see aimRel)
     await d.grab(gs, this.gun, handAt);
     const gh = d.hand(gs), oh = d.hand(os);
     while (alive() && this.used < this.info.items) {
