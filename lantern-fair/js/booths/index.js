@@ -1,74 +1,51 @@
-// Every booth in the fair. A round draws 9 or 18 of these at random.
-// Each id is a file in this folder (./<id>.js) whose default export extends Booth.
-export const BOOTH_IDS = [
-  'bottles',     // Milk Bottle Stack
-  'rings',       // Ring Toss (bottle necks)
-  'skee',        // Skee Roll
-  'cans',        // Tin Can Alley
-  'bucket',      // Bushel Basket
-  'hoops',       // Hoop Shot
-  'fishbowl',    // Fishbowl Toss
-  'dunk',        // Dunk Tank
-  'bowling',     // Pin Alley
-  'beanbag',     // Bean Bag Board
-  'horseshoes',  // Horseshoes
-  'hoopla',      // Peg Hoopla
-  'tire',        // Tire Swing Toss
-  'striker',     // High Striker
-  'whack',       // Whack-a-Critter
-  'frogbog',     // Frog Bog
-  'duckpond',    // Hook-a-Duck
-  'balloons',    // Balloon Darts
-  'archery',     // Suction-Cup Archery
-  'planes',      // Paper Plane Rings
-  'skipping',    // Stone Skipping
-  'squirt',      // Squirt Race
-  // added 2026-12-07 (owner asked for more kinds of games)
-  'shuffle',     // Shuffleboard
-  'bocce',       // Bocce Green
-  'slingshot',   // Slingshot Gallery
-  'discs',       // Disc Baskets
-  'starcatch',   // Star Catch
-  'drums',       // Lantern Drums
-  'cupstack',    // Cup Stack
-  'juggle',      // Juggle Jam
-  // added 2026-12-08 (owner: more interactive games, shooting ones especially)
-  'corkgun',     // Cork Gallery (pop-gun shooting gallery)
-  'cannon',      // Cannon Castle (load, aim, fire)
-  'tiltmaze',    // Tilt Maze (tilt the board, roll the marble home)
-  'bubbles',     // Bubble Garden (grow a bubble with the wand, float it through hoops)
-];
-// Europa (2026-12-08): a world of its own with booths you only find there.
-export const EUROPA_IDS = [
-  'icecurl',     // Ice Curl (a stone down a banked ice chute onto the house)
-  'geyser',      // Geyser Pop (toss a ball into a geyser as it blows)
-  'stonestack',  // Stone Stack (a zen cairn on the beach)
-  'bells',       // Temple Bells (ring the melody in order)
-  'snowfort',    // Snowball Fort (pack snowballs, hit the snow-sprites)
-  'jellyscoop',  // Jelly Scoop (net the glowing jellies into the lantern jar)
-];
-// added 2026-12-09 (owner: every world should have lots of games; reuse only the best kinds; more shooting games)
-export const EARTH_NEW = ['skeet', 'quickdraw'];                    // Lantern Skeet, Quickdraw
-export const MARS_IDS = ['meteor', 'lasers', 'lowghoops', 'crater'];    // Meteor Blaster, Laser Mirrors, Low-G Hoops, Crater Roll
-export const TITAN_IDS = ['canalcannon', 'crossbow', 'ringsaturn'];     // Canal Cannons, Carnevale Crossbow, Ring Saturn
-// the classics that travel: the strongest kinds, repainted in each world's colours
-const BEST = { europa: ['bottles', 'rings', 'skee', 'hoops', 'archery', 'corkgun', 'slingshot', 'cans'],
-  mars: ['hoops', 'cans', 'archery', 'bowling', 'whack', 'balloons', 'corkgun', 'cannon', 'tiltmaze'],
-  titan: ['rings', 'skee', 'duckpond', 'skipping', 'squirt', 'slingshot', 'bottles', 'balloons', 'cannon'] };
-BOOTH_IDS.push(...EARTH_NEW);
-export const ALL_IDS = [...new Set([...BOOTH_IDS, ...EUROPA_IDS, ...MARS_IDS, ...TITAN_IDS])];
-// which booths stand in each world (each world's own games first)
-export const REALM_BOOTHS = { earth: BOOTH_IDS, europa: [...EUROPA_IDS, ...BEST.europa], mars: [...MARS_IDS, ...BEST.mars], titan: [...TITAN_IDS, ...BEST.titan] };
-export const homeRealm = id => MARS_IDS.includes(id) ? 'mars' : TITAN_IDS.includes(id) ? 'titan' : EUROPA_IDS.includes(id) ? 'europa' : 'earth';
+// Every booth in the fair, world by world (2026-12-10, the owner: "4 sections of games that flow into each other on
+// each planet, 8 games per section, and the minigame types completely different on every planet").
+// Each id is a file in this folder (./<id>.js) whose default export extends Booth. No booth stands in two worlds.
+// A round draws 9 or 18 of the current world's booths at random. A missing file is skipped (the fair still builds).
+export const SECTIONS = {
+  earth: [
+    { id: 'midway', name: 'The Midway', ids: ['bottles', 'rings', 'cans', 'bucket', 'hoops', 'fishbowl', 'dunk', 'hoopla'] },
+    { id: 'lanes', name: 'Lantern Lanes', ids: ['skee', 'bowling', 'beanbag', 'horseshoes', 'shuffle', 'bocce', 'discs', 'putting'] },
+    { id: 'tinker', name: 'Tinker Yard', ids: ['striker', 'whack', 'frogbog', 'juggle', 'cupstack', 'corkgun', 'quickdraw', 'barhang'] },
+    { id: 'sky', name: 'Skyward Green', ids: ['balloons', 'archery', 'planes', 'tire', 'slingshot', 'cannon', 'skeet', 'longdrive'] },
+  ],
+  europa: [
+    { id: 'shore', name: 'Ice Shore', ids: ['icecurl', 'puckshot', 'icefish', 'icexylo', 'tops', 'chisel', 'snowflake', 'starcatch'] },
+    { id: 'garden', name: 'Zen Garden', ids: ['bells', 'stonestack', 'taichi', 'singbowl', 'teapour', 'bonsai', 'sandrake', 'daruma'] },
+    { id: 'cove', name: 'Snow Cove', ids: ['snowfort', 'geyser', 'jellyscoop', 'kendama', 'fireflies', 'koifeed', 'mochi', 'fanfeather'] },
+    { id: 'terrace', name: 'Lantern Terrace', ids: ['bubbles', 'drums', 'skylanterns', 'kite', 'kyudo', 'breathorb', 'telescope', 'lotus'] },
+  ],
+  mars: [
+    { id: 'boulevard', name: 'Rocket Boulevard', ids: ['meteor', 'lasers', 'darts', 'paintsplat', 'tesla', 'ricochet', 'laserharp', 'robobox'] },
+    { id: 'dome', name: 'Crystal Dome', ids: ['lowghoops', 'tiltmaze', 'claw', 'pinball', 'airhockey', 'pingpong', 'gyro', 'stacker'] },
+    { id: 'canyon', name: 'Canyon Lanes', ids: ['crater', 'rocket', 'javelin', 'gravsling', 'dustdevil', 'drone', 'metcatch', 'slotcars'] },
+    { id: 'roveryard', name: 'Rover Yard', ids: ['mining', 'magnet', 'satellite', 'seedshot', 'cables', 'rcrover', 'goldpan', 'vortex'] },
+  ],
+  titan: [
+    { id: 'piazza', name: 'Piazza of Masks', ids: ['ringsaturn', 'fencing', 'flagtoss', 'marionette', 'masque', 'plates', 'pizza', 'organ'] },
+    { id: 'canal', name: 'Grand Canal', ids: ['canalcannon', 'skipping', 'squirt', 'duckpond', 'gondola', 'regatta', 'fountain', 'boatpush'] },
+    { id: 'arsenale', name: 'The Arsenale', ids: ['crossbow', 'trebuchet', 'hatchet', 'joust', 'fireworks', 'bottleship', 'glass', 'brassring'] },
+    { id: 'gardens', name: 'Saturn Gardens', ids: ['raincatch', 'tightrope', 'orrery', 'balloonburner', 'mosaic', 'sailtrim', 'pendulum', 'clockbirds'] },
+  ],
+};
+export const REALMS = Object.keys(SECTIONS);
+export const REALM_BOOTHS = Object.fromEntries(REALMS.map(r => [r, SECTIONS[r].flatMap(s => s.ids)]));
+export const BOOTH_IDS = REALM_BOOTHS.earth;
+export const EUROPA_IDS = REALM_BOOTHS.europa, MARS_IDS = REALM_BOOTHS.mars, TITAN_IDS = REALM_BOOTHS.titan;
+export const ALL_IDS = REALMS.flatMap(r => REALM_BOOTHS[r]);
+const HOME = Object.fromEntries(REALMS.flatMap(r => REALM_BOOTHS[r].map(id => [id, r])));
+export const homeRealm = id => HOME[id] || 'earth';
 export const realmBooths = realm => REALM_BOOTHS[realm] || BOOTH_IDS;
+export const sectionOf = id => { for (const r of REALMS) for (const s of SECTIONS[r]) if (s.ids.includes(id)) return s; return null; };
 
 const cache = new Map();
 export async function loadBooth(id) {
-  if (!cache.has(id)) cache.set(id, import(`./${id}.js`).then(m => m.default).catch(e => { console.warn('booth not available:', id, e.message); return null; }));
+  if (!cache.has(id)) cache.set(id, import(`./${id}.js`).then(m => m.default).catch(e => { if (!/Cannot find|Failed to fetch|ERR_MODULE_NOT_FOUND|404/.test(e.message)) console.warn('booth not available:', id, e.message); return null; }));
   return cache.get(id);
 }
 export async function loadBooths(ids = ALL_IDS) {
   const out = {};
-  for (const id of ids) { const c = await loadBooth(id); if (c) out[id] = c; }
+  const got = await Promise.all(ids.map(id => loadBooth(id)));
+  ids.forEach((id, i) => { if (got[i]) out[id] = got[i]; });
   return out;
 }

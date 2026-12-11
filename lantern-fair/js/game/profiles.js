@@ -1,7 +1,7 @@
 // Players on this headset: names, look, tickets, prizes owned and worn, settings, stats. Saved on the device under this
 // app's own key. Several people can share one headset (each keeps their own everything).
-import { SAVE_KEY, DEFAULT_SETTINGS, GLOBAL_DEFAULTS, NAME_A, NAME_B, TITLES } from './data.js';
-import { FREE, DEFAULT_LOOK, BY_ID, SKINS, COLORS } from './cosmetics.js';
+import { SAVE_KEY, DEFAULT_SETTINGS, GLOBAL_DEFAULTS, NAME_A, NAME_B, TITLES, SELL_BACK } from './data.js';
+import { FREE, DEFAULT_LOOK, BY_ID, SKINS, COLORS, CATALOG } from './cosmetics.js';
 
 const store = typeof localStorage !== 'undefined' ? localStorage : { getItem: () => null, setItem() { } };
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -74,6 +74,17 @@ export class Profiles {
     if (!this.canBuy(p, id)) return false;
     p.tickets -= it.price; p.owned.push(id); p.look[it.cat] = id;
     this.save(); return true;
+  }
+  // a bet: the stake leaves your tickets now (and comes back if the turn is cancelled)
+  stake(p, n) { n = Math.max(0, Math.round(n)); if (p.tickets < n) return false; p.tickets -= n; this.save(); return true; }
+  refund(p, n) { p.tickets += Math.max(0, Math.round(n)); this.save(); }
+  sellPrice(id) { const it = BY_ID[id]; return it && !it.found && !it.free && it.price > 0 ? Math.floor(it.price * SELL_BACK) : 0; }
+  sellBack(p, id) {
+    const it = BY_ID[id], n = this.sellPrice(id);
+    if (!n || !this.owns(p, id)) return 0;
+    p.owned = p.owned.filter(x => x !== id); p.tickets += n;
+    if (p.look[it.cat] === id) p.look[it.cat] = (CATALOG.find(c => c.cat === it.cat && c.free) || {}).id || null;
+    this.save(); return n;
   }
   wear(p, id) { const it = BY_ID[id]; if (it && this.owns(p, id)) { p.look[it.cat] = id; this.save(); return true; } return false; }
 

@@ -50,6 +50,7 @@ export class Pointer {
     return { shape: cur.shape, color: player?.color || '#ffd166', trail: (player?.look?.trail || 'trail-none').replace('trail-', '') };
   }
   update(dt, player) {
+    if (this.game.driving) { for (const P of this.parts || []) { if (P?.line) P.line.visible = false; if (P?.cur) P.cur.visible = false; } return; }   // both hands are on the wheel
     if (HEADLESS) return;
     const st = this.style(player), key = st.shape + st.color;
     for (const h of this.game.input.hands) {

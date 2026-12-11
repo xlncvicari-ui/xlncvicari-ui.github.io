@@ -7,6 +7,8 @@ import { Kit, paint } from '../core/kit.js';
 import { mergeGeometries } from '../../lib/addons/BufferGeometryUtils.js';
 import { planDistricts, buildDistricts, FAIR_RADIUS } from './districts.js';
 import { realmBooths } from '../booths/index.js';
+import { buildExtras } from './extras.js';
+import { onCourse } from './minigolf.js';
 import { jupiter, europaScenery, europaTick, europaLife, JUPITER_DIR } from './europa.js';
 import { marsSky, saturnSky, marsScenery, titanScenery } from './worlds.js';
 import { buildLife } from './life.js';
@@ -49,6 +51,8 @@ export class Fair {
     // each world (realm) has its own booths: Earth's fairs share theirs, Europa has its own
     this.realm = this.theme.realm || 'earth';
     const BoothClasses = Object.fromEntries(realmBooths(this.realm).filter(id => AllClasses[id]).map(id => [id, AllClasses[id]]));
+    // Earth's mini golf lawn on the outskirts stays clear of trees and props (Mars sets its own for the kart roads)
+    if (this.realm === 'earth') this.keepOut = (x, z, rad = 0) => onCourse(x, z, rad + 1.5);
     this._sky(); this._lights(); this._ground();
     const ids = Object.keys(BoothClasses);
     this.plan = planDistricts(BoothClasses, this.realm);
@@ -67,6 +71,7 @@ export class Fair {
     this._center();
     this._scenery();
     buildLife(this);   // props, a flower ring, and visitors: a fuller, livelier fair
+    this.extras = await buildExtras(this);   // mini golf on Earth, go-karts on Mars
     return this;
   }
   booth(id) { return this.booths.find(b => b.info.id === id); }
@@ -112,7 +117,7 @@ export class Fair {
   }
 
   // Teleport rule: you can walk the plaza and the boardwalk in front of the booths, not behind them.
-  walkable(p) { return Math.hypot(p.x, p.z) < FAIR_RADIUS - 3; }
+  walkable(p) { return Math.hypot(p.x, p.z) < FAIR_RADIUS - 3 || !!this.extras?.some(x => x.walkable?.(p)); }
 
   // ------------------------------------------------------------------ sky, light, ground
   _sky() {
@@ -302,6 +307,7 @@ export class Fair {
     if (HEADLESS) return;
     const k = new Kit(this.game, this.root, null), p = this.pal, r = this.r, st = this.theme.style;
     const tree = (x, z, s = 1) => {
+      if (this.keepOut?.(x, z, 2)) return;
       if (st === 'boardwalk') { // palm
         for (let i = 0; i < 6; i++) k.cyl(0.16 * s, 0.2 * s, 0.8 * s, [x + i * 0.08 * s, 0.4 * s + i * 0.75 * s, z], 0x9a7a55, { rot: [0, 0, -0.08], seg: 7 });
         for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; k.box(0.5 * s, 0.05 * s, 2.0 * s, [x + 0.5 * s + Math.sin(a) * 0.9 * s, 4.8 * s, z + Math.cos(a) * 0.9 * s], 0x4f9e5a, { rot: [0.5, a, 0] }); }
@@ -360,6 +366,7 @@ export class Fair {
   // ------------------------------------------------------------------ per frame
   update(dt, head) {
     for (const f of this.anim) f(dt);
+    for (const x of this.extras || []) { try { x.update?.(dt, head); } catch (e) { console.error('extra stopped', e); x.update = null; } }
     if (this.jupiter) this.jupiter.material.uniforms.t.value += dt * 0.004;
     if (this.steam) europaTick(this, dt, head);
     // embers rising from the campfires
@@ -375,7 +382,7 @@ export class Fair {
       if (b.sign?.mesh) b.sign.mesh.visible = !!(d < SIGN_RANGE || b.state === 'play' || b.state === 'wrap' || (b.state === 'done' && d < 14) || b.remote);
       if (b.tag?.mesh) b.tag.mesh.visible = d < TAG_RANGE && !playing;
       // played in free play and now left behind: a new layout for next time
-      if (b.freshNeeded && d > 12 && b.state !== 'play' && b.state !== 'wrap') { const n = b.info.variants || 1; b.freshNeeded = false; if (n > 1) { this.setVariants({ [b.info.id]: (b.variant + 1 + Math.floor(Math.random() * (n - 1))) % n }); break; } }
+      if (b.freshNeeded && d > 12 && b.state !== 'play' && b.state !== 'wrap' && !b.items.some(i => i.toy)) { const n = b.info.variants || 1; b.freshNeeded = false; if (n > 1) { this.setVariants({ [b.info.id]: (b.variant + 1 + Math.floor(Math.random() * (n - 1))) % n }); break; } }
     }
   }
 }

@@ -10,7 +10,7 @@ import { CATS, CATALOG, BY_ID, figurine, petGeometry } from './cosmetics.js';
 import { THEMES, THEME_IDS } from './themes.js';
 import { LUCKY } from './hunt.js';
 import { stages as campaignStages, progress as stageProgress, unlocked as stageUnlocked, STAGES } from './campaign.js';
-import { COMFORT, ROUND } from './data.js';
+import { COMFORT, ROUND, WAGER } from './data.js';
 import { Kit } from '../core/kit.js';
 
 const LINE_NAMES = { junior: 'Junior', regular: 'Regular', pro: 'Pro' };
@@ -56,6 +56,46 @@ export class Menus {
     this.pocket.show(false); g.scene.add(this.pocket.mesh);
     // free-play "PLAY" tags on every booth
     this.tags = g.fair.booths.map(b => this.tagFor(b));
+    // the bet board beside the booth you're playing (before your first throw)
+    this.wager = this.ui.add(new Panel(this.ui, 0.66, 0.44, (x, pn) => this._drawWager(x, pn), { px: 600 }));
+    this.wager.show(false); g.scene.add(this.wager.mesh);
+  }
+  // Every frame: put the bet board beside the booth being played, and keep it current.
+  wagerFrame() {
+    const w = this.wager; if (!w) return;
+    const g = this.game, r = g.round, b = r?.state === 'playing' ? r.booth : null;
+    const p = b?.player, on = !!(b && b.state === 'play' && p && !p.remote && p.settings?.wager !== false && !b.info.noWager && !r.campaign);
+    if (!on) { if (w.visible !== false) { w.show(false); w.visible = false; } return; }
+    if (w.booth !== b) { w.booth = b; b.root.add(w.mesh); w.mesh.position.set(0.95, 1.25 + (b.fitY || 0), b.line - 0.15); w.mesh.rotation.y = -0.95; /* at your right, within easy pointing reach */ }
+    const key = `${b.used}|${b.wager?.stake || 0}|${p.tickets}`;
+    if (w.visible !== true || w.key !== key) { w.show(true); w.visible = true; w.key = key; w.redraw(); }
+  }
+  _drawWager(x, pn) {
+    const g = this.game, b = this.wager?.booth, p = b?.player, W = pn.cw, H = pn.ch;
+    panelBg(x, pn, MENU.gold);
+    if (!b || !p) return;
+    const locked = b.used > 0, stake = b.wager?.stake || 0;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = MENU.text; x.font = `700 40px ${FONT}`; x.fillText('Bet on yourself', W / 2, 44);
+    x.fillStyle = MENU.muted; x.font = `500 26px ${FONT}`;
+    x.fillText(`Score ${WAGER.PAR}+ : stake x${WAGER.WIN_X}   ·   ACE: x${WAGER.ACE_X}`, W / 2, 92);
+    if (locked) {
+      x.fillStyle = stake ? MENU.gold : MENU.muted; x.font = `700 36px ${FONT}`;
+      x.fillText(stake ? `Your bet: ${stake} tickets` : 'No bet this turn', W / 2, 170);
+      return;
+    }
+    WAGER.CHIPS.forEach((c, i) => {
+      const bw = (W - 60) / WAGER.CHIPS.length;
+      btn(x, pn, 'chip' + c, c ? `${c}` : 'None', 30 + i * bw, 130, bw - 12, 76, () => {
+        const P = this.P;
+        if (b.wager?.stake) P.refund(p, b.wager.stake);
+        b.wager = null;
+        if (c && P.stake(p, c)) b.wager = { stake: c, par: WAGER.PAR };
+        g.audio?.play(c ? 'ticket' : 'ui');
+        this.wager.key = null;
+      }, { on: stake === c, enabled: c <= p.tickets + stake, color: MENU.gold, size: 0.4 });
+    });
+    x.fillStyle = MENU.muted; x.font = `500 24px ${FONT}`; x.fillText(`${p.tickets} tickets in your pocket`, W / 2, 236);
   }
   tagFor(b) {
     if (HEADLESS) return null;
@@ -299,6 +339,8 @@ export class Menus {
       if (!owned && sel.found) { x.font = `500 24px ${FONT}`; x.fillStyle = MENU.teal; x.fillText(sel.rare ? 'Find every lucky ball (one in each world) to win it.' : `Hidden ${LUCKY[sel.found]?.hint || 'high up'} (${THEMES[sel.found]?.name}).`, 440, 548); }
       else if (!owned) btn(x, pn, 'buy', `Buy for ${sel.price}`, 440, 512, 290, 70, () => { if (P.buy(p, sel.id)) { this.game.audio?.play('buy'); this.game.fx?.celebrate?.(this.fig.getWorldPosition(new V3()).add(new V3(0, 1.2, 0)), p, false); this.game.applyLook?.(); } pn.redraw(); }, { enabled: p.tickets >= sel.price, color: MENU.amber, size: 0.36 });
       else btn(x, pn, 'wear', wearing ? 'Wearing it' : 'Wear it', 440, 512, 290, 70, () => { P.wear(p, sel.id); this.game.applyLook?.(); pn.redraw(); }, { enabled: !wearing, color: MENU.teal, size: 0.36 });
+      const back = owned ? P.sellPrice(sel.id) : 0;
+      if (back) btn(x, pn, 'sell', `Sell back: ${back}`, 745, 512, 200, 70, () => { const n = P.sellBack(p, sel.id); if (n) { this.game.audio?.play('ticket'); this.game.applyLook?.(); } pn.redraw(); }, { color: MENU.rose, size: 0.3 });
       if (!owned && p.tickets < sel.price) { x.font = `500 22px ${FONT}`; x.fillStyle = MENU.muted; x.fillText(`${sel.price - p.tickets} more tickets`, 750, 552); }
     }
   }
@@ -424,5 +466,10 @@ export class Menus {
     if (inRound) { b('skip', 'Finish this turn now', 165, () => g.round.skip()); b('end', 'End the round', 240, () => g.endRound()); }
     b('home2', 'Back to the welcome board', inRound ? 315 : 165, () => g.goHome());
     b('shop3', 'Prize shop', inRound ? 390 : 240, () => g.goShop(), { color: MENU.lilac });
+    if (!inRound) {
+      const r = g.rig, canFly = r.walk && r.flyOn && !g.riding && !g.driving;
+      b('fly', r.flyMode ? 'Land' : 'Fly (or click the right stick)', 315, () => r.setFly(!r.flyMode), { enabled: canFly, color: MENU.teal });
+      b('sky', 'Up to the clouds (X)', 390, () => g.skyboard?.toggle(true), { color: MENU.gold });
+    }
   }
 }

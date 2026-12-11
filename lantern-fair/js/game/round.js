@@ -2,7 +2,7 @@
 // player takes a turn (on one headset: "pass it to Mia"), then everyone moves on. Best total wins; ACES are counted
 // separately, like holes in one. Tickets come from points, aces and finishing.
 import { V3, rng } from '../core/util.js';
-import { ROUND, TICKETS } from './data.js';
+import { ROUND, TICKETS, WAGER } from './data.js';
 import { record as recordStage } from './campaign.js';
 
 export class Round {
@@ -94,13 +94,21 @@ export class Round {
     if (this.free) t = Math.round(t * TICKETS.FREE_PLAY_SHARE);
     const got = prof ? prof.earn(p, t) : t;
     if (got) { this.game.fx?.popup?.(`+${got} tickets`, b.kit.toWorld([0.8, 1.5, -0.6]), p, { color: '#ffd27a', size: 0.32, rise: 0.3 }); this.game.audio?.play('ticket'); }
+    // a bet on yourself (WAGER in data.js): doubled at par or better, five times for an ACE, gone below par
+    const w = b.wager; b.wager = null;
+    if (w?.stake && prof && !p.remote) {
+      const x = res.ace ? WAGER.ACE_X : res.points >= w.par ? WAGER.WIN_X : 0, at = b.kit.toWorld([-0.8, 1.7, -0.6]);
+      if (x) { const won = prof.earn(p, w.stake * x); this.game.fx?.popup?.(`Bet won! +${won} tickets`, at, p, { color: '#9ff0a8', size: 0.34, rise: 0.35 }); this.game.audio?.play('buy'); }
+      else { this.game.fx?.popup?.(`Bet lost: ${w.stake} tickets`, at, p, { color: '#ff9a8a', size: 0.28, rise: 0.25 }); this.game.audio?.play('nope'); }
+      this.lastStake = w.stake;
+    } else this.lastStake = 0;
     this.game.menus?.scorecard?.(this);
     // free play never stops (owner, 2026-12-09): the booth resets right away for another go while you stay at it;
     // walk away and it ends quietly (main.js watches the distance) and changes its layout for next time
     if (this.free) {
       this.game.rig.teleportOn = true; this.plays = (this.plays || 0) + 1;
       this.game.menus?.board?.redraw();
-      this.game.later(0.9, () => { if (this.state === 'playing' && this.free && b.state === 'done') { b.onDone = res => this.turnDone(b, p, res); b.beginTurn(p); this.game.menus?.scorecard?.(this); } });
+      this.game.later(0.9, () => { if (this.state === 'playing' && this.free && b.state === 'done') { b.onDone = res => this.turnDone(b, p, res); b.beginTurn(p); if (this.lastStake && !p.remote && prof?.stake(p, this.lastStake)) b.wager = { stake: this.lastStake, par: WAGER.PAR }; this.game.menus?.scorecard?.(this); } });
       return;
     }
     this.game.later(ROUND.BETWEEN + (b.info.wrapExtra || 0), () => this.next());
@@ -125,6 +133,7 @@ export class Round {
     this.game.onRoundEnd?.(this);
   }
   // free play: you walked away from the booth, so the endless turns stop here
-  leaveFree() { if (!this.free || this.state !== 'playing') return; const b = this.booth; this.state = 'done'; if (b) { b.onDone = null; if (b.state === 'play' || b.state === 'wrap') b.finish(); b.state = 'idle'; b.freshNeeded = true; } this.game.rig.teleportOn = true; this.game.onRoundEnd?.(this); }
-  quit() { this.state = 'quit'; const b = this.booth; if (b) { b.onDone = null; b.state = 'idle'; } this.game.rig.teleportOn = true; }
+  leaveFree() { if (!this.free || this.state !== 'playing') return; const b = this.booth; this.state = 'done'; if (b) { b.onDone = null; this._refund(b); for (const it of b.items) if ((it.hand && (it.state === 'held' || it.state === 'fetch')) || (it.state === 'flying' && !it.counted)) this.game.toys?.adopt(it); if (b.state === 'play' || b.state === 'wrap') b.finish(); b.state = 'idle'; b.freshNeeded = true; } this.game.rig.teleportOn = true; this.game.onRoundEnd?.(this); }
+  _refund(b) { if (b?.wager?.stake && b.player && !b.player.remote) this.game.profiles?.refund(b.player, b.wager.stake); if (b) b.wager = null; }
+  quit() { this.state = 'quit'; const b = this.booth; if (b) { this._refund(b); b.onDone = null; b.state = 'idle'; } this.game.rig.teleportOn = true; }
 }

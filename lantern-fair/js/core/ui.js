@@ -101,8 +101,30 @@ export function wrap(x, text, cx, y, maxW, lh) {
 }
 // Menu colours (dark and warm, easy on the eyes at night; text is always cream on slate or slate on a bright fill).
 export const MENU = { bg: '#1b2131', card: '#252d42', cardHi: '#313b55', line: '#3d4865', text: '#f1e8d6', muted: '#aaa3b8', amber: '#f2a65a', teal: '#6cc3b5', lilac: '#a596f0', rose: '#e08a86', gold: '#e8c46a' };
+// Every world paints its boards in its own colours (2026-12-10, the owner: "a different board layout colour for each of
+// the planets to match their design"). setMenuStyle(realm) runs when a world is built; panels drawn after it use it.
+const MENU_STYLES = {
+  earth: { bg: '#1b2131', card: '#252d42', cardHi: '#313b55', line: '#3d4865', text: '#f1e8d6', muted: '#aaa3b8', amber: '#f2a65a', teal: '#6cc3b5', lilac: '#a596f0', rose: '#e08a86', gold: '#e8c46a', motif: 'bulbs' },
+  europa: { bg: '#10222f', card: '#183244', cardHi: '#22445a', line: '#355d74', text: '#eef6fb', muted: '#9fbccb', amber: '#f0c08a', teal: '#7fdbe0', lilac: '#b6b4f2', rose: '#f0a6a8', gold: '#f2dca0', motif: 'waves' },
+  mars: { bg: '#26140f', card: '#361f17', cardHi: '#4a2a1f', line: '#6e3f2b', text: '#f7e7cf', muted: '#cfae92', amber: '#ef9a46', teal: '#55c6bc', lilac: '#c9a0e0', rose: '#e8806a', gold: '#e9c25c', motif: 'sunburst' },
+  titan: { bg: '#1c1426', card: '#2a1e37', cardHi: '#3a2a4a', line: '#56406c', text: '#f4e8d4', muted: '#b9a9c2', amber: '#e8a05a', teal: '#78b8a8', lilac: '#b598e8', rose: '#d8786a', gold: '#e2b85a', motif: 'arches' },
+};
+export function setMenuStyle(realm) { Object.assign(MENU, MENU_STYLES[realm] || MENU_STYLES.earth); }
 export function panelBg(x, pn, accent = MENU.line) {
   x.fillStyle = MENU.bg; rrect(x, 0, 0, pn.cw, pn.ch, 36); x.fill();
+  // the world's motif, faint, along the top edge
+  x.save(); rrect(x, 0, 0, pn.cw, pn.ch, 36); x.clip(); x.globalAlpha = 0.16; x.strokeStyle = MENU.gold; x.fillStyle = MENU.gold; x.lineWidth = 3;
+  const W = pn.cw, m = MENU.motif;
+  if (m === 'sunburst') {
+    for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI; x.beginPath(); x.moveTo(W / 2, 0); x.lineTo(W / 2 + Math.cos(a) * W * 0.6, Math.sin(a) * 70); x.stroke(); }
+  } else if (m === 'waves') {
+    for (let r = 0; r < 3; r++) { x.beginPath(); for (let px = 0; px <= W; px += 8) x.lineTo(px, 16 + r * 12 + Math.sin(px / 40 + r) * 5); x.stroke(); }
+  } else if (m === 'arches') {
+    for (let i = 0; i * 70 < W; i++) { x.beginPath(); x.arc(35 + i * 70, 40, 26, Math.PI, 0); x.stroke(); }
+  } else {
+    for (let i = 0; i * 46 < W; i++) { x.beginPath(); x.arc(23 + i * 46, 18 + Math.sin(i * 0.9) * 4, 5, 0, Math.PI * 2); x.fill(); }
+  }
+  x.restore();
   x.lineWidth = 6; x.strokeStyle = accent; rrect(x, 3, 3, pn.cw - 6, pn.ch - 6, 34); x.stroke();
 }
 export function btn(x, pn, id, label, bx, by, bw, bh, onClick, { on = false, enabled = true, color = MENU.teal, size = 0.42, sub = null } = {}) {

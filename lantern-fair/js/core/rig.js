@@ -16,7 +16,11 @@ import { G, groups } from './phys.js';
 import { COMFORT } from '../game/data.js';
 
 const UP = new V3(0, 1, 0);
-export const FLY = { SPEED: 3.2, FAST: 6.5, FAST_AFTER: 1.5, RISE: 2.6, MAX_ALT: 70, RADIUS: 140 };
+// Flying comfort (2026-12-10, the owner: 'bring back flying, but make it super easy to avoid nausea'): a slow cruise that
+// eases in and out (no sudden starts or stops), climbing and sinking at half the rate of moving level, the comfort edges
+// closing in further while you fly, a still grid in those edges that turns with your body and not with the world (a rest
+// frame: the edges of your view hold still), and a soft shadow on the ground under you so you always know where down is.
+export const FLY = { SPEED: 2.4, FAST: 4.2, FAST_AFTER: 3, RISE: 1.5, VERT: 0.5, EASE_IN: 1.6, EASE_OUT: 2.4, MAX_ALT: 60, RADIUS: 140 };
 export const SHELL_LAYER = 4;   // things glued to your head (the fade, the comfort edges): never seen by the mirror
 
 export class Rig {
@@ -61,6 +65,7 @@ export class Rig {
     this.flying = null; this.flyMode = false; this.flyV = new V3(); this.flyT = 0; this.flyOn = true;
     this.camera.add(this.edges);
     this.body = null;            // the walking collider (made per physics world)
+    this.locked = false;         // true while a kart or another ride moves you (extras set it)
   }
 
   head(out = new V3()) { this.camera.updateMatrixWorld(true); return this.camera.getWorldPosition(out); }
@@ -116,6 +121,8 @@ export class Rig {
     this.fadeMat.opacity = f.a; this.fadeMesh.visible = f.a > 0.001;
 
     const hands = this.game.input.hands;
+    // something else drives you right now (a kart, a ride): no walking, turning, flying or teleporting
+    if (this.locked) { this.moving = 0; const k = this.extraEdges || 0; this.edgeMat.uniforms.k.value = k; this.edges.visible = k > 0.01; this.arc.visible = false; this.ring.visible = false; return; }
     // walk with the left stick (walking mode): where you look, at an easy pace, sliding along anything solid
     this._walk(dt, hands[0]);
     // snap turn: flick a stick sideways (re-arms when it comes back to the middle). Walking mode: the right stick only.
@@ -158,6 +165,39 @@ export class Rig {
     const k = this.comfortEdges === false ? 0 : Math.max(this.moving * 0.85, fly * 0.9, this.extraEdges || 0);
     this.edgeMat.uniforms.k.value = k; this.edges.visible = k > 0.01;
   }
+  // The rest frame: a faint grid in the darkened edges that keeps the body's heading, and a soft shadow under you.
+  _restFrame(k, on) {
+    if (!this.grid) {
+      const m = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, fog: false,
+        uniforms: { k: { value: 0 }, fwd: { value: new V3(0, 0, -1) } },
+        vertexShader: 'varying vec3 vp; void main(){ vp = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: `uniform float k; uniform vec3 fwd; varying vec3 vp;
+          void main(){ float c = dot(vp, fwd); float edge = 1.0 - smoothstep(0.5, 0.82, c);
+            float lon = atan(vp.x, vp.z) * 12.0 / 3.14159, lat = asin(clamp(vp.y, -1.0, 1.0)) * 12.0 / 3.14159;
+            float g = max(1.0 - smoothstep(0.0, 0.06, abs(fract(lon) - 0.5) * 2.0 - 0.9), 1.0 - smoothstep(0.0, 0.06, abs(fract(lat) - 0.5) * 2.0 - 0.9));
+            float hz = 1.0 - smoothstep(0.0, 0.025, abs(vp.y));
+            gl_FragColor = vec4(0.75, 0.85, 1.0, k * edge * max(g * 0.22, hz * 0.45)); }` });
+      this.grid = new THREE.Mesh(new THREE.SphereGeometry(0.24, 32, 16), m);
+      this.grid.renderOrder = 9999; this.grid.frustumCulled = false; this.grid.layers.set(SHELL_LAYER); this.grid.visible = false;
+      this.group.add(this.grid);
+      this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.0, depthWrite: false, fog: false }));
+      this.shadow.renderOrder = 5; this.shadow.visible = false; this.game.scene.add(this.shadow);
+    }
+    const show = on && k > 0.02;
+    this.grid.visible = show;
+    if (show) {
+      this.camera.updateMatrixWorld(true);
+      this.grid.position.copy(this.camera.position);
+      this.grid.material.uniforms.k.value = k;
+      this.grid.material.uniforms.fwd.value.set(0, 0, -1).applyQuaternion(this.camera.quaternion);   // in the rig's frame
+    }
+    const alt = this.altitude();
+    this.shadow.visible = this.flyMode && alt > 0.3;
+    if (this.shadow.visible) {
+      const h = this.head(); if (this.shadow.parent !== this.game.scene) this.game.scene.add(this.shadow);
+      this.shadow.position.set(h.x, 0.03, h.z); this.shadow.material.opacity = Math.max(0.12, 0.42 - alt * 0.012); this.shadow.scale.setScalar(1 + alt * 0.03);
+    }
+  }
   // Move your body (your head's spot on the floor) by 'move', sliding along counters, posts and rails, staying in the fair.
   // Flying: velocity eases toward where the right controller points; collisions with solid scenery; a ceiling and an edge.
   setFly(on) {
@@ -182,11 +222,12 @@ export class Rig {
           const k = Math.min(1, (mag - 0.18) / 0.82), sp = this.flyT > FLY.FAST_AFTER && k > 0.9 ? FLY.FAST : FLY.SPEED;
           const fwd = new V3(0, 0, -1).applyQuaternion(this.camera.getWorldQuaternion(new Q())), right = new V3().crossVectors(fwd, UP).normalize();
           want.addScaledVector(fwd, -sy / mag).addScaledVector(right, sx / mag).normalize().multiplyScalar(k * sp);
+          want.y *= FLY.VERT;   // looking up or down climbs gently: vertical motion is the hardest on the stomach
         } else this.flyT = 0;
       }
       if (Rh?.connected && Math.abs(Rh.stick.y) > 0.5 && Math.abs(Rh.stick.x) < 0.6) want.y += -Rh.stick.y * FLY.RISE;
     }
-    this.flyV.lerp(want || new V3(), 1 - Math.exp(-dt * (want && want.lengthSq() ? 3 : 4)));
+    this.flyV.lerp(want || new V3(), 1 - Math.exp(-dt * (want && want.lengthSq() ? FLY.EASE_IN : FLY.EASE_OUT)));
     if (this.flyV.lengthSq() < 1e-4) { this.flyV.set(0, 0, 0); return; }
     if (this.game.seated) this.game.standUp?.();
     this._move3(this.flyV.clone().multiplyScalar(dt));

@@ -5,7 +5,7 @@ import { THREE, V3, Q, clamp, rng } from './core/util.js';
 import { Core, initRapier } from './core/core.js';
 import { Phys } from './core/phys.js';
 import { Rig } from './core/rig.js';
-import { UI } from './core/ui.js';
+import { UI, setMenuStyle } from './core/ui.js';
 import { FX } from './core/fx.js';
 import { Pointer } from './core/pointer.js';
 import { Audio } from './core/audio.js';
@@ -28,6 +28,10 @@ import { Travel } from './game/travel.js';
 import { ballMaterial, gloveMaterial } from './game/skins.js';
 import { Dream, dreamOn, noteGlow } from './game/dream.js';
 import { bakeShadows } from './game/bakeshadow.js';
+import { Visitors, makeRagdoll, removeRagdoll } from './game/npcs.js';
+import { Toys } from './game/toys.js';
+import { KitTable } from './game/kittable.js';
+import { Weather } from './game/weather.js';
 
 // Physics must be loaded before anything builds a world, so make the game through this.
 export async function createGame(canvas) { await initRapier(); return new Game(canvas); }
@@ -79,6 +83,8 @@ export class Game extends Core {
     const night = base.night && (t === 'night' || (t === 'auto' && (hr >= 17 || hr < 7)));
     // night: the same fair after dark (its own sky, fog and light; booths keep their colors, lanterns glow brighter)
     this.theme = night ? { ...base, ...base.night, night: base.night, isNight: true, tag: base.tag + ', after dark' } : base;
+    for (const x of this.fair?.extras || []) { try { x.dispose?.(); } catch { } }   // mini golf, karts: let go before the world goes
+    this.driving = null; this.rig.locked = false;
     if (this.phys) { try { this.phys.world.free(); } catch { } }
     this.scene = new THREE.Scene();
     this.phys = new Phys();
@@ -87,11 +93,17 @@ export class Game extends Core {
     this.scene.add(this.rig.group, this.rig.arc, this.rig.ring);
     this._mcache = new Map();
     this.glowSink = dreamOn(this) ? [] : null;   // the dreamy look collects every light for its halos
+    setMenuStyle(this.theme.realm || 'earth');   // every world's boards in its own colours
     this.ui = new UI(this); this.fx = new FX(this); this.pointer = new Pointer(this);
     this.fair = await new Fair(this).build(this.classes);
     this.booths = this.fair.booths;
     this.lanterns = new HiddenLanterns(this);
+    this.visitors?.dispose?.(); this.visitors = new Visitors(this);   // the fairgoers are ragdolls you can play with
+    this.toys = new Toys(this);                                        // booth things you carry off, trash-can trick shots
+    this.knocked = null;
+    this.weather = new Weather(this);   // now and then a breeze, gusts or light air changes how things fly
     this.menus = new Menus(this); this.menus.build();
+    this.kitTable = new KitTable(this);   // pick your ball, mitts and this world's kit where you arrive
     this._hands(); this._pet();
     // you as others see you (mirror, see-yourself view, the giant in the sky), the mirror by the shop, the sky board,
     // this world's lucky ball, and the rocket pad with the sky gate
@@ -149,14 +161,18 @@ export class Game extends Core {
     if (!xr) this._desktopAim();
     // in the rocket: only the cockpit runs (the next world is built behind the fade when you arrive)
     if (this.travel?.trip) { this.rig.update(dt); this.travel.update(dt); this.ui.update(); return; }
-    for (const h of this.input.hands) if (h.down('a') && !h.held) { if (h.index === 0) this.skyboard?.toggle(); else this.setView(); }
-    for (const h of this.input.hands) if (h.down('b')) { if (this.riding) this.leaveWheel(); else this.menus.togglePocket(); }
+    for (const h of this.input.hands) if (h.down('a') && !h.held && !this.driving) { if (h.index === 0) this.skyboard?.toggle(); else this.setView(); }
+    for (const h of this.input.hands) if (h.down('b')) { if (this.skyboard?.open) this.skyboard.toggle(false); else if (this.driving) this.driving.exit?.(); else if (this.riding) this.leaveWheel(); else this.menus.togglePocket(); }
     this.ui.update();
     this._walkUpAndPlay();
     this.rig.update(dt);
     for (const b of this.booths) if (b.state !== 'idle' && !b._broken) { try { b.update(dt); } catch (e) { this.boothFailed(b, e); } }
     this.phys.step(dt);
     for (const b of this.booths) if (b.state !== 'idle' && !b._broken) { try { b.afterPhysics?.(); } catch (e) { this.boothFailed(b, e); } }
+    this.toys?.update(dt);
+    this.kitTable?.update(dt);
+    this.visitors?.update(dt);
+    this._knockedFrame(dt);
     const head = this.rig.head();
     this.fair.update(dt, head);
     this.fx.update(dt);
@@ -171,6 +187,10 @@ export class Game extends Core {
     this._freePlayFrame();
     this._wheelMatFrame(dt);
     this.skyboard?.update();
+    this.menus?.wagerFrame?.();
+    // safety: nothing may leave you stuck unable to walk (a booth that locked the sticks and was quit mid-turn)
+    if (this.rig.locked && !this.driving && !this.skyboard?.open && !this.knocked && !(this.round?.state === 'playing' && ['play', 'wrap'].includes(this.round.booth?.state))) this.rig.locked = false;
+    this.weather?.update?.(dt);
     this.dream?.update(dt, head);
     this._remoteGiantsFrame();
     this._cometTrail(dt);
@@ -208,6 +228,7 @@ export class Game extends Core {
     this.self?.setLook(p);
     this.lanterns?.refresh();
     this.hunt?.refresh();
+    this.kitTable?.build();
   }
   applySettings() { this.setActivePlayer(this.activePlayer); }
   // Height. 'auto' (the default): whoever is wearing the headset gets their eyes to about 1.55 m if they are shorter or
@@ -226,7 +247,7 @@ export class Game extends Core {
     if (Math.abs(boost - this.rig.boost) < 0.04) return;
     if (withFade) this.rig.fadeTo(1, () => { this.rig.setBoost(boost); this.rig.fadeTo(0); }); else this.rig.setBoost(boost);
   }
-  applyLook() { this._pet(); this._mitts(); this.self?.setLook(this.activePlayer); if (this.skyboard?.open) this.skyboard.giant.setLook(this.activePlayer); this.net.shareLook(); }
+  applyLook() { this._pet(); this._mitts(); this.self?.setLook(this.activePlayer); this.net.shareLook(); }
   _mitts() { const p = this.activePlayer; if (!p || !this.handObjs) return; const m = gloveMaterial(p.look?.glove, p.color); if (!m) return; for (const o of this.handObjs) o.traverse(c => { if (c.isMesh) c.material = m; }); }
 
   // ------------------------------------------------------------------ seeing yourself
@@ -265,11 +286,66 @@ export class Game extends Core {
   }
   setMusic(v) { v = clamp(Math.round(v * 10) / 10, 0, 1); this.profiles.global.music = v; this.profiles.save(); this.audio.setVolume('music', v); }
 
+  // Tickets from anywhere outside a booth (trick shots, mini golf, kart laps, wagers): a popup and the ticket sound.
+  awardTickets(p, n, why = '', pos = null) {
+    if (!p || !(n > 0)) return 0;
+    const got = this.profiles.earn(p, n, why);
+    const at = pos || this.rig.head().add(this.rig.forward().multiplyScalar(1.2));
+    this.fx?.popup?.(`${why ? why + ' ' : ''}+${got} tickets`, at, p, { color: '#ffd27a', size: 0.3, rise: 0.3 });
+    this.audio.play('ticket'); this.menus?.board?.redraw?.();
+    return got;
+  }
+
+  // ------------------------------------------------------------------ knocked over
+  // Someone's toy hits you on the head while you're not playing a booth (2026-12-10, the owner: "you will ragdoll to the
+  // ground and then get back up, with a funny fall"). Your own view is never thrown about: a blink, and you watch your
+  // figure tumble from a couple of metres back (your head still moves the view one to one), then it pops back up and a
+  // second blink puts you back in your own eyes, with stars round your head for a moment.
+  knockdown(dir = new V3(0, 0, -1)) {
+    if (this.knocked || this.headless || this.travel?.trip || this.riding || this.driving || this.skyboard?.open || this.viewOffset) return;
+    const b = this.round?.state === 'playing' ? this.round.booth : null;
+    if (b && (b.state === 'play' || b.state === 'wrap')) return;
+    this.knocked = { t: 0, rd: null };
+    this.audio.play('thunk', { strength: 1 }); this.audio.play('boing', { strength: 0.8 });
+    for (const h of this.input.hands) h.pulse(1, 180);
+    this.rig.fadeTo(1, () => {
+      const head = this.rig.head(), yaw = this.rig.headYaw(), p = this.activePlayer;
+      this.setView(true, true);
+      if (this.self) this.self.group.visible = false;
+      this.rig.locked = true;
+      const rd = makeRagdoll(this, p?.look || {}, p?.skin, new V3(head.x, 0, head.z), yaw + Math.PI, 4.3, this.material(0, 'vertex'));
+      // you topple mostly away from where you're watching from (so you see the whole fall), a little the way you were hit
+      const fwd = new V3(-Math.sin(yaw), 0, -Math.cos(yaw)), d = dir.clone().setY(0); if (d.lengthSq() < 0.01) d.copy(fwd); d.normalize().multiplyScalar(0.4).addScaledVector(fwd, 0.6).normalize();
+      rd.parts.head.body.applyImpulse({ x: d.x * 2.4, y: 0.6, z: d.z * 2.4 }, true);
+      rd.parts.torso.body.applyImpulse({ x: d.x * 1.2, y: 0.4, z: d.z * 1.2 }, true);
+      this.knocked.rd = rd;
+      this.rig.fadeTo(0);
+    }, 0.08);
+  }
+  _knockedFrame(dt) {
+    const k = this.knocked; if (!k?.rd) return;
+    k.t += dt;
+    if (k.t < 2.8 || k.up) return;
+    k.up = true;
+    this.rig.fadeTo(1, () => {
+      removeRagdoll(this, k.rd);
+      if (this.self) this.self.group.visible = true;
+      this.rig.locked = false;
+      this.setView(false, true);
+      this.knocked = null;
+      this.audio.play('boing', { strength: 0.5 });
+      const head = this.rig.head();
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; this.fx?.add?.({ pos: head.clone().add(new V3(Math.cos(a) * 0.25, 0.2, Math.sin(a) * 0.25)), vel: new V3(-Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5), life: 1.4, size: 0.035, color: '#ffe066', shape: 'star', drag: 0.2, spin: 5 }); }
+      this.fx?.say?.('Bonk! Back on your feet.', head.clone().add(this.rig.forward().multiplyScalar(1.3)));
+      this.rig.fadeTo(0);
+    }, 0.12);
+  }
+
   // ------------------------------------------------------------------ sitting, and the Ferris wheel
   // Point at any bench, log, lounger, bleacher, hammock or blanket and pull the trigger: you sit there (your eyes at a
   // seated height). Walking or hopping away stands you back up.
   _seatsFrame() {
-    if (!this.fair?.seats?.length || this.riding) return;
+    if (!this.fair?.seats?.length || this.riding || this.driving) return;
     const b = this.round?.state === 'playing' ? this.round.booth : null;
     if (b && (b.state === 'play' || b.state === 'wrap')) return;
     for (const h of this.input.hands) {
@@ -370,6 +446,7 @@ export class Game extends Core {
     else if (m.e === 'turnDone') this.round?.remoteDone?.(m);
     else if (m.e === 'endRound') { this.round?.quit(); this.net.endRemote(); this.goHome(); }
     else if (m.e === 'sky') this._remoteGiant(m);
+    else if (m.e === 'bonk' && m.to === this.net.id) this.knockdown(new V3(...(m.dir || [0, 0, -1])));
   }
   // Someone in the room opened their sky board: their giant floats in the sky for everyone, copying them.
   _remoteGiant(m) {
@@ -405,7 +482,7 @@ export class Game extends Core {
   // Free play the natural way: walk up to any booth and pick something up; a free turn starts right there (same layout,
   // no teleport). When you've played it and walked away, the booth quietly changes its layout for next time.
   _walkUpAndPlay() {
-    if (this.riding || (this.round?.state === 'playing') || this.viewOffset) return;
+    if (this.riding || this.driving || (this.round?.state === 'playing') || this.viewOffset) return;
     const head = this.rig.head();
     for (const h of this.input.hands) {
       if (!h.connected || h.held || !(h.down('grip') || h.down('trigger')) || this.ui?.wants?.(h)) continue;

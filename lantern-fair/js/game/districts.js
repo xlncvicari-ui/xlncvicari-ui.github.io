@@ -7,45 +7,25 @@
 // Lantern strings run from the tall pole in the plaza out to each district's gate. No walls anywhere: the sky is the roof.
 import { THREE, V3, HEADLESS, makeCanvas, rrect, FONT } from '../core/util.js';
 import { Kit } from '../core/kit.js';
+import { SECTIONS } from '../booths/index.js';
 
-export const DISTRICTS = [
-  { id: 'midway', name: 'The Midway', kind: 'street', angle: Math.PI * 1.25, dist: 24, ground: 0x8a6a4a, groundNight: 0x6a5240, lamp: 0xffc46a,
-    booths: ['bottles', 'rings', 'cans', 'bucket', 'hoops', 'fishbowl', 'dunk', 'slingshot', 'corkgun', 'quickdraw'] },
-  { id: 'lanes', name: 'Lantern Lanes', kind: 'lanes', angle: Math.PI * 0.75, dist: 22, ground: 0x6f9a5a, groundNight: 0x4a6a48, lamp: 0xfff0b0,
-    booths: ['skee', 'bowling', 'beanbag', 'horseshoes', 'hoopla', 'shuffle', 'bocce', 'discs'] },
-  { id: 'tinker', name: 'Tinker Yard', kind: 'circle', angle: Math.PI * 1.75, dist: 25, ground: 0x9a7f62, groundNight: 0x6a5a4a, lamp: 0xffa860,
-    booths: ['striker', 'whack', 'frogbog', 'duckpond', 'squirt', 'drums', 'cupstack', 'juggle', 'tiltmaze'] },
-  { id: 'sky', name: 'Skyward Green', kind: 'arc', angle: Math.PI * 0.25, dist: 25, ground: 0x8fbf7a, groundNight: 0x5a7a5a, lamp: 0xbfe0ff,
-    booths: ['balloons', 'archery', 'planes', 'skipping', 'tire', 'starcatch', 'cannon', 'bubbles', 'skeet'] },
-];
-// Europa's districts: the ice shore facing Jupiter, a zen garden of bells and pools, and a snowy cove.
-export const EUROPA_DISTRICTS = [
-  { id: 'shore', name: 'Ice Shore', kind: 'lanes', angle: Math.PI, dist: 23, ground: 0xe4d8bc, groundNight: 0x8a8070, lamp: 0xbfeaff,
-    booths: ['icecurl', 'stonestack', 'skee', 'archery'] },
-  { id: 'garden', name: 'Zen Garden', kind: 'circle', angle: Math.PI * 0.4, dist: 23, ground: 0xefe6d2, groundNight: 0x8a8274, lamp: 0xffe2b0,
-    booths: ['bells', 'jellyscoop', 'rings', 'hoops', 'slingshot'] },
-  { id: 'cove', name: 'Snow Cove', kind: 'arc', angle: Math.PI * 1.6, dist: 23, ground: 0xf2f6fa, groundNight: 0x9aa4b4, lamp: 0xd6f0ff,
-    booths: ['snowfort', 'geyser', 'bottles', 'corkgun', 'cans'] },
-];
-// Mars: a boulevard of shooting galleries, a crystal dome of skill games, canyon lanes for rolling and launching
-export const MARS_DISTRICTS = [
-  { id: 'boulevard', name: 'Rocket Boulevard', kind: 'street', angle: Math.PI * 1.25, dist: 24, ground: 0xc87a50, groundNight: 0x6a4a40, lamp: 0xffd08a,
-    booths: ['meteor', 'lasers', 'corkgun', 'cans', 'balloons', 'hoops'] },
-  { id: 'dome', name: 'Crystal Dome', kind: 'circle', angle: Math.PI * 0.4, dist: 24, ground: 0xe0b890, groundNight: 0x7a6050, lamp: 0x9ff0e8,
-    booths: ['lowghoops', 'tiltmaze', 'whack', 'archery'] },
-  { id: 'canyon', name: 'Canyon Lanes', kind: 'lanes', angle: Math.PI * 1.7, dist: 23, ground: 0xb86a48, groundNight: 0x5a4038, lamp: 0xffb070,
-    booths: ['crater', 'bowling', 'cannon'] },
-];
-// Titan: a piazza of masks, the grand canal of shooting games, the old shipyard
-export const TITAN_DISTRICTS = [
-  { id: 'piazza', name: 'Piazza of Masks', kind: 'circle', angle: Math.PI * 1.25, dist: 24, ground: 0xd8c8a8, groundNight: 0x6a5e52, lamp: 0xffc870,
-    booths: ['ringsaturn', 'rings', 'bottles', 'balloons', 'duckpond'] },
-  { id: 'canal', name: 'Grand Canal', kind: 'street', angle: Math.PI * 0.6, dist: 24, ground: 0xc8b496, groundNight: 0x5e5246, lamp: 0xffb860,
-    booths: ['canalcannon', 'crossbow', 'slingshot', 'squirt', 'skipping'] },
-  { id: 'arsenale', name: 'The Arsenale', kind: 'lanes', angle: Math.PI * 1.75, dist: 22, ground: 0xb8a284, groundNight: 0x584c40, lamp: 0xffd090,
-    booths: ['skee', 'cannon'] },
-];
-export const DISTRICTS_BY_REALM = { earth: DISTRICTS, europa: EUROPA_DISTRICTS, mars: MARS_DISTRICTS, titan: TITAN_DISTRICTS };
+// Every world has four sections of eight games (js/booths/index.js SECTIONS). The section's kind sets its layout and
+// where it sits round the plaza: a street of booths facing each other, lanes side by side, a ring round a centre piece,
+// or an arc facing the open sky. A ring promenade links the gates so one section flows into the next.
+const KIND_AT = { street: 1.25, lanes: 0.75, circle: 1.75, arc: 0.25 };   // angle round the plaza (x pi)
+const STYLE = {
+  earth: { midway: ['street', 0x8a6a4a, 0x6a5240, 0xffc46a], lanes: ['lanes', 0x6f9a5a, 0x4a6a48, 0xfff0b0], tinker: ['circle', 0x9a7f62, 0x6a5a4a, 0xffa860], sky: ['arc', 0x8fbf7a, 0x5a7a5a, 0xbfe0ff] },
+  europa: { shore: ['lanes', 0xe4d8bc, 0x8a8070, 0xbfeaff], garden: ['circle', 0xefe6d2, 0x8a8274, 0xffe2b0], cove: ['arc', 0xf2f6fa, 0x9aa4b4, 0xd6f0ff], terrace: ['street', 0xe8dcc4, 0x8a7e6c, 0xffd8a8] },
+  mars: { boulevard: ['street', 0xc87a50, 0x6a4a40, 0xffd08a], dome: ['circle', 0xe0b890, 0x7a6050, 0x9ff0e8], canyon: ['lanes', 0xb86a48, 0x5a4038, 0xffb070], roveryard: ['arc', 0xc89060, 0x6a5040, 0xffe0a0] },
+  titan: { piazza: ['circle', 0xd8c8a8, 0x6a5e52, 0xffc870], canal: ['street', 0xc8b496, 0x5e5246, 0xffb860], arsenale: ['lanes', 0xb8a284, 0x584c40, 0xffd090], gardens: ['arc', 0xc8c49a, 0x5a5a4a, 0xffe8b0] },
+};
+const DIST = { street: 24, lanes: 23, circle: 25, arc: 25 };
+const defsFor = realm => (SECTIONS[realm] || SECTIONS.earth).map(sec => {
+  const [kind, ground, groundNight, lamp] = STYLE[realm]?.[sec.id] || ['arc', 0x8fbf7a, 0x5a7a5a, 0xffe0a0];
+  return { id: sec.id, name: sec.name, kind, angle: Math.PI * KIND_AT[kind], dist: DIST[kind], ground, groundNight, lamp, booths: sec.ids };
+});
+export const DISTRICTS = defsFor('earth');
+export const DISTRICTS_BY_REALM = Object.fromEntries(Object.keys(SECTIONS).map(r => [r, defsFor(r)]));
 const GAP = 1.3;          // metres between neighbouring booths
 export const FAIR_RADIUS = 56;
 
@@ -230,7 +210,51 @@ export function buildDistricts(fair, plan) {
       void c;
     }
   }
+  // The promenade (2026-12-10, the owner: "4 sections of games that flow into each other intuitively"): a ring path
+  // joins every section's gate to the next one round the plaza, and a signpost at each gate points both ways, so you
+  // can walk the whole world section after section without going back to the middle.
+  const ring = [...plan.districts].sort((a, b) => Math.atan2(a.entrance.x, a.entrance.z) - Math.atan2(b.entrance.x, b.entrance.z));
+  const pathCol = night ? 0x7a6e66 : (st === 'mars' ? 0xd8a070 : st === 'europa' ? 0xe8e0cc : st === 'titan' ? 0xd0c0a0 : 0xd8c4a0);
+  fair.signposts = [];
+  ring.forEach((d, i) => {
+    const e = ring[(i + 1) % ring.length], a0 = Math.atan2(d.entrance.x, d.entrance.z), a1raw = Math.atan2(e.entrance.x, e.entrance.z);
+    const a1 = a1raw <= a0 ? a1raw + Math.PI * 2 : a1raw, r0 = Math.hypot(d.entrance.x, d.entrance.z), r1 = Math.hypot(e.entrance.x, e.entrance.z);
+    const n = 16;
+    for (let j = 0; j < n; j++) {
+      const t0 = j / n, t1 = (j + 1) / n, aa = a0 + (a1 - a0) * t0, bb = a0 + (a1 - a0) * t1;
+      // bow outward between gates so the path swings round the plaza's edge, not across it
+      const bow = t => Math.sin(t * Math.PI) * 3.5, ra = r0 + (r1 - r0) * t0 + bow(t0), rb = r0 + (r1 - r0) * t1 + bow(t1);
+      const pa = new V3(Math.sin(aa) * ra, 0, Math.cos(aa) * ra), pb = new V3(Math.sin(bb) * rb, 0, Math.cos(bb) * rb), m = pa.clone().lerp(pb, 0.5);
+      k.box(1.8, 0.02, pa.distanceTo(pb) + 0.05, [m.x, 0.011, m.z], pathCol, { rot: [0, Math.atan2(pb.x - pa.x, pb.z - pa.z), 0], ground: false });
+    }
+    // a signpost beside the gate: arrows to the sections either side
+    const prev = ring[(i + ring.length - 1) % ring.length], side = new V3(-Math.cos(d.yaw), 0, Math.sin(d.yaw)), post = d.entrance.clone().addScaledVector(side, -2.8);
+    k.cyl(0.06, 0.08, 2.4, [post.x, 1.2, post.z], p.post, { seg: 8, collide: true });
+    fair.signposts.push({ pos: post, yaw: d.yaw + Math.PI, left: prev.name, right: e.name, lamp: d.lamp });
+  });
   k.commit();
+  if (!HEADLESS && fair.signposts.length) {
+    const S = fair.signposts, cw = 512, ch = 96, c = makeCanvas(cw, ch * S.length * 2), x = c.getContext('2d'), geos = [];
+    const board = (row, text, dir) => {
+      const y0 = row * ch; x.fillStyle = '#1b2131'; x.beginPath();
+      if (dir < 0) { x.moveTo(40, y0 + ch / 2); x.lineTo(80, y0 + 6); x.lineTo(cw - 6, y0 + 6); x.lineTo(cw - 6, y0 + ch - 6); x.lineTo(80, y0 + ch - 6); }
+      else { x.moveTo(cw - 40, y0 + ch / 2); x.lineTo(cw - 80, y0 + 6); x.lineTo(6, y0 + 6); x.lineTo(6, y0 + ch - 6); x.lineTo(cw - 80, y0 + ch - 6); }
+      x.closePath(); x.fill();
+      x.fillStyle = '#f1e8d6'; x.font = `700 46px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, cw / 2 + (dir < 0 ? 22 : -22), y0 + ch / 2 + 3);
+    };
+    S.forEach((s, i) => {
+      board(i * 2, s.left, -1); board(i * 2 + 1, s.right, 1);
+      [[i * 2, 2.05], [i * 2 + 1, 1.7]].forEach(([row, y]) => {
+        for (const back of [0, 1]) {
+          const gq = new THREE.PlaneGeometry(1.5, 0.28), uv = gq.attributes.uv;
+          for (let j = 0; j < uv.count; j++) uv.setXY(j, back ? 1 - uv.getX(j) : uv.getX(j), 1 - (row * ch + (1 - uv.getY(j)) * ch) / (ch * S.length * 2));
+          gq.rotateY(s.yaw + (back ? Math.PI : 0)); gq.translate(s.pos.x, y, s.pos.z); geos.push(gq);
+        }
+      });
+    });
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    import('../../lib/addons/BufferGeometryUtils.js').then(({ mergeGeometries }) => fair.root.add(new THREE.Mesh(mergeGeometries(geos), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }))));
+  }
   if (!HEADLESS && strings.length) fair.root.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(strings), new THREE.LineBasicMaterial({ color: night ? 0x1e1a26 : 0x6a5a4a, transparent: true, opacity: 0.7 })));
   // district names on their gates (one shared texture, one mesh)
   if (!HEADLESS && fair.districtSigns?.length) {

@@ -117,8 +117,10 @@ export function buildShell(booth) {
   return o;
 }
 
-// Where the item tray stands for a player on a line: beside the dominant hand, just in front.
-export function trayPos(line, side = 1) { return [side * 0.42, 0, line - 0.12]; }
+// Where the item tray stands for a player on a line: in the middle, just in front of you (2026-12-10, the owner: "set up
+// in the middle so each player can stand how they want with each item"), so either hand reaches it the same and it never
+// swaps sides under you when the game learns which hand you throw with. 'side' is kept for booths that still pass it.
+export function trayPos(line, side = 0) { return side ? [side * 0.42, 0, line - 0.12] : [0, 0, line - 0.4]; }
 
 // A sparse rope net between two corners (an axis-aligned wall in the x=const or z=const plane): thin cords every 30 cm.
 function netWall(k, a, b, color) {

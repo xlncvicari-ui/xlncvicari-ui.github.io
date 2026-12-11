@@ -171,7 +171,7 @@ function petParts(id) {
 }
 
 // A caricature: big head, small body, the player's skin and shirt, their hat, and (beside them) their pet.
-export function figurine(look = {}, skin = SKINS[1]) {
+function figurineList(look = {}, skin = SKINS[1]) {
   const L = { ...DEFAULT_LOOK, ...look };
   const shirt = BY_ID[L.shirt] || BY_ID['shirt-plain'];
   const sc = shirt.colors || ['#7fb3e8'];
@@ -192,9 +192,24 @@ export function figurine(look = {}, skin = SKINS[1]) {
   else if (shirt.pattern === 'dots') for (let i = 0; i < 7; i++) parts.push({ geom: S(0.011, 6, 4), color: sc[1], pos: [Math.sin(i * 0.9) * 0.06, 0.12 + (i % 3) * 0.04, 0.072 + Math.cos(i * 0.9) * 0.005] });
   else if (shirt.pattern === 'band') parts.push({ geom: C(0.082, 0.084, 0.04, 14), color: sc[1], pos: [0, 0.16, 0] });
   else if (shirt.pattern === 'swirl') sc.slice(1).forEach((c, i) => parts.push({ geom: S(0.03, 8, 6), color: c, pos: [Math.sin(i * 2.1) * 0.05, 0.14 + i * 0.03, 0.06] }));
-  parts.push(...hatParts(L.hat));
-  const pet = petParts(L.pet).map(p => ({ ...p, pos: [p.pos[0] + 0.2, p.pos[1], p.pos[2] + 0.05] }));
-  return merged([...parts, ...pet]);
+  // which body part each piece belongs to (the ragdolls take a visitor apart along these)
+  const TAGS = ['legL', 'legR', 'legL', 'legR', 'torso', 'torso', 'armL', 'armL', 'armR', 'armR'];
+  parts.forEach((q, i) => { q.tag = TAGS[i] || (i < 19 ? 'head' : 'torso'); });
+  for (const h of hatParts(L.hat)) parts.push({ ...h, tag: 'head' });
+  const pet = petParts(L.pet).map(p => ({ ...p, pos: [p.pos[0] + 0.2, p.pos[1], p.pos[2] + 0.05], tag: 'pet' }));
+  return [...parts, ...pet];
+}
+export function figurine(look = {}, skin = SKINS[1]) { return merged(figurineList(look, skin)); }
+// The same figure in six pieces for a ragdoll: { head, torso, armL, armR, legL, legR } geometries, each centred on its
+// own pivot (FIG_PIVOTS, at scale 1, standing on y = 0). No pet.
+export const FIG_PIVOTS = { head: [0, HEAD_Y, 0], torso: [0, 0.17, 0], armL: [-0.105, 0.17, 0], armR: [0.105, 0.17, 0], legL: [-0.04, 0.05, 0], legR: [0.04, 0.05, 0] };
+export function figurineParts(look = {}, skin = SKINS[1]) {
+  const list = figurineList(look, skin), out = {};
+  for (const [tag, c] of Object.entries(FIG_PIVOTS)) {
+    const mine = list.filter(q => q.tag === tag).map(q => ({ ...q, pos: [q.pos[0] - c[0], q.pos[1] - c[1], q.pos[2] - c[2]] }));
+    out[tag] = merged(mine);
+  }
+  return out;
 }
 
 // Just the head with its hat (online avatars): centred on the head, facing -Z like a camera.

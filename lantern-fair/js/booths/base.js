@@ -82,7 +82,8 @@ export class Booth {
     k.commit();
     return g;
   }
-  _placeTray(line, side) { const p = trayPos(line, side); this.tray.position.set(p[0], p[1], p[2]); this.tray.updateMatrixWorld(true); }
+  // the tray stands in the middle in front of you; a booth whose own machine stands there (a cannon, a crank) sets info.tray = 'side'
+  _placeTray(line, side) { const p = trayPos(line, this.info.tray === 'side' ? (side || 1) : 0); this.tray.position.set(p[0], p[1], p[2]); this.tray.updateMatrixWorld(true); }
   // where item i of n floats above the tray (world)
   slotPos(i, n) {
     const a = (i / Math.max(1, n)) * Math.PI * 2, r = n > 1 ? 0.085 : 0;
@@ -93,7 +94,7 @@ export class Booth {
 
   // Take the whole booth away (to rebuild it in another layout): meshes, physics, per-step functions, its panels.
   dispose() {
-    this.state = 'idle'; this.onDone = null;
+    this.state = 'idle'; this.onDone = null; this._disposed = true;
     for (const h of this.game.input.hands) if (h.held?.booth === this) { h.held = null; h.holdBtn = null; }
     for (const it of this.items) it.dispose?.();
     for (const f of this._steps || []) this.game.phys.preStep.delete(f);
@@ -153,6 +154,7 @@ export class Booth {
     this.tray.position.y = this.fitY;   // the tray sits at a comfortable reach for this player
     this.tray.updateMatrixWorld(true);
     for (const h of this.game.input.hands) if (h.held?.booth === this) { h.held = null; h.holdBtn = null; }
+    for (const it of this.items) if (it.toy) this.game.toys?.drop(it, false);   // a toy out in the fair comes home for the turn
     this.items.forEach((it, i) => { it.counted = false; it.foul = false; it.rest(this.slotPos(i, this.items.length), this.restQuat(it)); });
     for (const t of this.targets) t.reset();
     this.setup();
@@ -336,7 +338,7 @@ export class Booth {
     if (this.state === 'done') return;
     this.state = 'done';
     // anything still in a hand (a mallet, a pistol) goes back to the tray
-    for (const it of this.items) if (it.state === 'held' || it.state === 'fetch') { if (it.hand) { it.hand.held = null; it.hand.holdBtn = null; } this.toTray(it); }
+    for (const it of this.items) if (!it.toy && (it.state === 'held' || it.state === 'fetch')) { if (it.hand) { it.hand.held = null; it.hand.holdBtn = null; } this.toTray(it); }
     const points = this.ace ? 100 : clamp(Math.round(this.points), 0, 99);
     const result = { booth: this.info.id, points, ace: this.ace, detail: this.detail, used: this.used, fouls: this.fouls, time: +this.turnTime.toFixed(1) };
     this.result = result;

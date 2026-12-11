@@ -10,6 +10,7 @@
 import { THREE, V3, HEADLESS } from '../core/util.js';
 import { paint } from '../core/kit.js';
 import { FAIR_RADIUS } from './districts.js';
+import { kartKeepOut } from './kartroads.js';
 
 export const SATURN_DIR = new V3(0.55, 0.42, -0.72).normalize();
 
@@ -53,15 +54,20 @@ export function saturnSky(root, sunDir) {
 // ---------------------------------------------------------------- Mars
 export function marsScenery(fair, k) {
   const p = fair.pal, r = fair.r, night = fair.theme.isNight, R = FAIR_RADIUS;
+  // the go-kart roads (karts.js, kartroads.js) run round the outskirts: mesas, dunes and rocks keep out of their way,
+  // and life.js asks fair.keepOut before placing a prop (same random draws as before, so the canyon looks the same)
+  const kept = (x, z, rad) => { try { return kartKeepOut(x, z, rad); } catch { return false; } };
+  fair.keepOut = kept;
+  const out = (a, d, rad) => { while (kept(Math.sin(a) * d, Math.cos(a) * d, rad) && d < 240) d += 3; return d; };
   // the canyon: rings of layered mesas, nearer ones lower
   for (let i = 0; i < 34; i++) {
-    const a = i / 34 * Math.PI * 2 + r() * 0.12, d = 78 + r() * 60, h = 14 + r() * 34, w = 14 + r() * 22;
+    const a = i / 34 * Math.PI * 2 + r() * 0.12, d0 = 78 + r() * 60, h = 14 + r() * 34, w = 14 + r() * 22, d = out(a, d0, w * 1.06 + 2);
     const x = Math.sin(a) * d, z = Math.cos(a) * d, bands = [0xb85a3a, 0xc8724a, 0xa84a30, 0xd8865a];
     for (let b = 0; b < 4; b++) k.cyl(w * (1 - b * 0.08), w * (1.05 - b * 0.08), h / 4, [x, h / 8 + b * h / 4, z], bands[(b + i) % 4], { seg: 7, ground: false });
   }
   // dunes just past the edge, and scattered rocks
-  for (let i = 0; i < 40; i++) { const a = r() * Math.PI * 2, d = R + 2 + r() * 18; k.sphere(4 + r() * 6, [Math.sin(a) * d, -1.5, Math.cos(a) * d], r() < 0.5 ? 0xd8865a : 0xe0985e, { seg: 10, scale: [1.8, 0.45, 1], ground: false }); }
-  for (let i = 0; i < 60; i++) { const a = r() * Math.PI * 2, d = 10 + r() * (R - 12); if (Math.abs(Math.sin(a)) < 0.1) continue; k.sphere(0.15 + r() * 0.35, [Math.sin(a) * d, 0.05, Math.cos(a) * d], 0x9a4a30, { seg: 6, scale: [1.2, 0.6, 1] }); }
+  for (let i = 0; i < 40; i++) { const a = r() * Math.PI * 2, d0 = R + 2 + r() * 18, s = 4 + r() * 6, c = r() < 0.5 ? 0xd8865a : 0xe0985e, d = out(a, d0, s * 1.7); k.sphere(s, [Math.sin(a) * d, -1.5, Math.cos(a) * d], c, { seg: 10, scale: [1.8, 0.45, 1], ground: false }); }
+  for (let i = 0; i < 60; i++) { const a = r() * Math.PI * 2, d = 10 + r() * (R - 12); if (Math.abs(Math.sin(a)) < 0.1) continue; const s = 0.15 + r() * 0.35; if (kept(Math.sin(a) * d, Math.cos(a) * d, s)) continue; k.sphere(s, [Math.sin(a) * d, 0.05, Math.cos(a) * d], 0x9a4a30, { seg: 6, scale: [1.2, 0.6, 1] }); }
   // Art Deco towers: stepped shafts, a gold sunburst fan, chevrons, a glowing crown
   const tower = (x, z, h, s = 1) => {
     for (let i = 0; i < 4; i++) k.box((1.6 - i * 0.3) * s, h / 4, (1.6 - i * 0.3) * s, [x, h / 8 + i * h / 4, z], i % 2 ? p.cream : p.wall);

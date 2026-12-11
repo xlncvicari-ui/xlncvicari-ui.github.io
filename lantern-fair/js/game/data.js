@@ -17,6 +17,12 @@ export const TICKETS = {
 };
 
 // Comfort: nothing moves your view except you. Teleport and snap turn only, both behind a short fade.
+// Wagers (2026-12-10, the owner: "a gambling aspect to all of the minigames"): before your first throw you can bet some
+// of your tickets on yourself. Score PAR or more and you get the stake back doubled; an ACE pays five times; under par
+// the stake is gone. Skill only: what you bet on is your own score, nothing random. Tickets are never bought with money.
+export const WAGER = { CHIPS: [0, 5, 10, 25], PAR: 60, WIN_X: 2, ACE_X: 5 };
+// The prize shop buys prizes back at half what they cost (found prizes and free ones can't be sold).
+export const SELL_BACK = 0.5;
 export const COMFORT = {
   SNAP_DEG: [30, 45, 90], SNAP_DEFAULT: 45,
   FADE_OUT: 0.12, FADE_IN: 0.16,

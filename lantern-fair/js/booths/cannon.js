@@ -80,6 +80,7 @@ const LAYOUTS = [
 
 export default class CannonCastle extends Booth {
   static info = {
+    tray: 'side',   // the cannon stands in the middle, so the ball bucket stays beside you
     id: 'cannon', name: 'Cannon Castle', icon: 'cannon',
     how: 'Drop a ball in the muzzle, steer with the handle, pull the trigger: BOOM!', ace: 'Knock the gold crown off with your first ball',
     items: 4, shell: { lane: true, w: 4, d: 10.5 }, settleMax: 6, wrap: 1.2, throwZ: -30,
