@@ -19,6 +19,7 @@ import { THREE, RAPIER, V3, Q } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth, botNoise } from './base.js';
 import { velForTime } from '../core/throw.js';
+import { stall, lantern, pole, gild, tint } from './titan-deco.js';
 
 const R = 0.125, TUBE = 0.011;              // ring: centre radius and rope radius (hole 23 cm across, a fete hoopla ring)
 const DECK = 0.15, DECK_H = 0.016;          // the round deck at the end of each arm
@@ -213,7 +214,19 @@ export default class RingSaturn extends Booth {
       k.cone(0.18, 0.2, [s * (hw - 0.06), 1.31, -1.6], s > 0 ? p.cloth1 : p.purple, { rot: [Math.PI, 0, 0], seg: 4, scale: [0.12, 1, 1] });
     }
     k.sphere(0.035, [0, 1.85, mz + 0.06], p.bulb2, { glow: true, seg: 8 });
+    // round six: palazzi and a campanile behind, the column-and-arch gate, velvet swags; the basins get a carved frieze
+    // of gilt studs and a velvet band on their outer wall, and candle lanterns stand on the corners of each pool
+    stall(this, { gateZ: -1.3, gateH: 1.95, seed: 3 });
+    for (const [x, z, r] of this.L.basins) {
+      k.cyl(r + 0.05, r + 0.06, 0.05, [x, 0.2, z], p.trim, { seg: 40, open: true, ground: false });
+      for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; k.sphere(0.018, [x + Math.cos(a) * (r + 0.065), 0.2, z + Math.sin(a) * (r + 0.065)], i % 5 ? p.gold : p.bulb2, { seg: 6, glow: i % 5 === 0, ground: false }); }
+      k.cyl(r + 0.07, r + 0.08, 0.04, [x, 0.12, z], tint(p.stone, 2), { seg: 40, ground: false });
+    }
+    for (const s of [-1, 1]) lantern(k, p, [s * (hw - 0.2), 0.1, -D + 0.95], 1.5);
+    pole(k, p, [-hw + 0.45, 0.1, -D + 0.25], 1.5, [p.teal, p.cream]);
+    pole(k, p, [hw - 0.45, 0.1, -D + 0.25], 1.3, [p.purple, p.cream]);
   }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.6); }
 
   // ------------------------------------------------------------------ motion (before every physics step)
   angle(m, t) { return 2 * Math.PI * m.ph + m.w * (t - this.t0); }

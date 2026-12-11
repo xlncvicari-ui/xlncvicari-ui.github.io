@@ -20,6 +20,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as D from './mars-deco.js';
 
 const STAND = 0.35;
 const MX = 0, MZ = -1.3, R = 0.66, TOPY = 2.05;                 // mast, arm radius (hook circle), arm height
@@ -90,6 +91,7 @@ export default class CraneStacker extends Booth {
       const m = new THREE.Mesh(new THREE.CircleGeometry(0.11, 18), new THREE.MeshBasicMaterial({ color: p.dark }));
       m.position.set(s * (1.15 - 0.062), 1.25, MZ + 0.2); m.rotation.y = -s * Math.PI / 2; this.root.add(m); this.fans.push(m);
     }
+    this._decor();
     const sm = this.game.material(0, 'vertex');
     this.btnMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.022, 20), new THREE.MeshBasicMaterial({ color: p.gold }));
     this.btnMesh.position.set(...BTN); this.root.add(this.btnMesh);
@@ -97,6 +99,9 @@ export default class CraneStacker extends Booth {
       const g = new THREE.Group(); g.position.set(l.x, DESK_Y, DESK_Z);
       g.add(new THREE.Mesh(merged([
         { geom: new THREE.CylinderGeometry(0.008, 0.01, KNOB_H, 8), color: p.metal, pos: [0, KNOB_H / 2, 0] },
+        { geom: new THREE.CylinderGeometry(0.018, 0.026, 0.03, 12), color: p.dark, pos: [0, 0.015, 0] },
+        ...[0.05, 0.1].map(y => ({ geom: new THREE.CylinderGeometry(0.0115, 0.0115, 0.006, 10), color: p.gold, pos: [0, y, 0] })),
+        { geom: new THREE.TorusGeometry(0.0245, 0.003, 4, 16), color: p.gold, pos: [0, KNOB_H, 0], rot: [Math.PI / 2, 0, 0] },
         { geom: new THREE.SphereGeometry(0.024, 14, 10), color: l.kind === 'swing' ? p.teal : p.red, pos: [0, KNOB_H, 0] },
       ]), sm));
       this.root.add(g); return { ...l, g };
@@ -109,6 +114,13 @@ export default class CraneStacker extends Booth {
       ...[0, 1, 2].map(i => ({ geom: new THREE.BoxGeometry(0.16 - i * 0.03, 0.06, 0.08), color: i % 2 ? p.gold : p.dark, pos: [0, -0.05 - i * 0.06, -0.38] })),
       { geom: new THREE.BoxGeometry(0.18, 0.16, 0.16), color: p.cream, pos: [0, 0.1, 0] },
       ...[0, 1, 2, 3, 4].map(i => ({ geom: new THREE.BoxGeometry(0.008, 0.07, 0.004), color: p.gold, pos: [Math.sin((i - 2) * 0.4) * 0.05, 0.12 + Math.cos((i - 2) * 0.4) * 0.05, 0.082], rot: [0, 0, -(i - 2) * 0.4] })),
+      // round six: a lattice of gold struts along the jib, chrome rails, a teal glass cab window that glows, a stepped cab roof
+      ...[...Array(7)].map((_, i) => ({ geom: new THREE.BoxGeometry(0.064, 0.006, 0.006), color: p.gold, pos: [0, 0.032, 0.1 + i * 0.11], rot: [0, 0.6 * (i % 2 ? 1 : -1), 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.008, 0.008, RMAX + 0.5), color: p.white, pos: [s * 0.033, -0.026, (RMAX + 0.1) / 2 - 0.25] })),
+      { geom: new THREE.BoxGeometry(0.12, 0.05, 0.004), color: p.teal, glow: true, pos: [0, 0.12, -0.081] },
+      ...[0, 1].map(i => ({ geom: new THREE.BoxGeometry(0.2 - i * 0.06, 0.025, 0.18 - i * 0.06), color: i ? p.gold : p.trim, pos: [0, 0.19 + i * 0.025, 0] })),
+      { geom: new THREE.SphereGeometry(0.014, 8, 6), color: p.red, glow: true, pos: [0, 0.24, 0] },
+      { geom: new THREE.SphereGeometry(0.012, 8, 6), color: p.red, glow: true, pos: [0, 0.03, RMAX + 0.05] },
     ]), sm));
     this.trolley = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.08), this.game.material(p.gold, 'metal'));
     this.trolley.position.set(0, -0.045, R); this.arm.add(this.trolley);
@@ -117,6 +129,8 @@ export default class CraneStacker extends Booth {
       { geom: new THREE.CylinderGeometry(0.035, 0.035, 0.02, 18), color: p.metal, pos: [0, 0.01, 0] },
       { geom: new THREE.TorusGeometry(0.035, 0.005, 5, 18), color: p.gold, rot: [Math.PI / 2, 0, 0], pos: [0, 0.002, 0] },
       { geom: new THREE.SphereGeometry(0.012, 8, 6), color: p.gold, pos: [0, 0.03, 0] },
+      { geom: new THREE.TorusGeometry(0.022, 0.003, 4, 16), color: p.accent, glow: true, rot: [Math.PI / 2, 0, 0], pos: [0, -0.001, 0] },
+      ...[0, 1, 2, 3].map(i => ({ geom: new THREE.BoxGeometry(0.006, 0.014, 0.012), color: p.gold, pos: [Math.sin(i * Math.PI / 2) * 0.037, 0.012, Math.cos(i * Math.PI / 2) * 0.037], rot: [0, i * Math.PI / 2, 0] })),
     ]), sm);
     this.root.add(this.cable, this.hook);
     // ---- the crates: wooden boxes with teal bands (the last one gold-topped: the capstone)
@@ -135,6 +149,29 @@ export default class CraneStacker extends Booth {
   }
 
   // the two invisible handles: the lever knobs
+  // ---- round six (all visual, no colliders): chevrons and a gold edge on the desk, lamps on the deck rim, a cargo dock
+  // gate with a sunburst behind the deck, warehouse towers with teal glass, stacked cargo, little moons, dunes and the canyon
+  _decor() {
+    const k = this.kit, p = this.pal;
+    D.chevrons(k, p, { w: 0.56, y: 0.82, z: DESK_Z + 0.153, n: 3 });
+    k.box(0.67, 0.012, 0.012, [0, DESK_Y - 0.004, DESK_Z + 0.171], p.gold, { ground: false });
+    for (const s of [-1, 1]) { k.box(0.05, DESK_Y - 0.06, 0.05, [s * 0.32, (DESK_Y - 0.06) / 2, DESK_Z + 0.15], p.metal, {}); k.box(0.07, 0.03, 0.07, [s * 0.32, 0.015, DESK_Z + 0.15], p.gold, {}); }
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + 0.26, c = onCircle(a, 1.0); k.sphere(0.016, [c.x, YD * 0.5, c.z], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    k.torus(0.985, 0.01, [MX, YD - 0.005, MZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 4, ground: false });
+    for (let j = 0; j < 3; j++) k.cyl(0.13 - j * 0.02, 0.15 - j * 0.02, 0.04, [MX, YD + 0.02 + j * 0.04, MZ], j % 2 ? p.gold : p.trim, { seg: 14 });
+    k.sphere(0.03, [MX, TOPY + 0.32, MZ], p.red, { glow: true, seg: 8 });
+    k.cyl(0.005, 0.005, 0.22, [MX, TOPY + 0.2, MZ], p.metal, { seg: 5 });
+    D.gate(k, p, { hx: 1.5, z: MZ - 1.35, h: 2.5, r: 0.55 });
+    for (const s of [-1, 1]) D.sconce(k, p, [s * 1.5, 1.5, MZ - 1.27]);
+    for (const [x, z, h, sd] of [[-1.75, MZ - 0.75, 2.0, 1], [1.75, MZ - 0.85, 1.7, 2], [-1.0, MZ - 1.9, 1.4, 3], [1.0, MZ - 1.95, 1.5, 4]]) D.stepTower(k, p, [x, z], h, 0.36, sd);
+    // spare cargo by the gate: crates in the booth's colours, slightly different sizes
+    for (const [x, z, sz, c, i] of [[-1.55, MZ + 0.6, 0.2, p.wood, 1], [-1.7, MZ + 0.85, 0.16, p.teal, 2], [-1.55, MZ + 0.6, 0.14, p.wood, 3], [1.6, MZ + 0.55, 0.22, p.wood, 4], [1.75, MZ + 0.82, 0.15, p.red, 5]])
+      k.box(sz, sz, sz, [x, sz / 2 + (i === 3 ? 0.2 : 0), z], D.tint(c, i, 0.12), { rot: [0, i * 0.4, 0] });
+    D.moonStem(k, p, [-1.3, 2.75, MZ - 2.2], 0.14); D.moonStem(k, p, [1.5, 2.4, MZ - 2.3], 0.09);
+    D.canyonWall(k, p, { x0: -1.9, x1: 1.9, z: MZ - 2.6, h: 2.8, seed: 5 });
+    D.dunes(k, p, [[-1.4, MZ - 1.9, 0.45], [1.3, MZ - 1.7, 0.4], [0, MZ - 2.2, 0.5]]);
+  }
+
   makeItem(i) {
     const t = this.kit.thing(new THREE.SphereGeometry(0.01, 4, 3), 0xffffff, [LEV[i].x, DESK_Y + KNOB_H, DESK_Z], { type: 'ball', r: 0.01 }, { mass: 0.05 });
     t.mesh.visible = false;

@@ -64,7 +64,7 @@ export class Menus {
   wagerFrame() {
     const w = this.wager; if (!w) return;
     const g = this.game, r = g.round, b = r?.state === 'playing' ? r.booth : null;
-    const p = b?.player, on = !!(b && b.state === 'play' && p && !p.remote && p.settings?.wager !== false && !b.info.noWager && !r.campaign);
+    const p = b?.player, on = !!(b && b.state === 'play' && p && !p.remote && p.settings?.wager !== 'off' && !b.info.noWager && !r.campaign);
     if (!on) { if (w.visible !== false) { w.show(false); w.visible = false; } return; }
     if (w.booth !== b) { w.booth = b; b.root.add(w.mesh); w.mesh.position.set(0.95, 1.25 + (b.fitY || 0), b.line - 0.15); w.mesh.rotation.y = -0.95; /* at your right, within easy pointing reach */ }
     const key = `${b.used}|${b.wager?.stake || 0}|${p.tickets}`;

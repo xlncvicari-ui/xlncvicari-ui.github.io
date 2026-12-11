@@ -21,6 +21,7 @@ import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged, Kit } from '../core/kit.js';
 import { GROUP_HELD } from '../core/phys.js';
 import { Booth } from './base.js';
+import * as TD from './titan-canal-deco.js';
 
 const STAND = 0.5, TOP = 0.82;                              // where you stand; the bench top
 const PIV = new V3(0, 1.2, -0.1), LONG = 0.42, SHORT = 0.14;  // the arm's pivot and lengths
@@ -70,12 +71,15 @@ export default class Trebuchet extends Booth {
     // the release pin's post on the right
     k.box(0.03, 0.18, 0.03, [0.17, TOP + 0.09, 0.0], p.wood, {});
     this.buildLake();
+    this.buildDecor();
     // the moving parts: the arm (with the sling), the box, the pin ring
     const vm = this.game.material(0, 'vertex');
     this.arm = new THREE.Mesh(merged([
       { geom: new THREE.BoxGeometry(0.035, 0.035, LONG + SHORT), color: p.wood, pos: [0, 0, (LONG - SHORT) / 2] },
       { geom: new THREE.CylinderGeometry(0.022, 0.022, 0.05, 10), color: p.metal, rot: [0, 0, Math.PI / 2] },
       { geom: new THREE.SphereGeometry(0.014, 8, 6), color: p.gold, pos: [0, 0, LONG] },
+      // round six: iron straps and gilt bands on the arm
+      ...[-0.1, 0.06, 0.2, 0.34].map((z, i) => ({ geom: new THREE.BoxGeometry(0.039, 0.039, 0.012), color: i % 2 ? p.gold : p.dark, pos: [0, 0, z] })),
     ]), vm);
     this.arm.position.copy(PIV); this.root.add(this.arm);
     this.pouch = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.game.material(p.cloth2, 'matte'));
@@ -84,6 +88,10 @@ export default class Trebuchet extends Booth {
       { geom: new THREE.BoxGeometry(0.16, 0.12, 0.16), color: p.wood },
       { geom: new THREE.BoxGeometry(0.17, 0.02, 0.17), color: p.metal, pos: [0, 0.05, 0] },
       { geom: new THREE.CylinderGeometry(0.006, 0.006, 0.1, 5), color: p.dark, pos: [0, 0.11, 0] },
+      // round six: iron corner straps and a gilt lion's-head boss on the front
+      ...[-1, 1].flatMap(a => [-1, 1].map(b => ({ geom: new THREE.BoxGeometry(0.012, 0.124, 0.012), color: p.dark, pos: [a * 0.078, 0, b * 0.078] }))),
+      { geom: new THREE.SphereGeometry(0.025, 10, 8), color: p.gold, pos: [0, -0.005, 0.082], scale: [1, 1, 0.45] },
+      { geom: new THREE.TorusGeometry(0.028, 0.006, 4, 14), color: p.gold, pos: [0, -0.005, 0.082] },
     ]), vm);
     this.root.add(this.box);
     this.pin = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 18), this.game.material(p.gold, 'metal'));
@@ -128,6 +136,68 @@ export default class Trebuchet extends Booth {
     });
     if (L.isle) k.cyl(L.isle.R + 0.38, L.isle.R + 0.45, 0.14, [0, WATER, L.isle.z], p.green, {});
   }
+  // ---- round six: the Arsenale. A pediment gate with a mask over the bench (high enough that every stone clears it),
+  // the two stone lions of the Arsenale on plinths either side, a galley's ribs on a slipway and a wooden crane beyond
+  // the lane, two brick gate towers and palazzi along the far shore, Saturn over it all, gilt trim on the bench.
+  // Static, no colliders.
+  buildDecor() {
+    const k = this.kit, p = this.pal, T = TD.tones(p);
+    TD.gate(k, p, { w: 2.7, z: -0.62, h: 2.5, style: 'pediment', crest: 'mask', r: 0.075, seed: 61 });
+    TD.palazzi(k, p, { x0: -2.6, x1: 2.6, z: -7.22, h: [2.2, 3.4], seed: 62, lit: 0.4 });
+    TD.saturnSky(k, p, [1.2, 4.6, -8.0], 0.6);
+    // the bench: an apron with gilt trim, gold caps on the frame
+    k.box(0.76, 0.08, 0.012, [0, TOP - 0.09, 0.272], p.cloth1, { ground: false });
+    TD.giltTrim(k, p, -0.37, 0.37, TOP - 0.09, 0.276, { band: false, step: 0.185, h: 0.07 });
+    for (const s of [-1, 1]) k.sphere(0.02, [s * 0.09, TOP + 0.44, PIV.z], p.gold, { seg: 8, ground: false });
+    // the Arsenale's lions, seated on plinths
+    for (const s of [-1, 1]) {
+      const x = s * 1.12, z = -1.02, y = 0.55;
+      k.box(0.36, y, 0.5, [x, y / 2, z], TD.tint(T.istria, s + 60), {});
+      k.box(0.4, 0.05, 0.54, [x, y + 0.02, z], T.istria, {});
+      k.box(0.4, 0.05, 0.54, [x, 0.03, z], T.stone, {});
+      const c = TD.C(p.cream).lerp(TD.C(p.stone ?? p.metal), 0.25);
+      k.sphere(0.15, [x, y + 0.17, z + 0.06], c, { seg: 12, scale: [0.85, 1, 1.25], ground: false });          // body
+      k.sphere(0.12, [x, y + 0.31, z + 0.17], c, { seg: 12, scale: [1.1, 1.05, 0.8], ground: false });          // mane
+      k.sphere(0.075, [x, y + 0.31, z + 0.24], c, { seg: 10, ground: false });                                  // face
+      k.sphere(0.03, [x, y + 0.29, z + 0.31], c.clone().multiplyScalar(0.85), { seg: 8, ground: false });     // muzzle
+      for (const e of [-1, 1]) { k.sphere(0.011, [x + e * 0.03, y + 0.33, z + 0.3], p.dark, { seg: 6, ground: false }); k.sphere(0.025, [x + e * 0.06, y + 0.39, z + 0.2], c, { seg: 6, ground: false }); }
+      for (const e of [-1, 1]) k.cyl(0.03, 0.035, 0.18, [x + e * 0.06, y + 0.09, z + 0.21], c, { seg: 8, ground: false });   // front legs
+      k.cyl(0.015, 0.02, 0.22, [x - s * 0.1, y + 0.08, z - 0.1], c, { rot: [0.4, 0, s * 0.8], seg: 6, ground: false });   // tail
+      k.sphere(0.025, [x - s * 0.18, y + 0.02, z - 0.14], c, { seg: 6, ground: false });
+    }
+    // two brick gate towers on the far shore, beyond the lane's sides
+    for (const s of [-1, 1]) {
+      const x = s * 2.45, z = -6.7;
+      k.box(0.7, 2.6, 0.7, [x, 1.3, z], T.terracotta, { shade: 0.12 });
+      for (let i = 0; i < 3; i++) k.box(0.72, 0.03, 0.72, [x, 0.8 + i * 0.7, z], T.istria, {});
+      for (let i = 0; i < 4; i++) for (const e of [-1, 1]) k.box(0.12, 0.16, 0.12, [x + (i - 1.5) * 0.18, 2.68, z + e * 0.29], T.terracotta, {});
+      k.box(0.12, 0.3, 0.02, [x, 1.95, z + 0.36], p.bulb, { glow: true, ground: false });
+      k.torus(0.06, 0.012, [x, 2.1, z + 0.36], T.istria, { arc: Math.PI, seg: 8, tseg: 3, ground: false });
+      k.cyl(0.01, 0.01, 0.6, [x, 3.05, z], p.dark, { seg: 4 });
+      k.box(0.24, 0.15, 0.006, [x + 0.12, 3.25, z], p.cloth1, { ground: false });
+    }
+    // a galley on the slipway (left, beyond the lane): keel, ribs, a stern post; and a wooden crane (right)
+    const gx = -2.75;
+    k.box(0.5, 0.12, 4.2, [gx, 0.06, -3.6], T.stone, {});
+    k.box(0.06, 0.08, 3.6, [gx, 0.2, -3.6], p.wood, {});
+    for (let i = 0; i < 11; i++) {
+      const z = -1.85 - i * 0.34, f = Math.sin(Math.PI * (i + 0.5) / 11), R = 0.18 + 0.2 * f;
+      k.torus(R, 0.018, [gx, 0.2 + R, z], TD.tint(p.wood, i, 0.08), { rot: [0, 0, Math.PI], arc: Math.PI, seg: 10, tseg: 4 });
+    }
+    k.cyl(0.03, 0.035, 0.8, [gx, 0.55, -5.6], p.wood, { rot: [0.5, 0, 0], seg: 6 });
+    k.cyl(0.03, 0.035, 0.7, [gx, 0.5, -1.6], p.wood, { rot: [-0.5, 0, 0], seg: 6 });
+    k.box(0.04, 0.04, 3.4, [gx - 0.36, 0.62, -3.6], p.wood, {});
+    k.box(0.04, 0.04, 3.4, [gx + 0.36, 0.62, -3.6], p.wood, {});
+    const cx = 2.7;
+    k.box(0.14, 2.8, 0.14, [cx, 1.4, -3.2], p.wood, {});
+    k.box(0.1, 0.1, 1.6, [cx, 2.7, -3.6], p.wood, { rot: [0.25, 0, 0] });
+    k.cyl(0.006, 0.006, 1.6, [cx, 1.75, -4.35], p.dark, { seg: 4 });
+    k.box(0.3, 0.2, 0.3, [cx, 0.9, -4.35], p.wood, {});
+    for (const e of [-1, 1]) k.box(0.5, 0.06, 0.06, [cx, 0.3, -3.2 + e * 0.2], p.wood, { rot: [0, 0, e * 0.6] });
+    // lanterns along the near shore
+    for (const s of [-1, 1]) { TD.pole(k, p, s * 1.75, -1.4, 1.5, { seed: s + 66, c2: s > 0 ? p.cloth1 : p.blue }); TD.lantern(k, p, [s * 1.75, 1.67, -1.4], 0.85); }
+  }
+
   // a tower's foot (booth-local) at show time t
   towerAt(T, t = this.clock()) {
     const I = this.L.isle;

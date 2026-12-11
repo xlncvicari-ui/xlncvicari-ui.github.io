@@ -20,6 +20,7 @@
 // +6 a hop).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import { ZenDecor } from './zen-decor.js';
 import { Booth } from './base.js';
 
 const STAND = 0.35;
@@ -99,9 +100,14 @@ export default class CupAndBall extends Booth {
     });
     for (const [x, c] of [[-0.75, p.bulb], [0.75, p.bulb2]]) {
       k.cyl(0.018, 0.022, 1.3, [x, 0.65, -0.95], p.wood, { seg: 8 });
-      k.sphere(0.075, [x, 1.36, -0.95], c, { seg: 12, scale: [1, 1.25, 1], glow: true });
+      new ZenDecor(this, 7).paperLantern(x, 1.38, -0.95, 0.9, c);
     }
 
+    // ---- round six: the zen garden behind the screen (gate, raked sand, bamboo fence, a stone lantern), steps in front
+    const zd = new ZenDecor(this, 4901 + this.variant);
+    zd.zenBack({ w: 2.2, d: 1.9, gate: { z: -1.18, lanterns: false }, gardenZ0: -1.28, rocks: [[-0.4, -1.55, 0.11], [0.35, -1.5, 0.08]],
+      groves: [[-0.88, -1.68, 4], [0.88, -1.68, 4]], toro: [0.68, -1.48, 0.85], crystals: [[-0.68, -1.4, 0.9]], moon: { moon: false } });
+    zd.stepStones([[-0.55, 0.3, 0.1], [0.6, 0.28, 0.09]]);
     // ---- the ball and its string (drawn here, simulated in _step)
     const ballGeo = merged([
       { geom: new THREE.SphereGeometry(BR, 18, 12), color: p.red },
@@ -133,6 +139,10 @@ export default class CupAndBall extends Booth {
       { geom: new THREE.CircleGeometry(0.02, 16), color: new THREE.Color(pale).multiplyScalar(0.85).getHex(), pos: [-0.058, CROSS_Y, 0], rot: [0, -Math.PI / 2, 0] },
       { geom: new THREE.CylinderGeometry(0.003, 0.01, TIP_Y - CROSS_Y - 0.015, 10), color: pale, pos: [0, (TIP_Y + CROSS_Y + 0.015) / 2, 0] },
       { geom: new THREE.TorusGeometry(0.0175, 0.003, 4, 14), color: p.teal, pos: [0, -0.03, 0], rot: [Math.PI / 2, 0, 0] },
+      // round six: painted bands by the cups, grain rings on the handle, a brass ring where the string is tied
+      ...[-0.036, 0.04].map(x => ({ geom: new THREE.TorusGeometry(0.0205, 0.0022, 4, 16), color: p.accent, pos: [x, CROSS_Y, 0], rot: [0, Math.PI / 2, 0] })),
+      ...[-0.052, -0.012, 0.012].map(y => ({ geom: new THREE.TorusGeometry(0.0176 + y * 0.03, 0.0011, 3, 14), color: new THREE.Color(wood).multiplyScalar(0.72).getHex(), pos: [0, y, 0], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.TorusGeometry(0.005, 0.0014, 4, 10), color: p.gold, pos: [0, CROSS_Y - 0.021, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.3, 1.3, STAND - 0.2], [
       { type: 'capsule', r: 0.018, hh: (CROSS_Y - HANDLE_B) / 2, pos: new V3(0, (CROSS_Y + HANDLE_B) / 2, 0) },

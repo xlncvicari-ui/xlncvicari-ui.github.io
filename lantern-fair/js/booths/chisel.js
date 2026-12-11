@@ -19,6 +19,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { torii, bamboo, iceCrystal, pine, iceCliffs, pavilion, paperLantern, chime, tint, rand } from './europa-deco.js';
 
 const STAND = 0.35;                                    // you stand here on every line (the block must be in reach)
 const BZ = STAND - 0.62;                               // block centre (z)
@@ -133,7 +134,54 @@ export default class IceCarver extends Booth {
       this.root.add(g); line.glow = g;
       return line;
     });
+    this.decor();
     this.onStep(dt => this._step(dt));
+  }
+
+  // ---- round six: the carvers' yard (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal, r = rand(4242);
+    torii(k, p, { z: -1.2, w: 2.2, h: 2.15, post: 0.055 });
+    chime(k, p, -0.6, 1.66, -1.2);
+    // finished carvings on stone plinths: an ice lotus, a tall ice lantern, a leaping ice fish
+    const plinth = (x, z, h) => { k.box(0.3, h, 0.3, [x, 0.1 + h / 2, z], tint(p.stone, 0.92 + r() * 0.1), { shade: 0.12 }); k.box(0.34, 0.03, 0.34, [x, 0.1 + h + 0.015, z], p.dark, { ground: false }); return 0.1 + h + 0.03; };
+    let y = plinth(-0.75, -1.75, 0.45);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(0.05, 0.16, [-0.75 + Math.cos(a) * 0.06, y + 0.07, -1.75 + Math.sin(a) * 0.06], p.glass, { seg: 4, rot: [Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7], scale: [1, 1, 0.35], ground: false, shade: 0 }); }
+    k.sphere(0.04, [-0.75, y + 0.07, -1.75], p.bulb2, { seg: 10, glow: true, ground: false });
+    y = plinth(0.05, -2.05, 0.3);
+    k.box(0.2, 0.08, 0.2, [0.05, y + 0.04, -2.05], tint(p.ice, 1.02), { ground: false, shade: 0.04 });
+    k.cyl(0.06, 0.07, 0.36, [0.05, y + 0.26, -2.05], p.glass, { seg: 6, ground: false, shade: 0.04 });
+    k.box(0.15, 0.15, 0.15, [0.05, y + 0.52, -2.05], p.bulb, { glow: true, ground: false });
+    k.cone(0.2, 0.14, [0.05, y + 0.66, -2.05], tint(p.ice, 1.04), { seg: 4, rot: [0, Math.PI / 4, 0], ground: false, shade: 0 });
+    k.cone(0.03, 0.08, [0.05, y + 0.76, -2.05], p.glass, { seg: 6, ground: false });
+    y = plinth(0.8, -1.7, 0.4);
+    k.sphere(0.1, [0.8, y + 0.2, -1.7], p.glass, { seg: 10, scale: [0.55, 0.9, 1.6], rot: [0.9, 0.4, 0], ground: false, shade: 0.04 });
+    k.cone(0.07, 0.12, [0.8, y + 0.1, -1.55], tint(p.ice, 1.02), { seg: 4, rot: [-0.6, 0, 0], scale: [0.3, 1, 1], ground: false });
+    k.cyl(0.015, 0.02, 0.14, [0.8, y + 0.07, -1.72], p.ice, { seg: 6, ground: false });
+    // raw blocks stacked by the workshop, a pavilion behind, pines and ice cliffs closing the view
+    for (const [x, z, yy, a] of [[-0.25, -2.35, 0, 0.1], [0.15, -2.42, 0, -0.15], [-0.05, -2.4, 0.26, 0.4]]) k.box(0.3, 0.26, 0.26, [x, 0.1 + yy + 0.13, z], tint(p.ice, 0.95 + r() * 0.08), { rot: [0, a, 0], shade: 0.05 });
+    pavilion(k, p, -0.85, -2.35, 0.85, 0.3);
+    pine(k, p, 1.15, -2.3, 1.7, 14);
+    iceCliffs(k, p, { x0: -1.3, x1: 1.3, z: -2.7, h: 2.3, seed: 43, depth: 0.5 });
+    iceCrystal(k, p, 0.6, 0.1, -2.5, 0.5, 81, true);
+    bamboo(k, p, -1.1, -1.1, 3, 1.5, 15);
+    // the round clock: a stick of incense in a little stone bowl beside the block, burning down over the 50 s
+    const ix = -0.52, iz = BZ - 0.05;
+    k.cyl(0.04, 0.05, 0.42, [ix, 0.31, iz], tint(p.stone, 0.95), { seg: 8 });
+    k.cyl(0.06, 0.045, 0.05, [ix, 0.545, iz], p.dark, { seg: 12, ground: false });
+    k.cyl(0.05, 0.05, 0.004, [ix, 0.57, iz], p.sand, { seg: 12, ground: false });
+    this.incense = new THREE.Mesh(merged([
+      { geom: new THREE.CylinderGeometry(0.003, 0.003, 1, 5).translate(0, 0.5, 0), color: p.cloth1 },
+    ]), this.game.material(0, 'vertex'));
+    this.incense.position.set(ix, 0.57, iz); this.incense.scale.set(1, 0.22, 1);
+    this.ember = new THREE.Mesh(new THREE.SphereGeometry(0.006, 6, 4), new THREE.MeshBasicMaterial({ color: p.accent }));
+    this.ember.position.set(ix, 0.79, iz);
+    this.root.add(this.incense, this.ember);
+  }
+  _incense(rt) {
+    if (!this.incense) return;
+    const f = rt < 0 ? 1 : clamp(1 - rt / ROUND, 0.03, 1);
+    this.incense.scale.y = 0.22 * f; this.ember.position.y = 0.57 + 0.22 * f; this.ember.visible = rt >= 0 && f > 0.03;
   }
 
   // ------------------------------------------------------------------ the chisel (item 0) and the mallet (item 1)
@@ -146,6 +194,13 @@ export default class IceCarver extends Booth {
         { geom: new THREE.CylinderGeometry(0.015, 0.013, 0.13, 10), color: p.wood, pos: [0, 0, BUTT - 0.077], rot: [Math.PI / 2, 0, 0] },
         { geom: new THREE.CylinderGeometry(0.007, 0.007, 0.1, 8), color: p.metal, pos: [0, 0, -0.11], rot: [Math.PI / 2, 0, 0] },
         { geom: new THREE.BoxGeometry(0.03, 0.004, 0.045), color: p.white, pos: [0, 0, -CL + 0.022] },
+        // round six: a leather washer under the cap, a steel ferrule, the tang's bolster, a bright bevel at the edge
+        { geom: new THREE.CylinderGeometry(0.0165, 0.0165, 0.006, 12), color: p.dark, pos: [0, 0, BUTT - 0.015], rot: [Math.PI / 2, 0, 0] },
+        { geom: new THREE.CylinderGeometry(0.0145, 0.0145, 0.016, 12), color: p.metal, pos: [0, 0, BUTT - 0.138], rot: [Math.PI / 2, 0, 0] },
+        { geom: new THREE.CylinderGeometry(0.011, 0.008, 0.014, 8), color: p.metal, pos: [0, 0, -0.06], rot: [Math.PI / 2, 0, 0] },
+        ...[BUTT - 0.05, BUTT - 0.1].map(z => ({ geom: new THREE.CylinderGeometry(0.0147, 0.0147, 0.004, 10), color: p.trim, pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
+        { geom: new THREE.BoxGeometry(0.031, 0.0045, 0.008), color: p.cloth1, pos: [0, 0, -CL + 0.004], glow: true },
+        { geom: new THREE.BoxGeometry(0.012, 0.0045, 0.04), color: p.metal, pos: [0, 0, -CL + 0.06] },
       ]);
       t = this.kit.thing(geo, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x999999 }), [-0.08, 1, 0], [
         { type: 'capsule', r: 0.015, hh: 0.1, pos: new V3(0, 0, BUTT - 0.14), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) },
@@ -160,6 +215,12 @@ export default class IceCarver extends Booth {
       { geom: new THREE.CylinderGeometry(HEAD_R, HEAD_R, 0.11, 16), color: new THREE.Color(p.wood).multiplyScalar(0.8).getHex(), pos: [0, 0, -MH], rot: [0, 0, Math.PI / 2] },
       { geom: new THREE.TorusGeometry(HEAD_R, 0.004, 4, 16), color: p.cloth1, pos: [0.04, 0, -MH], rot: [0, Math.PI / 2, 0] },
       { geom: new THREE.TorusGeometry(HEAD_R, 0.004, 4, 16), color: p.cloth1, pos: [-0.04, 0, -MH], rot: [0, Math.PI / 2, 0] },
+      // round six: pale end-grain faces with growth rings, a wedge in the handle, a bound grip and a knob
+      ...[-1, 1].map(sx => ({ geom: new THREE.CylinderGeometry(HEAD_R * 0.97, HEAD_R * 0.97, 0.003, 16), color: p.wood, pos: [sx * 0.0555, 0, -MH], rot: [0, 0, Math.PI / 2] })),
+      ...[-1, 1].flatMap(sx => [0.6, 0.3].map(f => ({ geom: new THREE.TorusGeometry(HEAD_R * f, 0.0016, 3, 14), color: new THREE.Color(p.wood).multiplyScalar(0.75).getHex(), pos: [sx * 0.057, 0, -MH], rot: [0, Math.PI / 2, 0] }))),
+      { geom: new THREE.BoxGeometry(0.008, 0.004, 0.03), color: p.dark, pos: [0, HEAD_R + 0.0005, -MH] },
+      ...[-0.03, 0.03].map(z => ({ geom: new THREE.TorusGeometry(0.0172, 0.0018, 4, 12), color: p.cream, pos: [0, 0, z] })),
+      { geom: new THREE.SphereGeometry(0.018, 10, 6), color: p.trim, pos: [0, 0, 0.045], scale: [1, 1, 0.6] },
     ]);
     t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.08, 1, 0], [
       { type: 'capsule', r: 0.013, hh: hl / 2, pos: new V3(0, 0, 0.04 - hl / 2), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) },
@@ -198,6 +259,7 @@ export default class IceCarver extends Booth {
       l.glow.material.opacity = this.open(l) ? 0.6 + 0.3 * Math.sin(this.game.phys.time * 2.4 + l.i) : 0.25;
       if (l.anim >= 0) this._slide(l, dt);
     }
+    this._incense(this.state === 'play' ? rt : -1);
     if (this.state !== 'play' || this.ended) return;
     const done = this.lines.every(l => l.state !== 'on');
     if (done || (rt >= 0 && rt > ROUND)) {

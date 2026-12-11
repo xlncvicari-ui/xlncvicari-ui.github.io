@@ -18,6 +18,7 @@
 import { THREE, V3, Q, clamp, rng } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { torii, bamboo, iceCrystal, pine, iceCliffs, stoneLantern, chime, tint, rand } from './europa-deco.js';
 
 const STAND = 0.35;
 const CZ = STAND - 0.58, HY = 1.02;                    // catch area centre (z), the height flakes are timed to (hand height)
@@ -133,7 +134,41 @@ export default class SnowflakeCatch extends Booth {
     this.flakes = flakes;
     this.nRight = flakes.filter(f => f.right).length;
     this.t0 = -1;
+    this.decor(sz);
     this.onStep(dt => this._step(dt));
+  }
+
+  // ---- round six: a snowy hillside garden (looked at, never played on: nothing here has a collider)
+  decor(sz) {
+    const k = this.kit, p = this.pal, r = rand(9090);
+    // the sign hangs from the tie beam of a timber gate (no plaque or rope: the sign is the plaque)
+    torii(k, p, { z: sz - 0.07, w: 2.1, h: 2.35, post: 0.055, plaque: false, rope: false });
+    for (const s of [-1, 1]) k.cyl(0.004, 0.004, 0.12, [s * 0.2, 2.24 - 0.33, sz], p.dark, { seg: 4, ground: false });
+    // the sign gets a snow cap and two glowing corner studs
+    k.box(0.5, 0.025, 0.06, [0, 2.18, sz], p.snow, { ground: false, shade: 0 });
+    for (const s of [-1, 1]) k.sphere(0.014, [s * 0.22, 1.79, sz + 0.02], p.bulb2, { glow: true, seg: 6, ground: false });
+    // a great snowflake of ice standing on the hill behind, softly lit from inside
+    const fx = 0, fy = 1.25, fz = -2.35;
+    k.cyl(0.05, 0.07, 0.75, [fx, 0.45, fz], tint(p.stone, 0.95), { seg: 6 });
+    k.cyl(0.11, 0.11, 0.05, [fx, fy, fz], p.glass, { rot: [Math.PI / 2, 0, 0], seg: 6, glow: true, ground: false });
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      k.box(0.05, 0.5, 0.03, [fx + sa * 0.3, fy + ca * 0.3, fz], tint(p.ice, 1.02), { rot: [0, 0, -a], ground: false, shade: 0 });
+      for (const [d, l] of [[0.24, 0.16], [0.4, 0.11]]) for (const sd of [-1, 1]) {
+        const b = a + sd * 0.8;
+        k.box(0.026, l, 0.025, [fx + sa * d + Math.sin(b) * l / 2, fy + ca * d + Math.cos(b) * l / 2, fz], p.glass, { rot: [0, 0, -b], ground: false, shade: 0 });
+      }
+      k.cone(0.03, 0.06, [fx + sa * 0.57, fy + ca * 0.57, fz], p.glass, { rot: [0, 0, -a], seg: 6, ground: false, glow: i % 2 === 0 });
+    }
+    // snowdrifts on the hill, snow-laden pines, stone lanterns capped with snow, ice cliffs behind
+    for (let i = 0; i < 7; i++) { const x = -1.15 + i * 0.38 + (r() - 0.5) * 0.1, z = -1.75 - r() * 0.6, s = 0.2 + r() * 0.12; k.sphere(s, [x, 0.1, z], tint(p.snow, 0.97 + r() * 0.03), { seg: 10, scale: [1.6, 0.45, 1.2], shade: 0.06 }); }
+    pine(k, p, -0.95, -2.05, 1.9, 21);
+    pine(k, p, 0.95, -2.15, 1.7, 22);
+    pine(k, p, 0.55, -2.6, 1.4, 23);
+    for (const s of [-1, 1]) { stoneLantern(k, p, s * 0.55, -1.7, 0.9); k.sphere(0.17, [s * 0.55, 0.1 + 0.69 * 0.9 + 0.02, -1.7], p.snow, { seg: 8, scale: [1, 0.25, 1], ground: false, shade: 0 }); }
+    iceCliffs(k, p, { x0: -1.3, x1: 1.3, z: -2.75, h: 2.4, seed: 53, depth: 0.5 });
+    iceCrystal(k, p, -0.45, 0.1, -2.55, 0.5, 91);
+    bamboo(k, p, 1.08, -1.05, 3, 1.5, 17);
   }
 
   // ------------------------------------------------------------------ the paddle (a tool)
@@ -144,6 +179,12 @@ export default class SnowflakeCatch extends Booth {
       { geom: new THREE.CylinderGeometry(0.016, 0.016, 0.09, 10), color: p.trim, pos: [0, 0, 0.01], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.CylinderGeometry(PR, PR, 0.01, 32), color: p.dark, pos: [0, -0.002, -PD] },
       { geom: new THREE.TorusGeometry(PR, 0.006, 6, 32), color: p.cloth1, pos: [0, 0, -PD], rot: [Math.PI / 2, 0, 0] },
+      // round six: bamboo nodes on the handle, a stitched ring and a little snowflake mark on the felt, a cord loop
+      ...[-0.07, -0.12].map(z => ({ geom: new THREE.CylinderGeometry(0.0145, 0.0145, 0.006, 8), color: new THREE.Color(p.wood).multiplyScalar(0.8).getHex(), pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.TorusGeometry(PR * 0.82, 0.0015, 3, 32), color: p.cloth2, pos: [0, 0.0035, -PD], rot: [Math.PI / 2, 0, 0] },
+      ...[0, 1, 2].map(i => ({ geom: new THREE.BoxGeometry(0.004, 0.001, 0.05), color: p.cloth1, pos: [0, 0.0036, -PD], rot: [0, i * Math.PI / 3, 0] })),
+      { geom: new THREE.CylinderGeometry(0.0225, 0.0225, 0.012, 10), color: p.cloth1, pos: [0, 0, -0.14], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(0.014, 0.0025, 4, 10), color: p.cloth1, pos: [0, 0, 0.07] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, STAND - 0.27], [
       { type: 'capsule', r: 0.013, hh: 0.1, pos: new V3(0, 0, -0.04), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) },

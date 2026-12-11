@@ -21,6 +21,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { gate, palazzo, lantern, bricole, urn, tint, stone as stoneOf, terracotta, C } from './titandeco.js';
 
 const STAND = 0.35;
 const TY = 0.82, PX = 0.72, PZ0 = -0.4, PZ1 = -1.42, PZC = (PZ0 + PZ1) / 2;   // water level, pond half width, near / far edge
@@ -143,6 +144,14 @@ export default class SailTrim extends Booth {
       { geom: new THREE.BoxGeometry(0.004, 0.012, 0.25), color: p.trim, pos: [0, 0.008, 0.0] },
       { geom: new THREE.CylinderGeometry(0.003, 0.004, 0.27, 6), color: p.wood, pos: [0, 0.155, -0.03] },
       { geom: new THREE.SphereGeometry(0.006, 6, 4), color: p.gold, pos: [0, 0.29, -0.03] },
+      // round six: a gilt rubbing strake, a little cabin with a window, a bowsprit, a rudder, a pennant at the masthead
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.004, 0.005, 0.2), color: p.gold, pos: [s * 0.042, 0.012, 0.0], rot: [0, s * 0.05, 0] })),
+      { geom: new THREE.BoxGeometry(0.04, 0.022, 0.05), color: p.cream, pos: [0, 0.033, 0.055] },
+      { geom: new THREE.BoxGeometry(0.046, 0.006, 0.056), color: p.trim, pos: [0, 0.046, 0.055] },
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.002, 0.008, 0.012), color: p.accent, pos: [s * 0.021, 0.035, 0.055] })),
+      { geom: new THREE.CylinderGeometry(0.002, 0.003, 0.07, 5), color: p.wood, pos: [0, 0.025, -0.16], rot: [Math.PI / 2 - 0.2, 0, 0] },
+      { geom: new THREE.BoxGeometry(0.004, 0.03, 0.025), color: p.wood, pos: [0, -0.005, 0.13] },
+      { geom: new THREE.ConeGeometry(0.008, 0.05, 3), color: p.cloth1, pos: [0, 0.285, -0.005], rot: [0, 0, -Math.PI / 2], scale: [1, 1, 0.3] },
     ]), this.game.material(0, 'vertex'));
     this.game.scene.add(this.boat); (this.dyn ||= []).push(this.boat);
     const sg = new THREE.BufferGeometry();
@@ -151,6 +160,53 @@ export default class SailTrim extends Booth {
     this.sail.position.set(0, 0, -0.03); this.boat.add(this.sail);
     this.grips = [null, null];
     this._place();
+    this.decor();
+  }
+
+  // ---- round six: a model-yacht pond by a canal. The pond table gets a gilt rim line, carved panels and lantern posts at
+  // its far corners; the buoys little flags; the vane a compass cross; the control box inlay and a compass rose; behind
+  // it a canal with a moored gondola, mooring poles and a palazzo front, all under a Venetian gate.
+  decor() {
+    const k = this.kit, p = this.pal, L = this.L, st = stoneOf(p), pw = 2 * PX, pd = PZ0 - PZ1;
+    // the pond table
+    k.box(pw + 0.25, 0.012, 0.012, [0, TY - 0.035, PZ0 + 0.125], p.gold, { ground: false });
+    for (const s of [-1, 1]) {
+      k.box(0.012, 0.012, pd + 0.24, [s * (PX + 0.125), TY - 0.035, PZC], p.gold, { ground: false });
+      for (let i = 0; i < 3; i++) k.box(0.005, 0.32, 0.26, [s * (PX + 0.123), 0.35, PZ1 + 0.18 + i * pd / 3], tint(st, i + s, 0.08), {});
+      k.box(0.12, 0.42, 0.12, [s * (PX + 0.09), TY + 0.24, PZ1 - 0.09], tint(st, s + 3, 0.06), {});
+      k.box(0.14, 0.03, 0.14, [s * (PX + 0.09), TY + 0.465, PZ1 - 0.09], p.gold, {});
+      lantern(k, p, [s * (PX + 0.09), TY + 0.67, PZ1 - 0.09], 1, s > 0 ? p.bulb : p.bulb2);
+      k.box(0.012, 0.2, 0.012, [s * (PX + 0.09), TY + 0.57, PZ1 - 0.09], p.gold, { ground: false });
+      k.sphere(0.03, [s * (PX + 0.06), TY + 0.05, PZ0 + 0.06], p.gold, { seg: 10 });
+    }
+    // flags on the buoys
+    L.buoys.forEach(([x, z], i) => { const last = i === L.buoys.length - 1; k.cyl(0.002, 0.002, 0.06, [x, TY + 0.085, z], p.dark, { seg: 4, ground: false }); k.box(0.025, 0.016, 0.002, [x + 0.013, TY + 0.105, z], last ? p.gold : p.cloth1, { ground: false }); });
+    // the vane's compass cross
+    for (const [dx, dz] of [[1, 0], [0, 1]]) k.box(0.12 * dx + 0.004, 0.004, 0.12 * dz + 0.004, [-PX + 0.05, TY + 0.44, PZ1 + 0.05], p.gold, {});
+    k.sphere(0.018, [-PX + 0.05, TY + 0.44, PZ1 + 0.05], p.gold, { seg: 8 });
+    // the control box: inlaid panel, gilt corners, a compass rose between the controls
+    k.box(0.36, BOXY - 0.2, 0.004, [0, (BOXY - 0.04) / 2 - 0.02, BOXZ + 0.082], C(p.wood).multiplyScalar(0.75), { ground: false });
+    for (const s of [-1, 1]) k.box(0.025, BOXY - 0.04, 0.025, [s * 0.21, (BOXY - 0.04) / 2, BOXZ + 0.08], p.gold, {});
+    k.cyl(0.038, 0.038, 0.006, [0, BOXY + 0.003, BOXZ], p.cream, { seg: 18, ground: false });
+    k.torus(0.038, 0.004, [0, BOXY + 0.006, BOXZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 4, ground: false });
+    for (let i = 0; i < 4; i++) k.box(0.006, 0.003, 0.05, [0, BOXY + 0.008, BOXZ], i ? p.dark : p.red, { rot: [0, i * Math.PI / 4, 0], ground: false });
+    // the canal behind: water on the deck, a stone quay edge, a moored gondola, poles, a palazzo, the gate
+    const cz = -1.85;
+    k.box(2.3, 0.02, 0.5, [0, 0.112, cz], C(this.game.theme.water || p.accent).multiplyScalar(0.9), { ground: false, shade: 0 });
+    k.box(2.34, 0.06, 0.06, [0, 0.13, cz + 0.28], st, {});
+    const gx = 0.1, gy = 0.16;
+    k.sphere(1, [gx, gy, cz], C(p.dark), { seg: 14, scale: [0.85, 0.06, 0.1] });
+    k.box(1.3, 0.01, 0.12, [gx, gy + 0.045, cz], C(p.dark).lerp(C(p.trim), 0.3), { ground: false });
+    k.box(0.22, 0.12, 0.13, [gx - 0.05, gy + 0.1, cz], p.trim, {});
+    k.box(0.24, 0.015, 0.15, [gx - 0.05, gy + 0.165, cz], p.gold, { ground: false });
+    for (let i = 0; i < 6; i++) k.box(0.012, 0.025, 0.07, [gx - 0.78 - i * 0.018, gy + 0.1 + i * 0.008, cz], p.gold, { ground: false });
+    k.box(0.05, 0.14, 0.02, [gx - 0.83, gy + 0.08, cz], p.gold, { rot: [0, 0, -0.5], ground: false });
+    k.box(0.04, 0.1, 0.02, [gx + 0.8, gy + 0.06, cz], C(p.dark), { rot: [0, 0, 0.6], ground: false });
+    k.cyl(0.007, 0.007, 0.9, [gx + 0.45, gy + 0.25, cz + 0.02], p.wood, { rot: [0, 0, 0.5], seg: 5 });
+    bricole(k, p, [[-1.0, cz - 0.1], [-0.65, cz + 0.12], [1.0, cz - 0.05]], 1.4);
+    palazzo(k, p, { w: 2.3, z: -2.2, h: 2.2, arches: 3, seed: 61, campanile: 'left' });
+    gate(k, p, { w: 2.2, z: -1.55, h: 2.25, half: 0.66 });
+    for (const s of [-1, 1]) urn(k, p, s * 1.0, 0, -0.25, 0.8, null, s + 13);
   }
 
   // two invisible "items" at the tiller and the toggle: they let the fair start a turn when you reach for a control

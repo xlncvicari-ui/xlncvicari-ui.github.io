@@ -28,14 +28,19 @@ export const SECTIONS = {
     { id: 'gardens', name: 'Saturn Gardens', ids: ['raincatch', 'tightrope', 'orrery', 'balloonburner', 'mosaic', 'sailtrim', 'pendulum', 'clockbirds'] },
   ],
 };
+// Thrill rides (2026-12-11, the owner: "games with movement, like riding a bull that throws you around"): the only booths
+// that move your view. One per world, standing on its own past the Ferris wheel with a warning sign. Always open in free
+// play; drawn into rounds only when everyone playing has Motion games turned on (wrist menu, Settings).
+export const THRILL = { earth: 'bullride', europa: 'surfwave', mars: 'rocketrodeo', titan: 'rapids' };
+export const THRILL_IDS = Object.values(THRILL);
 export const REALMS = Object.keys(SECTIONS);
 export const REALM_BOOTHS = Object.fromEntries(REALMS.map(r => [r, SECTIONS[r].flatMap(s => s.ids)]));
 export const BOOTH_IDS = REALM_BOOTHS.earth;
 export const EUROPA_IDS = REALM_BOOTHS.europa, MARS_IDS = REALM_BOOTHS.mars, TITAN_IDS = REALM_BOOTHS.titan;
-export const ALL_IDS = REALMS.flatMap(r => REALM_BOOTHS[r]);
-const HOME = Object.fromEntries(REALMS.flatMap(r => REALM_BOOTHS[r].map(id => [id, r])));
+export const ALL_IDS = [...REALMS.flatMap(r => REALM_BOOTHS[r]), ...THRILL_IDS];
+const HOME = Object.fromEntries([...REALMS.flatMap(r => REALM_BOOTHS[r].map(id => [id, r])), ...REALMS.map(r => [THRILL[r], r])]);
 export const homeRealm = id => HOME[id] || 'earth';
-export const realmBooths = realm => REALM_BOOTHS[realm] || BOOTH_IDS;
+export const realmBooths = realm => [...(REALM_BOOTHS[realm] || BOOTH_IDS), THRILL[realm] || THRILL.earth];
 export const sectionOf = id => { for (const r of REALMS) for (const s of SECTIONS[r]) if (s.ids.includes(id)) return s; return null; };
 
 const cache = new Map();

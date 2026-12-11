@@ -6,7 +6,8 @@ import { THREE, V3, Q, rng, HEADLESS, makeCanvas, rrect, FONT } from '../core/ut
 import { Kit, paint } from '../core/kit.js';
 import { mergeGeometries } from '../../lib/addons/BufferGeometryUtils.js';
 import { planDistricts, buildDistricts, FAIR_RADIUS } from './districts.js';
-import { realmBooths } from '../booths/index.js';
+import { realmBooths, THRILL } from '../booths/index.js';
+const THRILL_AT = 33;   // metres from the plaza, straight past the Ferris wheel
 import { buildExtras } from './extras.js';
 import { onCourse } from './minigolf.js';
 import { jupiter, europaScenery, europaTick, europaLife, JUPITER_DIR } from './europa.js';
@@ -55,7 +56,12 @@ export class Fair {
     if (this.realm === 'earth') this.keepOut = (x, z, rad = 0) => onCourse(x, z, rad + 1.5);
     this._sky(); this._lights(); this._ground();
     const ids = Object.keys(BoothClasses);
+    const thrillId = THRILL[this.realm], thrillCls = BoothClasses[thrillId];
+    this.thrillOut = (x, z, rad = 0) => Math.hypot(x, z + THRILL_AT) < 6.5 + rad;   // keep trees and props off the ride's spot
+    if (thrillCls) delete BoothClasses[thrillId];   // not part of a section: it stands on its own
     this.plan = planDistricts(BoothClasses, this.realm);
+    // the thrill ride stands on its own past the Ferris wheel, facing the plaza
+    if (thrillCls) { BoothClasses[thrillId] = thrillCls; this.plan.slots[thrillId] = { pos: new V3(0, 0, -THRILL_AT), yaw: 0, district: 'thrill' }; }
     const slots = ids.map(id => this.plan.slots[id]);
     this.classes = BoothClasses;
     ids.forEach((id, i) => {
@@ -307,7 +313,7 @@ export class Fair {
     if (HEADLESS) return;
     const k = new Kit(this.game, this.root, null), p = this.pal, r = this.r, st = this.theme.style;
     const tree = (x, z, s = 1) => {
-      if (this.keepOut?.(x, z, 2)) return;
+      if (this.keepOut?.(x, z, 2) || this.thrillOut?.(x, z, 2)) return;
       if (st === 'boardwalk') { // palm
         for (let i = 0; i < 6; i++) k.cyl(0.16 * s, 0.2 * s, 0.8 * s, [x + i * 0.08 * s, 0.4 * s + i * 0.75 * s, z], 0x9a7a55, { rot: [0, 0, -0.08], seg: 7 });
         for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; k.box(0.5 * s, 0.05 * s, 2.0 * s, [x + 0.5 * s + Math.sin(a) * 0.9 * s, 4.8 * s, z + Math.cos(a) * 0.9 * s], 0x4f9e5a, { rot: [0.5, a, 0] }); }

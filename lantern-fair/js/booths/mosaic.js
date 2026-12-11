@@ -16,6 +16,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { column, palazzo, lantern, cypress, urn, mask, tint, stone, terracotta, C as Col } from './titandeco.js';
 
 const D = Math.PI / 180;
 const STAND = 0.35;
@@ -114,6 +115,58 @@ export default class Mosaic extends Booth {
     // ---- the tiles: the base makes one more after build, so build makes all but the last
     this.tiles = [];
     for (let i = 0; i < this.spots.length - 1; i++) this.items.push(this._tile(i));
+    this.decor();
+  }
+
+  // ---- round six: a mosaic workshop before a basilica. The gilt frame gets a bead moulding, corner rosettes and a
+  // masked crest; the easel carved feet; the tray table a gilt edge and spare tesserae in bowls; the lantern arch fluted
+  // columns; behind the rail a basilica front with gold-mosaic lunettes over its portals and three domes with lanterns.
+  decor() {
+    const k = this.kit, p = this.pal, at = this.at, st = stone(p), tc = terracotta(p);
+    const rotB = [Math.PI / 2 - TILT, 0, 0];
+    // the frame: an inner bead of gold, rosettes at the corners, a crest with a mask above
+    for (const s of [-1, 1]) {
+      k.box(2 * BW + 0.01, 0.012, 0.012, at(0, s * (BH + 0.002), 0.012).toArray(), p.trim, { rot: rotB, ground: false });
+      k.box(0.012, 0.012, 2 * BH, at(s * (BW + 0.002), 0, 0.012).toArray(), p.trim, { rot: rotB, ground: false });
+      for (const e of [-1, 1]) { const q = at(s * (BW + 0.02), e * (BH + 0.02), 0.02); k.sphere(0.03, q.toArray(), p.gold, { seg: 10, scale: [1, 1, 0.6], ground: false }); k.sphere(0.012, at(s * (BW + 0.02), e * (BH + 0.02), 0.04).toArray(), p.red, { seg: 6, ground: false }); }
+    }
+    for (const s of [-1, 1]) k.torus(0.05, 0.01, at(s * 0.07, BH + 0.06, 0.0).toArray(), p.gold, { arc: Math.PI, rot: [-TILT, 0, s > 0 ? 0 : 0], seg: 10, tseg: 4, ground: false });
+    mask(k, p, at(0, BH + 0.1, 0.03).toArray(), 0.06, null, p.cloth1);
+    // the easel's carved feet and a cross bar
+    for (const s of [-1, 1]) { k.sphere(0.03, [s * 0.22, 0.03, at(0, -BH).z - 0.01], p.gold, { seg: 8 }); k.box(0.05, 0.04, 0.05, [s * 0.22, at(0, -BH).y - 0.02, at(0, -BH).z - 0.01], p.gold, {}); }
+    k.box(0.47, 0.03, 0.03, [0, 0.45, at(0, -BH).z - 0.01], p.wood, {});
+    // the tray table: a gilt edge, turned legs, bowls of spare tesserae
+    k.box(0.43, 0.012, 0.012, [0, TRAY.y - 0.006, TRAY.z + 0.203], p.gold, { ground: false });
+    for (const sx of [-1, 1]) for (const y of [0.25, 0.6]) k.box(0.05, 0.03, 0.05, [sx * 0.17, y, TRAY.z], p.gold, {});
+    for (const sx of [-1, 1]) {
+      const bx = sx * 0.5, bz = TRAY.z - 0.05;
+      k.cyl(0.03, 0.035, 0.75, [bx, 0.375, bz], tint(st, sx, 0.06), { seg: 10 });
+      k.lathe([[0.001, 0], [0.05, 0.005], [0.08, 0.04], [0.085, 0.05]], [bx, 0.75, bz], tc, { seg: 14 });
+      const cols = [p.teal, p.gold, p.red, p.blue, p.cream, p.green];
+      for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.02 + (i % 3) * 0.02; k.box(0.022, 0.008, 0.022, [bx + Math.cos(a) * r, 0.79 + (i % 2) * 0.006, bz + Math.sin(a) * r], cols[(i + (sx > 0 ? 2 : 0)) % cols.length], { rot: [0.2 * (i % 3), a, 0], ground: false }); }
+    }
+    // the lantern arch on fluted columns
+    for (const sx of [-1, 1]) column(k, p, sx * 0.8, C.z - 0.2, 0, 2.1, 0.05, sx + 4);
+    k.torus(0.88, 0.014, [0, 2.1, C.z - 0.2], p.gold, { arc: Math.PI, seg: 26, tseg: 4, ground: false });
+    // the basilica behind the rail: a front with five portals, gold lunettes, a gallery, three domes
+    const bz = -1.85;
+    palazzo(k, p, { w: 2.4, z: bz, h: 1.9, arches: 5, windows: 3, seed: 51 });
+    for (let i = 0; i < 5; i++) {
+      const x = -1.2 + 2.4 * (i + 0.5) / 5, r = i === 2 ? 0.2 : 0.15, y = 1.9 * 0.3 + 0.12;
+      k.cyl(r, r, 0.015, [x, y + 0.1, bz + 0.01], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, glow: i === 2, ground: false });
+      k.box(2 * r, r, 0.016, [x, y + 0.1 - r / 2, bz + 0.012], tint(p.gold, i, 0.1), { ground: false });
+      k.torus(r + 0.01, 0.012, [x, y + 0.1, bz + 0.02], st, { arc: Math.PI, seg: 14, tseg: 4, ground: false });
+    }
+    for (const [x, r, z] of [[-0.75, 0.32, bz - 0.4], [0, 0.42, bz - 0.5], [0.75, 0.32, bz - 0.4]]) {
+      k.cyl(r * 0.9, r * 0.9, 0.25, [x, 2.0 + 0.12, z], st, { seg: 16 });
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.box(0.04, 0.12, 0.01, [x + Math.cos(a) * r * 0.91, 2.12, z + Math.sin(a) * r * 0.91], Col(p.dark).lerp(Col(p.trim), 0.3), { rot: [0, -a + Math.PI / 2, 0], ground: false }); }
+      k.sphere(r, [x, 2.25, z], tint(Col(p.metal).lerp(Col(p.teal), 0.25), x * 3, 0.08), { seg: 18, scale: [1, 0.9, 1] });
+      k.cyl(0.04, 0.05, 0.14, [x, 2.25 + r * 0.9 + 0.05, z], st, { seg: 8 });
+      k.sphere(0.05, [x, 2.25 + r * 0.9 + 0.14, z], p.gold, { seg: 10, scale: [1, 1.4, 1] });
+      k.box(0.012, 0.16, 0.012, [x, 2.25 + r * 0.9 + 0.27, z], p.gold, { ground: false });
+      k.box(0.08, 0.012, 0.012, [x, 2.25 + r * 0.9 + 0.3, z], p.gold, { ground: false });
+    }
+    for (const sx of [-1, 1]) { cypress(k, p, sx * 1.02, -1.4, 1.8 + sx * 0.12, sx + 9); urn(k, p, sx * 0.4, 0, -1.33, 0.75, null, sx + 11); }
   }
   // a shape's geometry in the tile's own frame (its face is +y; x right, -z up the tile)
   _geom(shape, fade = 0) {

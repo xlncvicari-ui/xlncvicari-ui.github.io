@@ -16,6 +16,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { palazzi, lagoon, archGate, lantern, mix, tint, gild } from './titan-deco.js';
 
 const STAND = 0.35, MARK_Z = STAND - 0.4, PARTNER_Z = STAND - 0.85;
 const R_TOUCH = 0.075, R_FOLLOW = 0.085, PERFECT = 0.075, GOOD = 0.24, TAKE = 0.34, APPROACH = 1.2;
@@ -118,6 +119,17 @@ export default class MasqueradeWaltz extends Booth {
       { geom: new THREE.ConeGeometry(0.03, 0.26, 6), color: p.white, pos: [0.06, 1.84, -0.02], rot: [0, 0, -0.35] },
       { geom: new THREE.ConeGeometry(0.025, 0.2, 6), color: p.pink, pos: [0.1, 1.8, -0.03], rot: [0, 0, -0.6] },
       { geom: new THREE.CylinderGeometry(0.13, 0.11, 0.05, 14), color: p.dark, pos: [0, 1.74, 0] },
+      // round six: a gold hem and a second velvet layer on the cloak, gilt buttons and a lace jabot on the doublet, a ruff,
+      // the mask's gilt brow and tear-drop pearls, a gold band on the hat
+      { geom: new THREE.TorusGeometry(0.315, 0.014, 5, 28), color: p.gold, pos: [0, 0.11, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.ConeGeometry(0.26, 0.5, 18, 1, true), color: p.purple, pos: [0, 0.92, 0] },
+      { geom: new THREE.TorusGeometry(0.155, 0.01, 4, 22), color: p.gold, pos: [0, 0.67, 0], rot: [Math.PI / 2, 0, 0] },
+      ...[1.12, 1.22, 1.32, 1.42].map(y => ({ geom: new THREE.SphereGeometry(0.013, 8, 6), color: p.gold, pos: [0, y, 0.113 + (1.475 - y) / 0.45 * 0.04] })),
+      ...[0, 1, 2].map(i => ({ geom: new THREE.ConeGeometry(0.035 - i * 0.006, 0.07, 6), color: p.white, pos: [0, 1.45 - i * 0.045, 0.11], rot: [Math.PI, 0, 0], scale: [1, 1, 0.45] })),
+      { geom: new THREE.TorusGeometry(0.065, 0.022, 6, 18), color: p.white, pos: [0, 1.53, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(0.075, 0.006, 4, 18, Math.PI), color: p.gold, pos: [0, 1.69, 0.085], scale: [1, 0.45, 1] },
+      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.009, 6, 4), color: p.cream, pos: [s * 0.06, 1.645, 0.09] })),
+      { geom: new THREE.CylinderGeometry(0.132, 0.132, 0.015, 14), color: p.gold, pos: [0, 1.725, 0] },
     ]), mat);
     this.partner.position.set(0, 0, PARTNER_Z);
     this.root.add(this.partner);
@@ -130,7 +142,45 @@ export default class MasqueradeWaltz extends Booth {
     this.rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.06, 6, 32), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAXN);
     for (const m of [this.marks, this.rings]) { m.frustumCulled = false; this.root.add(m); }
     this.prevIn = [[], []];
+    this.dress();
   }
+
+  // round six: a ballroom loggia on the water. An arch behind the balustrade, palazzi and a campanile over a lagoon,
+  // a gilt chandelier of candles over the floor, tripod feet and drip pans on the candelabra, urns on the balustrade
+  dress() {
+    const k = this.kit, p = this.pal, fz = STAND - 0.45;
+    palazzi(k, p, { x0: -1.35, x1: 1.35, z: -2.2, hMin: 2.3, hMax: 3.0, seed: 17, tower: -1.0 });
+    lagoon(k, p, this.game, { x0: -1.3, x1: 1.3, z0: -1.75, z1: -2.2 });
+    archGate(k, p, { w: 2.1, z: -1.62, h: 2.1, rise: 0.38, drapes: true, lanterns: false });
+    // the chandelier: a chain, two gilt rings, eight candles and a drop of crystal under it
+    const cy = 2.45, cz = PARTNER_Z + 0.25;
+    k.cyl(0.005, 0.005, 0.42, [0, cy + 0.32, cz], p.dark, { seg: 4, ground: false });
+    k.torus(0.26, 0.014, [0, cy, cz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 28, tseg: 4, ground: false });
+    k.torus(0.14, 0.01, [0, cy + 0.08, cz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, tseg: 3, ground: false });
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; k.box(0.008, 0.012, 0.27, [Math.cos(a) * 0.13, cy + 0.04, cz + Math.sin(a) * 0.13], p.gold, { rot: [0.3, -a + Math.PI / 2, 0], ground: false }); }
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2, x = Math.cos(a) * 0.26, z = cz + Math.sin(a) * 0.26;
+      k.cyl(0.022, 0.016, 0.02, [x, cy + 0.02, z], p.gold, { seg: 8, ground: false });
+      k.cyl(0.01, 0.01, 0.08, [x, cy + 0.07, z], p.cream, { seg: 6, ground: false });
+      k.cone(0.008, 0.025, [x, cy + 0.125, z], p.bulb2, { glow: true, seg: 5, ground: false });
+    }
+    k.sphere(0.05, [0, cy - 0.06, cz], p.glass, { seg: 10, scale: [1, 1.4, 1], ground: false });
+    k.cone(0.03, 0.08, [0, cy - 0.15, cz], p.glass, { rot: [Math.PI, 0, 0], seg: 6, ground: false });
+    for (const s of [-1, 1]) {
+      const x = s * 0.95, z = STAND - 1.2;
+      for (let j = 0; j < 3; j++) { const a = j * 2.09 + 0.5; k.box(0.02, 0.012, 0.2, [x + Math.cos(a) * 0.08, 0.13, z + Math.sin(a) * 0.08], p.gold, { rot: [0, -a + Math.PI / 2, 0], ground: false }); }
+      k.sphere(0.04, [x, 0.95, z], p.gold, { seg: 10, scale: [1, 1.4, 1], ground: false });
+      for (const dx of [-0.17, 0, 0.17]) k.cyl(0.03, 0.02, 0.015, [x + dx, 1.82, z], p.gold, { seg: 8, ground: false });
+      // urns with candle flames on the ends of the balustrade
+      const a = s * 1.1, ux = Math.sin(a) * 1.3, uz = fz - Math.cos(a) * 1.3;
+      k.lathe([[0, 0], [0.06, 0.01], [0.04, 0.06], [0.08, 0.14], [0.05, 0.22], [0, 0.23]], [ux, 0.8, uz], p.gold, { seg: 10, ground: false });
+      lantern(k, p, [s * 1.25, 0.12, STAND - 0.2], 1.4);
+    }
+    // the floor: a gilt star in the middle and a second inlay ring
+    k.torus(0.4, 0.01, [0, 0.145, fz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 32, tseg: 3, ground: false });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.box(0.04, 0.004, i % 2 ? 0.22 : 0.34, [Math.sin(a) * (i % 2 ? 0.11 : 0.17), 0.146, fz + Math.cos(a) * (i % 2 ? 0.11 : 0.17)], i % 2 ? p.gold : tint(p.cloth1, i), { rot: [0, a, 0], ground: false }); }
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.5); }
 
   setup() {
     this.turnId = (this.turnId || 0) + 1;

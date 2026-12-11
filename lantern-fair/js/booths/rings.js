@@ -7,6 +7,7 @@
 // the gold one at the front of the third tier), 2 Grand Stairs (five tall steps of seven, gold near the right end of the middle step).
 import { V3, Q } from '../core/util.js';
 import { Booth } from './base.js';
+import { boardwalkGate, counterTrim, seaside } from './boardwalk-look.js';
 
 const R = 0.06, TUBE = 0.007;                     // ring centre radius, tube radius (inside 10.6 cm: kinder than a real one)
 const NECK = 0.016, LIP = 0.019, BODY = 0.034;    // bottle radii
@@ -41,7 +42,35 @@ export default class RingToss extends Booth {
     // a see-through catch net behind (the fair is open to the sky)
     const bz = Math.min(...this.necks.map(n => n.z)) - 0.45;
     this._net(1.4, 1.4, [0, 1.2, bz]);
+    this.dress(bz);
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a harbour diorama behind the back wall (boardwalk-look.js), gold
+  // tassel fringe on the table fronts, a glowing gold ring round the gold bottle's foot with a bow on its body, and a
+  // painted header with bulbs over the catch net. Visual only: no colliders.
+  dress(bz) {
+    const k = this.kit, p = this.pal, L = this.L;
+    boardwalkGate(this, { gull: 1 });
+    counterTrim(this);
+    seaside(this, { kind: 'harbor', sun: 1, boats: 2 });
+    const g = this.necks.find(n => n.gold);
+    k.torus(0.042, 0.005, [g.x, g.y + 0.004, g.z], p.bulb2, { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 4, glow: true });
+    for (const t of [-1, 1]) k.sphere(0.014, [g.x + t * 0.016, g.y + 0.1, g.z + 0.034], p.red, { seg: 6, scale: [1.2, 0.7, 0.35] });
+    k.sphere(0.007, [g.x, g.y + 0.1, g.z + 0.036], p.red, { seg: 6 });
+    if (L.kind === 'grid') {
+      const w = L.cols * GAP + 0.12, z = L.z0 + GAP / 2 + 0.004, y = L.y0;
+      k.box(w + 0.01, 0.02, 0.008, [0, y - 0.01, z], p.gold, { ground: false });
+      const n = Math.round(w / 0.05);
+      for (let i = 0; i <= n; i++) k.cone(0.008, 0.045, [-w / 2 + w * i / n, y - 0.045, z], i % 2 ? p.gold : p.trim, { rot: [Math.PI, 0, 0], seg: 4, ground: false });
+    } else {
+      for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; k.cone(0.008, 0.04, [Math.cos(a) * 0.415, L.y0 - 0.04, L.cz + Math.sin(a) * 0.415], i % 2 ? p.gold : p.trim, { rot: [Math.PI, 0, 0], seg: 4, ground: false }); }
+    }
+    const hy = 1.2 + 0.7 + 0.25;
+    k.box(1.3, 0.2, 0.04, [0, hy, bz], p.trim, { ground: false });
+    for (const t of [-1, 1]) k.box(1.36, 0.028, 0.05, [0, hy + t * 0.11, bz], p.gold, { ground: false });
+    for (let i = 0; i < 8; i++) k.sphere(0.02, [-0.56 + i * 0.16, hy, bz + 0.03], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('confetti', pos, null, 0.45); }
 
   // a bottle: body, shoulder, neck, lip (static: real ring-toss bottles don't fall)
   _bottle(x, y, z, gold, i, pts) {

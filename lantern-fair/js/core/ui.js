@@ -50,7 +50,7 @@ export class UI {
     const meshes = [...this.panels].filter(p => p.visible && p.mesh.visible && isShown(p.mesh)).map(p => p.mesh);
     for (const h of this.game.input.hands) {
       this.hits[h.index] = null;
-      if (!h.connected || h.held || !meshes.length) continue;
+      if (!h.connected || h.held || h.uiOff || !meshes.length) continue;   /* uiOff: the wrist menu's own hand */
       this.ray.set(h.aimPos, h.aimDir); this.ray.far = 8;
       const hit = this.ray.intersectObjects(meshes, false)[0];
       if (!hit?.uv) continue;

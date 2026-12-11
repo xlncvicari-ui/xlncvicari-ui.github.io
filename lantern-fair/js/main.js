@@ -32,6 +32,7 @@ import { Visitors, makeRagdoll, removeRagdoll } from './game/npcs.js';
 import { Toys } from './game/toys.js';
 import { KitTable } from './game/kittable.js';
 import { Weather } from './game/weather.js';
+import { Wrist } from './game/wrist.js';
 
 // Physics must be loaded before anything builds a world, so make the game through this.
 export async function createGame(canvas) { await initRapier(); return new Game(canvas); }
@@ -103,7 +104,8 @@ export class Game extends Core {
     this.knocked = null;
     this.weather = new Weather(this);   // now and then a breeze, gusts or light air changes how things fly
     this.menus = new Menus(this); this.menus.build();
-    this.kitTable = new KitTable(this);   // pick your ball, mitts and this world's kit where you arrive
+    this.kitTable = new KitTable(this);
+    this.wrist = new Wrist(this);   // look at your left wrist: a quick menu   // pick your ball, mitts and this world's kit where you arrive
     this._hands(); this._pet();
     // you as others see you (mirror, see-yourself view, the giant in the sky), the mirror by the shop, the sky board,
     // this world's lucky ball, and the rocket pad with the sky gate
@@ -188,8 +190,10 @@ export class Game extends Core {
     this._wheelMatFrame(dt);
     this.skyboard?.update();
     this.menus?.wagerFrame?.();
+    this.wrist?.update(dt);
+    this.luckyOn = this.profiles.global.lucky !== false && !this.round?.campaign;   // lucky extra shots (base.js _lucky)
     // safety: nothing may leave you stuck unable to walk (a booth that locked the sticks and was quit mid-turn)
-    if (this.rig.locked && !this.driving && !this.skyboard?.open && !this.knocked && !(this.round?.state === 'playing' && ['play', 'wrap'].includes(this.round.booth?.state))) this.rig.locked = false;
+    if (this.rig.locked && !this.driving && !this.skyboard?.open && !this.knocked && !this.booths.some(b => b.state === 'play' || b.state === 'wrap')) this.rig.locked = false;
     this.weather?.update?.(dt);
     this.dream?.update(dt, head);
     this._remoteGiantsFrame();
@@ -585,6 +589,7 @@ export class Game extends Core {
       if (k === 'escape' || k === 'm') this.menus.togglePocket();
       if (k === 'p') { const b = this.round?.booth; if (b?.state === 'play') b.bot(this.driver, 0.75, rng(Date.now())); }
       if (k === 'q') this.rig.snap(1); if (k === 'e') this.rig.snap(-1);
+      if (k === 'tab') { e.preventDefault(); this.wrist?.toggle(); }
       if (k === 'v') this.setView(); if (k === 'x') this.skyboard?.toggle();
     });
     addEventListener('keyup', e => d.keys.delete(e.key.toLowerCase()));

@@ -16,6 +16,7 @@
 import { THREE, V3, Q, clamp, RAPIER } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { torii, bamboo, iceCrystal, pine, iceCliffs, stoneLantern, pavilion, chime, tint } from './europa-deco.js';
 
 const BALL_R = 0.045;
 const BOW = -0.22;                                  // a bell sings only when struck below this (fraction of its height): the sound bow
@@ -116,6 +117,9 @@ export default class TempleBells extends Booth {
         { geom: new THREE.SphereGeometry(R * 0.2, 10, 8), color: dark, pos: [0, -H * 0.66, 0] },
         // a tassel under the mouth in the rope's colour
         { geom: new THREE.ConeGeometry(0.018, 0.07, 8), color: p.cloth1, pos: [0, -H * 0.66 - R * 0.2 - 0.03, 0], rot: [Math.PI, 0, 0] },
+        // round six: two rows of cast knobs round the crown and a cast band between them
+        ...[-0.11, -0.25].flatMap((yf, row) => [...Array(8)].map((_, j) => { const a = (j + row * 0.5) / 8 * Math.PI * 2, rr = rAt(yf) * R + 0.002; return { geom: new THREE.SphereGeometry(R * 0.075, 6, 4), color: bronze.clone().multiplyScalar(1.12), pos: [Math.cos(a) * rr, yf * H, Math.sin(a) * rr] }; })),
+        { geom: new THREE.TorusGeometry(rAt(-0.18) * R + 0.002, 0.005, 4, 22), color: dark, pos: [0, -0.18 * H, 0], rot: [Math.PI / 2, 0, 0] },
       ]);
       const mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: 0x666655 });
       const pts = new Float32Array(PROFILE.length * 12 * 3);
@@ -147,8 +151,41 @@ export default class TempleBells extends Booth {
     this.col = { off: C(p.cream).multiplyScalar(0.45), on: C(p.bulb), next: C(p.cream).multiplyScalar(0.75), glow: C(p.bulb) };
 
     this.balls = [];
+    this.decor();
     this.windT = 0;
     this.onStep(dt => this._step(dt));
+  }
+
+  // ---- round six: a temple courtyard round the bells (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal, d = this.shell?.d || 4.8, C = c => new THREE.Color(c);
+    // a timber gate you throw through, set back from the counter (its lowest beam is above the balls' usual arc)
+    torii(k, p, { z: -1.3, w: 3.84, h: 2.55, post: 0.065, rope: false });
+    for (const s of [-1, 1]) chime(k, p, s * 0.95, 2.06, -1.3);
+    // behind the back board: a belfry with the great temple bell, a hall with lit paper walls, pines, ice cliffs
+    const bx = -1.2, bz = -d - 0.75;
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.cyl(0.04, 0.05, 2.0, [bx + a * 0.45, 1.1, bz + b * 0.4], tint(p.post, 0.95), { seg: 8 });
+    k.box(1.0, 0.08, 0.1, [bx, 1.95, bz], p.wood, {});
+    for (const sd of [-1, 1]) k.box(1.4, 0.04, 0.75, [bx, 2.28, bz + sd * 0.27], tint(p.dark, 1.15), { rot: [sd * 0.5, 0, 0], ground: false, shade: 0.05 });
+    k.box(1.1, 0.05, 0.06, [bx, 2.46, bz], p.dark, { ground: false });
+    const bronze = C(p.gold).lerp(C(p.wood), 0.35).multiplyScalar(0.85);
+    k.lathe(PROFILE.map(([r, y]) => [Math.max(0.001, r * 0.32), 1.9 + y * 0.6]), [bx, 0, bz], bronze, { seg: 20, ground: false });
+    k.torus(0.31, 0.012, [bx, 1.3, bz], bronze.clone().multiplyScalar(1.15), { rot: [Math.PI / 2, 0, 0], seg: 24, tseg: 4, ground: false });
+    for (const yy of [1.58, 1.72]) k.torus(rAt((yy - 1.9) / 0.6) * 0.32 + 0.004, 0.007, [bx, yy, bz], C(p.teal).lerp(C(p.white), 0.15), { rot: [Math.PI / 2, 0, 0], seg: 22, tseg: 3, ground: false });
+    // the striking log on ropes beside it
+    k.cyl(0.05, 0.05, 0.6, [bx + 0.05, 1.55, bz + 0.42], tint(p.wood, 0.9), { rot: [0, 0, Math.PI / 2], seg: 8, ground: false });
+    for (const s of [-1, 1]) k.cyl(0.005, 0.005, 0.38, [bx + 0.05 + s * 0.22, 1.76, bz + 0.42], p.cloth1, { seg: 4, ground: false });
+    pavilion(k, p, 0.75, -d - 0.85, 1.45, 0);
+    pine(k, p, 1.85, -d - 0.5, 2.2, 41);
+    pine(k, p, -0.2, -d - 1.2, 2.0, 42);
+    iceCliffs(k, p, { x0: -2.15, x1: 2.15, z: -d - 1.7, h: 2.9, seed: 71, depth: 0.6 });
+    iceCrystal(k, p, -1.95, 0.1, -d - 0.4, 0.8, 111, true);
+    bamboo(k, p, 0.0, -d - 0.45, 4, 2.1, 23);
+    // stone lanterns along the sand's front edge, out to the sides
+    for (const s of [-1, 1]) stoneLantern(k, p, s * 1.45, -0.95, 0.9);
+    // trim: a cream rope with paper streamers along the counter front
+    for (let i = 0; i < 9; i++) { const x = -1.8 + i * 0.45; k.box(0.03, 0.05, 0.004, [x, 0.84, -0.43], p.white, { rot: [0, 0, i % 2 ? 0.3 : -0.3], ground: false, shade: 0 }); }
+    k.cyl(0.012, 0.012, 3.9, [0, 0.885, -0.428], tint(p.cream, 0.9), { rot: [0, 0, Math.PI / 2], seg: 6, ground: false });
   }
 
   _frame(F) {

@@ -119,6 +119,72 @@ export default class JuggleJam extends Booth {
     // ---- the balls (the base makes one more after build: they all go in this.items, numbered in setup)
     for (let i = 0; i < L.balls - 1; i++) this.items.push(this._ball(i));
     this.onStep(dt => this._step(dt));
+    this.buildWagon();
+  }
+
+  // ---- round six (looks only, no colliders): a painted performer's wagon behind the stage (striped canvas top, carved
+  // and gilded trim, spoked wheels, a curtained window glowing), props round it (a unicycle, hoops, a trunk of clubs, a
+  // hat on a stool), a marquee header with bulbs across the back poles, brass bands on the pole ring
+  buildWagon() {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const wz = STAND - 2.15, ww = 2.1, wd = 0.9, wy = 0.5, wh = 1.05;
+    // the wagon box: painted boards, gold beading, a curtained window and a little door, a striped barrel top
+    k.box(ww + 0.1, 0.08, wd + 0.1, [0, wy, wz], p.trim);
+    for (let i = 0; i < 12; i++) k.box(ww / 12 * 0.98, wh, 0.05, [-ww / 2 + ww / 12 * (i + 0.5), wy + 0.04 + wh / 2, wz + wd / 2], tint(p.red, i), { shade: 0.12 });
+    for (const s of [-1, 1]) k.box(0.05, wh, wd, [s * ww / 2, wy + 0.04 + wh / 2, wz], tint(p.red, s + 5));
+    k.box(ww, wh, 0.05, [0, wy + 0.04 + wh / 2, wz - wd / 2], C(p.red).multiplyScalar(0.85));
+    for (const y of [wy + 0.08, wy + wh]) k.box(ww + 0.06, 0.04, 0.04, [0, y, wz + wd / 2 + 0.03], p.gold);
+    for (const x of [-ww / 2, ww / 2]) k.box(0.05, wh, 0.05, [x, wy + 0.04 + wh / 2, wz + wd / 2 + 0.03], p.gold);
+    for (let i = 0; i < 5; i++) { const x = -0.8 + i * 0.4; if (Math.abs(x) < 0.1) continue; k.torus(0.1, 0.012, [x, wy + 0.32, wz + wd / 2 + 0.03], p.gold, { seg: 14, tseg: 3, arc: Math.PI, ground: false }); k.sphere(0.02, [x, wy + 0.32, wz + wd / 2 + 0.035], p.cream, { seg: 6, ground: false }); }
+    k.box(0.5, 0.36, 0.02, [-0.5, wy + 0.72, wz + wd / 2 + 0.03], p.bulb2, { glow: true });
+    for (const s of [-1, 1]) k.box(0.13, 0.38, 0.025, [-0.5 + s * 0.2, wy + 0.72, wz + wd / 2 + 0.045], p.purple, { rot: [0, 0, s * 0.12] });
+    k.box(0.56, 0.05, 0.05, [-0.5, wy + 0.92, wz + wd / 2 + 0.05], p.gold);
+    k.box(0.4, 0.75, 0.02, [0.5, wy + 0.45, wz + wd / 2 + 0.03], C(p.trim).multiplyScalar(0.8));
+    k.torus(0.2, 0.025, [0.5, wy + 0.82, wz + wd / 2 + 0.035], p.gold, { arc: Math.PI, seg: 14, tseg: 4 });
+    k.sphere(0.018, [0.64, wy + 0.45, wz + wd / 2 + 0.05], p.gold, { seg: 6 });
+    for (let i = 0; i < 3; i++) k.box(0.5, 0.06, 0.14, [0.5, wy - 0.06 - i * 0.12, wz + wd / 2 + 0.1 + i * 0.12], tint(p.wood, i));
+    const ry = wy + 0.04 + wh;
+    for (let i = 0; i < 12; i++) k.add(new THREE.CylinderGeometry(wd / 2 + 0.08, wd / 2 + 0.08, ww + 0.16, 2, 1, true, i * Math.PI / 12, Math.PI / 12), [0, ry, wz], i % 2 ? p.cloth1 : p.cloth2, { rot: [0, 0, Math.PI / 2], ground: false });
+    for (const s of [-1, 1]) k.cyl(wd / 2 + 0.08, wd / 2 + 0.08, 0.03, [s * (ww / 2 + 0.08), ry, wz], p.trim, { rot: [0, 0, Math.PI / 2], seg: 16 });
+    k.cyl(0.025, 0.025, 0.3, [0, ry + wd / 2 + 0.2, wz], p.trim, { seg: 6 });
+    k.cone(0.12, 0.2, [0.13, ry + wd / 2 + 0.3, wz], p.yellow, { seg: 3, rot: [0, 0, -Math.PI / 2], scale: [1, 1, 0.12] });
+    // spoked wheels
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * (ww / 2 + 0.06), z = wz + sz * (wd / 2 - 0.15), r = sz > 0 ? 0.34 : 0.4;
+      k.torus(r, 0.03, [x, r, z], p.gold, { rot: [0, Math.PI / 2, 0], seg: 24, tseg: 5 });
+      for (let j = 0; j < 8; j++) k.box(0.02, 2 * r, 0.02, [x, r, z], p.trim, { rot: [j * Math.PI / 8, 0, 0] });
+      k.cyl(0.06, 0.06, 0.08, [x, r, z], p.gold, { rot: [0, 0, Math.PI / 2], seg: 10 });
+    }
+    k.box(0.06, 0.06, 0.9, [-0.2, 0.12, wz + wd / 2 + 0.55], p.wood, { rot: [0.2, 0.25, 0] });
+    // props: a unicycle leaning on the wagon, a stack of hoops, a trunk of clubs, a top hat on a stool
+    const ux = 1.3, uz = wz + 0.75;
+    k.torus(0.22, 0.03, [ux, 0.25, uz], p.dark, { rot: [0, 0.4, 0.15], seg: 20, tseg: 5 });
+    k.cyl(0.015, 0.015, 0.75, [ux - 0.02, 0.6, uz - 0.01], p.metal, { rot: [0, 0, 0.15], seg: 6 });
+    k.box(0.08, 0.04, 0.2, [ux - 0.08, 0.98, uz - 0.02], p.red, { rot: [0, 0.4, 0.15] });
+    for (let i = 0; i < 4; i++) k.torus(0.2 - i * 0.015, 0.014, [-1.35, 0.11 + i * 0.03, wz + 0.8], [p.red, p.yellow, p.blue, p.green][i], { rot: [Math.PI / 2 + 0.06 * (i - 1.5), 0, 0], seg: 22, tseg: 4 });
+    k.box(0.5, 0.3, 0.32, [-1.0, 0.25, wz + 0.95], p.blue);
+    k.box(0.52, 0.03, 0.34, [-1.0, 0.36, wz + 0.95], p.gold);
+    for (const s of [-1, 1]) k.box(0.03, 0.31, 0.33, [-1.0 + s * 0.18, 0.25, wz + 0.95], p.gold);
+    for (let i = 0; i < 3; i++) { const x = -1.12 + i * 0.12, c = [p.red, p.yellow, p.white][i]; k.cyl(0.014, 0.034, 0.3, [x, 0.52, wz + 0.95], c, { rot: [0.25 * (i - 1), 0, 0.15 * (i - 1)], seg: 8 }); }
+    k.cyl(0.15, 0.15, 0.03, [1.0, 0.45, wz + 1.0], p.wood, { seg: 14 });
+    for (let j = 0; j < 3; j++) { const a = j * 2.1; k.cyl(0.015, 0.015, 0.45, [1.0 + Math.cos(a) * 0.1, 0.22, wz + 1.0 + Math.sin(a) * 0.1], p.wood, { seg: 5 }); }
+    k.cyl(0.13, 0.13, 0.012, [1.0, 0.47, wz + 1.0], p.dark, { seg: 16 });
+    k.cyl(0.075, 0.08, 0.16, [1.0, 0.56, wz + 1.0], p.dark, { seg: 14 });
+    k.cyl(0.081, 0.081, 0.03, [1.0, 0.5, wz + 1.0], p.red, { seg: 14 });
+    // ---- the marquee header across the back poles: a scalloped board with bulbs and three crossed clubs on a medallion
+    const hz = STAND - 0.3 - 1.05 * Math.cos(0) - 0.04, hy = 2.32;
+    k.box(1.3, 0.28, 0.05, [0, hy, hz], p.trim);
+    for (let i = 0; i < 7; i++) k.cyl(0.095, 0.095, 0.05, [-0.57 + i * 0.19, hy + 0.14, hz], i % 2 ? p.cloth1 : p.cloth2, { rot: [Math.PI / 2, 0, 0], seg: 14, ground: false });
+    for (const y of [-0.14, 0.14]) k.box(1.34, 0.025, 0.06, [0, hy + y, hz + 0.005], p.gold);
+    for (let i = 0; i < 11; i++) k.sphere(0.017, [-0.6 + i * 0.12, hy - 0.08, hz + 0.035], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    k.cyl(0.11, 0.11, 0.03, [0, hy + 0.04, hz + 0.03], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, ground: false });
+    for (const [rz, c] of [[0.6, p.red], [0, p.yellow], [-0.6, p.blue]]) k.cyl(0.008, 0.02, 0.17, [0, hy + 0.04, hz + 0.05], c, { rot: [0, 0, rz], seg: 6, ground: false });
+    // brass bands on the pole ring
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6 - 0.5) * 2.3, x = Math.sin(a) * 1.05, z = STAND - 0.3 - Math.cos(a) * 1.05;
+      for (const y of [0.3, 1.0, 1.7]) k.cyl(0.038, 0.038, 0.03, [x, y, z], p.gold, { seg: 8 });
+      k.cyl(0.05, 0.06, 0.08, [x, 0.04, z], p.trim, { seg: 8 });
+    }
   }
   _cupSpots() {
     const n = this.L.balls, out = [];
@@ -130,6 +196,10 @@ export default class JuggleJam extends Booth {
     const S = (a0, a1) => new THREE.SphereGeometry(R_BALL, 16, 6, 0, Math.PI * 2, a0, a1 - a0);
     const geo = merged([
       { geom: S(0, Math.PI * 0.42), color: c }, { geom: S(Math.PI * 0.42, Math.PI * 0.58), color: c2 }, { geom: S(Math.PI * 0.58, Math.PI), color: c },
+      // round six: stitched seams round the band, a little sewn star on top and a button underneath
+      ...[0.42, 0.58].map(f => ({ geom: new THREE.TorusGeometry(R_BALL * Math.sin(Math.PI * f) * 1.01, 0.0014, 3, 22), color: p.cream, pos: [0, R_BALL * Math.cos(Math.PI * f), 0], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.CircleGeometry(0.011, 5), color: p.gold, pos: [0, R_BALL + 0.0005, 0], rot: [-Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.007, 0.007, 0.003, 8), color: p.cream, pos: [0, -R_BALL, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'ball', r: R_BALL }, { mat: 'cloth', mass: M_BALL, ccd: true, linDamp: 0.02, angDamp: 3 });
     return this.item(t, { kind: 'ball', radius: R_BALL, holdOffset: new V3(0, -0.012, -0.05), dropSpeed: 0.6 });

@@ -17,6 +17,7 @@
 // Two Holes (jellies come up from two holes at either side, by turns).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import { ZenDecor } from './zen-decor.js';
 import { G, groups } from '../core/phys.js';
 import { Booth } from './base.js';
 
@@ -138,14 +139,18 @@ export default class JellyScoop extends Booth {
     for (const [x, z, c] of [[0.85, -0.95, p.bulb], [-0.88, -0.9, p.bulb2], [0.9, 0.0, p.bulb2]]) {
       k.cyl(0.018, 0.022, 1.5, [x, 0.75, z], p.wood, { seg: 8 });
       for (const y of [0.45, 0.9, 1.3]) k.cyl(0.022, 0.022, 0.015, [x, y, z], new THREE.Color(p.wood).multiplyScalar(0.8).getHex(), { seg: 8 });
-      k.sphere(0.09, [x, 1.56, z], c, { seg: 12, scale: [1, 1.25, 1], glow: true });
-      k.cyl(0.05, 0.05, 0.02, [x, 1.68, z], p.dark, { seg: 10 });
-      k.cyl(0.05, 0.05, 0.02, [x, 1.44, z], p.dark, { seg: 10 });
+      new ZenDecor(this, 7).paperLantern(x, 1.56, z, 1.06, c);
     }
     // a little sign post with a jelly on it by the jar
     k.cyl(0.012, 0.012, 0.4, [JAR.x - 0.15, JAR.y + 0.2, JAR.z - 0.15], p.wood, { seg: 6 });
     k.sphere(0.045, [JAR.x - 0.15, JAR.y + 0.42, JAR.z - 0.15], p.pink, { seg: 10, scale: [1, 0.75, 1], glow: true });
 
+    // ---- round six: the zen garden behind the pool (gate, raked sand, bamboo, the Jupiter window), trim on the jar table
+    const zd = new ZenDecor(this, 4801 + this.variant);
+    zd.zenBack({ w: 2.6, d: 2.4, gate: { z: -1.32, lanterns: false }, gardenZ0: -1.45, rocks: [[-0.55, -1.85, 0.13], [0.45, -1.75, 0.1]],
+      groves: [[-1.1, -2.1], [1.1, -2.1]], toro: [0.8, -1.9, 1.0], crystals: [[-0.85, -1.6, 1], [0.5, -2.15, 0.8]] });
+    zd.trim({ y: JAR.y - 0.04, z: JAR.z + 0.205, x0: JAR.x - 0.19, x1: JAR.x + 0.19 });
+    zd.stepStones([[0.55, 0.35, 0.11], [0.95, 0.1, 0.09]]);
     // ---- the jellies: real bodies, a bell of glow each. Nine plain ones take turns; one golden.
     const cols = [p.teal, p.pink, p.purple], light = new THREE.Color(0xffffff);
     const mats = new Map();
@@ -185,6 +190,10 @@ export default class JellyScoop extends Booth {
       { geom: new THREE.TorusGeometry(HR, 0.009, 8, 32), color: p.trim, pos: [0, 0, -HOOP_D], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.SphereGeometry(HR * 0.97, 18, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), color: p.white, pos: [0, 0, -HOOP_D], scale: [1, BD / HR, 1] },
       { geom: new THREE.TorusGeometry(HR * 0.62, 0.003, 4, 24), color: p.cloth1, pos: [0, -BD * 0.75, -HOOP_D], rot: [Math.PI / 2, 0, 0] },
+      // round six: the bag's woven mesh (rings and ribs), a brass ferrule where the hoop meets the bamboo
+      ...[0.3, 0.55].map(f => ({ geom: new THREE.TorusGeometry(HR * (0.97 - f * 0.3), 0.0018, 3, 24), color: p.cloth1, pos: [0, -BD * f, -HOOP_D], rot: [Math.PI / 2, 0, 0] })),
+      ...[...Array(8)].map((_, j) => { const a = j / 8 * Math.PI * 2, rm = HR * 0.83; return { geom: new THREE.BoxGeometry(0.0025, BD * 0.95, 0.0025), color: p.cloth1, pos: [Math.sin(a) * rm, -BD * 0.48, -HOOP_D + Math.cos(a) * rm], rot: [Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3] }; }),
+      { geom: new THREE.CylinderGeometry(0.0175, 0.0175, 0.025, 10), color: p.gold, pos: [0, 0, -HOOP_D + HR + 0.012], rot: [Math.PI / 2, 0, 0] },
     ];
     for (let i = 0; i < 3; i++) parts.push({ geom: new THREE.CylinderGeometry(0.0145, 0.0145, 0.006, 8), color: p.cloth1, pos: [0, 0, -0.08 - i * 0.07], rot: [Math.PI / 2, 0, 0] });   // bamboo joints
     const geo = merged(parts);

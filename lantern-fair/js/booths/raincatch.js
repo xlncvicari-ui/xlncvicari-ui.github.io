@@ -20,6 +20,7 @@
 import { THREE, V3, Q, clamp, rng } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { lantern, saturn, cypress, urn, bricole, column, tint, terracotta, stone, C } from './titandeco.js';
 
 const STAND = 0.3;
 const SPOUT_Y = 1.93, BEAD = 0.6;                   // spouts' height; how long a drop swells before it falls (s)
@@ -115,6 +116,15 @@ export default class RainCatch extends Booth {
         parts.push({ geom: new THREE.SphereGeometry(r * 0.8, 10, 7), color: p.white, pos: [x + 0.03, 0.16, 0.04 * Math.sin(i)] });
       }
       parts.push({ geom: new THREE.BoxGeometry(c.w + 0.1, 0.03, 0.14), color: p.metal, pos: [0, 0.03, 0] });
+      // round six: the machine's brasswork. A gilt band with rivets, a scalloped valance, end caps with little gauges
+      parts.push({ geom: new THREE.BoxGeometry(c.w + 0.12, 0.012, 0.012), color: p.gold, pos: [0, 0.03, 0.075] });
+      for (let i = 0; i < Math.round(c.w / 0.06); i++) parts.push({ geom: new THREE.SphereGeometry(0.005, 5, 4), color: p.gold, pos: [-c.w / 2 + 0.03 + i * 0.06, 0.042, 0.072] });
+      for (let i = 0; i < Math.round(c.w / 0.07); i++) parts.push({ geom: new THREE.CylinderGeometry(0.03, 0.03, 0.006, 10, 1, false, 0, Math.PI), color: i % 2 ? p.cloth1 : p.trim, pos: [-c.w / 2 + 0.035 + i * 0.07, 0.015, 0.073], rot: [Math.PI / 2, 0, Math.PI] });
+      for (const s of [-1, 1]) {
+        parts.push({ geom: new THREE.CylinderGeometry(0.035, 0.035, 0.05, 12), color: p.gold, pos: [s * (c.w / 2 + 0.07), 0.05, 0], rot: [0, 0, Math.PI / 2] });
+        parts.push({ geom: new THREE.CylinderGeometry(0.022, 0.022, 0.012, 12), color: p.cream, pos: [s * (c.w / 2 + 0.07), 0.05, 0.035], rot: [Math.PI / 2, 0, 0] });
+        parts.push({ geom: new THREE.BoxGeometry(0.003, 0.016, 0.003), color: p.dark, pos: [s * (c.w / 2 + 0.07), 0.055, 0.042], rot: [0, 0, s * 0.6] });
+      }
       const m = new THREE.Mesh(merged(parts), this.game.material(0, 'vertex'));
       m.position.set(c.x, SPOUT_Y, c.z); this.root.add(m);
       return { ...c, m };
@@ -130,6 +140,62 @@ export default class RainCatch extends Booth {
     this.barMat = new THREE.MeshBasicMaterial({ color: p.bulb });
     this.bar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.016, 0.016), this.barMat);
     this.bar.position.set(VX, VBASE - 0.06, VZ + 0.15); this.root.add(this.bar);
+    this.decor();
+  }
+
+  // ---- round six: a garden pool in Saturn Gardens. The mooring posts get plinths and gilt capitals and carry a gilt
+  // arch with a Saturn medallion and two lanterns; the lake strip gets lily pads; behind it a sunken pool with a tiered
+  // fountain, lilies, mooring poles, a balustrade with urns and two cypresses. The vase stands on a dressed pedestal.
+  decor() {
+    const k = this.kit, p = this.pal, st = stone(p), tc = terracotta(p), Z = -0.33;
+    for (const s of [-1, 1]) {
+      k.box(0.12, 0.1, 0.12, [s * 0.75, 0.05, Z], tint(st, s + 2, 0.08), {});
+      k.box(0.13, 0.02, 0.13, [s * 0.75, 0.11, Z], p.gold, {});
+      k.cyl(0.045, 0.035, 0.05, [s * 0.75, 2.19, Z], p.gold, { seg: 10 });
+      k.box(0.12, 0.03, 0.12, [s * 0.75, 2.225, Z], st, {});
+      k.box(0.18, 0.012, 0.012, [s * 0.84, 1.95, Z], p.gold, { ground: false });
+      lantern(k, p, [s * 0.92, 1.95, Z], 0.9, s > 0 ? p.bulb : p.bulb2);
+    }
+    // the arch over the rain machine
+    const a = 0.62, R = 0.75 / Math.sin(a), cy = 2.27 - R * Math.cos(a);
+    k.torus(R, 0.022, [0, cy, Z], p.gold, { rot: [0, 0, Math.PI / 2 - a], arc: 2 * a, seg: 28, tseg: 5, ground: false });
+    k.torus(R - 0.07, 0.01, [0, cy, Z], p.gold, { rot: [0, 0, Math.PI / 2 - a], arc: 2 * a, seg: 28, tseg: 4, ground: false });
+    for (let i = 1; i < 10; i++) { const t = -a + 2 * a * i / 10; k.box(0.008, 0.07, 0.008, [Math.sin(t) * (R - 0.035), cy + Math.cos(t) * (R - 0.035), Z], p.gold, { rot: [0, 0, -t], ground: false }); }
+    saturn(k, p, [0, cy + R + 0.1, Z + 0.02], 0.1);
+    // lily pads at the ends of the lake strip (outside the rain)
+    for (const [x, z, r] of [[-0.55, -0.12, 0.05], [0.56, -0.5, 0.045], [-0.5, -0.52, 0.04], [0.52, -0.16, 0.038]]) {
+      k.cyl(r, r, 0.006, [x, BASIN_Y + 0.014, z], C(p.green).multiplyScalar(0.8), { seg: 12, ground: false });
+      if (r > 0.042) k.sphere(0.014, [x + 0.01, BASIN_Y + 0.025, z], p.pink, { seg: 6, ground: false });
+    }
+    // the vase's pedestal: a stone foot, gilt bands, a cushion of velvet under the vase
+    k.box(0.32, 0.06, 0.32, [VX, 0.03, VZ], tint(st, 9, 0.06), {});
+    for (const y of [0.12, VBASE - 0.06]) k.torus(0.135 - y * 0.04, 0.008, [VX, y, VZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 4 });
+    // the sunken pool behind, with its kerb
+    const pz = -1.35, pw = 2.1, pd = 1.0;
+    k.box(pw, 0.02, pd, [0, 0.115, pz], C(p.teal).multiplyScalar(0.38), { ground: false, shade: 0 });
+    for (const s of [-1, 1]) { k.box(pw + 0.12, 0.1, 0.06, [0, 0.15, pz + s * (pd / 2 + 0.03)], tint(st, s + 4, 0.06), {}); k.box(0.06, 0.1, pd, [s * (pw / 2 + 0.03), 0.15, pz], tint(st, s + 7, 0.06), {}); }
+    // a tiered fountain in the middle
+    k.lathe([[0.001, 0], [0.3, 0], [0.32, 0.12], [0.28, 0.13], [0.001, 0.11]], [0, 0.1, pz], st, { seg: 20 });
+    k.cyl(0.27, 0.27, 0.01, [0, 0.22, pz], C(p.teal).multiplyScalar(0.55), { seg: 20, ground: false });
+    k.lathe([[0.06, 0], [0.04, 0.2], [0.07, 0.35], [0.05, 0.42]], [0, 0.2, pz], st, { seg: 12 });
+    k.lathe([[0.001, 0], [0.16, 0.02], [0.17, 0.07], [0.001, 0.06]], [0, 0.6, pz], st, { seg: 16 });
+    k.cyl(0.15, 0.15, 0.006, [0, 0.665, pz], C(p.teal).multiplyScalar(0.6), { seg: 16, ground: false });
+    k.lathe([[0.025, 0], [0.015, 0.12], [0.04, 0.18], [0.001, 0.22]], [0, 0.66, pz], p.gold, { seg: 10 });
+    k.torus(0.17, 0.008, [0, 0.67, pz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 4, ground: false });
+    for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; k.cyl(0.003, 0.003, 0.09, [Math.cos(t) * 0.12, 0.58, pz + Math.sin(t) * 0.12], p.glass, { seg: 4, ground: false }); }
+    // lilies, poles, balustrade with urns, cypresses
+    for (const [x, z, r] of [[-0.7, -1.1, 0.07], [-0.55, -1.6, 0.06], [0.62, -1.2, 0.08], [0.45, -1.65, 0.055], [-0.35, -1.0, 0.05]]) {
+      k.cyl(r, r, 0.006, [x, 0.13, z], tint(C(p.green).multiplyScalar(0.8), x * 10, 0.15), { seg: 12, ground: false });
+      k.cone(0.02, 0.03, [x + 0.015, 0.145, z], r > 0.06 ? p.pink : p.cream, { seg: 6, ground: false });
+    }
+    bricole(k, p, [[-0.92, -1.05], [0.9, -1.62]], 1.5);
+    const bz = pz - pd / 2 - 0.12;
+    k.box(pw + 0.2, 0.06, 0.14, [0, 0.1, bz], st, {});
+    for (let i = 0; i <= 24; i++) k.lathe([[0.001, 0], [0.025, 0.01], [0.015, 0.08], [0.03, 0.18], [0.015, 0.26], [0.025, 0.29], [0.001, 0.3]], [-pw / 2 + i * pw / 24, 0.13, bz], tint(st, i, 0.06), { seg: 6 });
+    k.box(pw + 0.24, 0.05, 0.16, [0, 0.455, bz], st, {});
+    k.box(pw + 0.2, 0.012, 0.012, [0, 0.42, bz + 0.07], p.gold, { ground: false });
+    for (const x of [-0.75, 0, 0.75]) urn(k, p, x, 0.48, bz, 0.8, null, Math.round(x * 4 + 3));
+    for (const s of [-1, 1]) cypress(k, p, s * 1.05, bz - 0.15, 2.1 + s * 0.15, s + 1);
   }
   // the vase's outer radius at a height above its foot
   _vr(y) { for (let i = 1; i < VPROF.length; i++) { const [r0, y0] = VPROF[i - 1], [r1, y1] = VPROF[i]; if (y <= y1) return r0 + (r1 - r0) * clamp((y - y0) / (y1 - y0 || 1), 0, 1); } return 0.06; }
@@ -143,6 +209,10 @@ export default class RainCatch extends Booth {
       { geom: new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 20), color: i ? p.glass : new THREE.Color(p.glass).lerp(new THREE.Color(p.teal), 0.25) },
       { geom: new THREE.TorusGeometry(CR, 0.003, 5, 22), color: p.gold, pos: [0, RIM, 0], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.TorusGeometry(0.051, 0.0022, 4, 22), color: p.gold, pos: [0, lineY, 0], rot: [Math.PI / 2, 0, 0] },
+      // round six: a gilt knop on the stem, a gilt foot ring, prunts on the bowl
+      { geom: new THREE.SphereGeometry(0.012, 10, 8), color: p.gold, pos: [0, -0.045, 0], scale: [1, 0.7, 1] },
+      { geom: new THREE.TorusGeometry(0.035, 0.0025, 4, 20), color: p.gold, pos: [0, -0.072, 0], rot: [Math.PI / 2, 0, 0] },
+      ...[0, 1, 2, 3].map(j => ({ geom: new THREE.SphereGeometry(0.006, 6, 5), color: i ? p.teal : p.pink, pos: [Math.cos(j * 1.571 + 0.4) * 0.047, 0.0, Math.sin(j * 1.571 + 0.4) * 0.047] })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'cyl', r: 0.048, hh: 0.06, pos: new V3(0, -0.015, 0) }, { mat: 'glass', mass: 0.2, angDamp: 0.6 });
     const it = this.item(t, { kind: 'cup', tool: true, holdOffset: new V3(0, 0.02, -0.035), holdRot: [0, 0, 0], radius: 0.07 });

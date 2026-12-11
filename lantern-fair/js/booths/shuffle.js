@@ -127,8 +127,71 @@ export default class Shuffleboard extends Booth {
     // a garland of little flags over the far end
     k.cyl(0.004, 0.004, 2 * (OUT + 0.25), [0, 1.62, ZE - 0.2], p.cream, { rot: [0, 0, Math.PI / 2], seg: 4 });
     for (let i = -4; i <= 4; i++) k.cone(0.035, 0.08, [i * 0.09, 1.57, ZE - 0.2], [p.red, p.yellow, p.blue, p.green][(i + 4) % 4], { rot: [Math.PI, 0, 0], seg: 3 });
+    this.buildClub(OUT, mid, TL);
 
     this.onStep(dt => this.glide(dt));
+  }
+  // ---- round six (looks only, no colliders): a beach-club veranda past the far end (a striped cabana, deck chairs,
+  // a palm, a lifebuoy, the sea), a bulb arch over the table with the zone colours on its plaque, brass on the table, a brass-ringed puck
+  buildClub(OUT, mid, TL) {
+    const k = this.kit, p = this.pal, ZE = this.ZE, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const dz0 = ZE - 0.62, dz1 = ZE - 2.3, dy = 0.28;
+    // the veranda deck, white balustrade along its front
+    for (let i = 0; i < 12; i++) k.box(2.8 / 12 * 0.96, dy, dz0 - dz1, [-1.4 + 2.8 / 12 * (i + 0.5), dy / 2, (dz0 + dz1) / 2], tint(p.deck, i), { shade: 0.1 });
+    for (let i = 0; i <= 22; i++) { const x = -1.36 + i * 2.72 / 22; if (Math.abs(x) < 0.4) continue; k.lathe([[0.016, 0], [0.024, 0.06], [0.012, 0.14], [0.022, 0.24], [0.014, 0.3]], [x, dy, dz0 - 0.04], p.white, { seg: 8 }); }
+    for (const s of [-1, 1]) { k.box(0.96, 0.04, 0.07, [s * 0.88, dy + 0.32, dz0 - 0.04], p.white); k.box(0.08, 0.42, 0.08, [s * 0.42, dy + 0.21, dz0 - 0.04], p.trim); k.sphere(0.045, [s * 0.42, dy + 0.46, dz0 - 0.04], p.gold, { seg: 8 }); }
+    for (let i = 0; i < 3; i++) k.box(0.8 - i * 0.04, 0.05, 0.22, [0, dy - 0.05 - i * 0.07, dz0 + 0.1 + i * 0.2], tint(p.wood, i), {});   // steps
+    // the cabana: four posts, a peaked striped roof with a scalloped valance, a canvas back
+    const cx = 0, cz = dz0 - 1.0, cw = 1.5, cd = 0.9, ch = 1.6;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { k.cyl(0.03, 0.035, ch, [cx + sx * cw / 2, dy + ch / 2, cz + sz * cd / 2], p.white, { seg: 8 }); k.sphere(0.04, [cx + sx * cw / 2, dy + ch + 0.36, cz + sz * cd / 2], p.gold, { seg: 8 }); }
+    for (let i = 0; i < 10; i++) for (const sz of [-1, 1]) {
+      const x = cx - cw / 2 + cw / 10 * (i + 0.5);
+      k.box(cw / 10 * 1.004, 0.02, cd * 0.6, [x, dy + ch + 0.17, cz + sz * cd * 0.26], i % 2 ? p.cloth1 : p.cloth2, { rot: [sz * 0.62, 0, 0], ground: false });
+      k.cyl(cw / 20, cw / 20, 0.015, [x, dy + ch - 0.02, cz + sz * (cd / 2 + 0.03)], i % 2 ? p.cloth1 : p.cloth2, { rot: [Math.PI / 2, 0, 0], seg: 10, ground: false });
+    }
+    k.stripes(cw, ch - 0.1, 0.015, 10, [cx, dy + (ch - 0.1) / 2 + 0.05, cz - cd / 2], [p.cloth2, p.cloth1]);
+    k.box(cw + 0.06, 0.05, 0.05, [cx, dy + ch, cz + cd / 2], p.trim);
+    k.cone(0.03, 0.22, [cx, dy + ch + 0.5, cz], p.trim, { seg: 6 });
+    k.cone(0.07, 0.1, [cx + 0.04, dy + ch + 0.56, cz], p.red, { rot: [0, 0, -Math.PI / 2], seg: 3, scale: [1, 1, 0.15] });   // pennant
+    k.sphere(0.06, [cx, dy + ch - 0.18, cz], p.bulb, { glow: true, seg: 10 });
+    // two deck chairs with striped canvas, a little table with a lemonade jug
+    for (const s of [-1, 1]) {
+      const x = cx + s * 0.42, z = cz + 0.05, r = -s * 0.25;
+      for (const e of [-1, 1]) { k.box(0.03, 0.03, 0.62, [x + e * 0.2, dy + 0.18, z], p.wood, { rot: [0.5, r, 0] }); k.box(0.03, 0.03, 0.5, [x + e * 0.2, dy + 0.14, z + 0.05], p.wood, { rot: [-0.6, r, 0] }); }
+      for (let i = 0; i < 4; i++) k.box(0.1, 0.012, 0.56, [x - 0.15 + i * 0.1, dy + 0.22, z], i % 2 ? p.blue : p.cloth2, { rot: [0.5, r, 0], ground: false });
+    }
+    k.cyl(0.16, 0.16, 0.025, [cx, dy + 0.4, cz + 0.08], p.white, { seg: 16 });
+    k.cyl(0.02, 0.03, 0.4, [cx, dy + 0.2, cz + 0.08], p.trim, { seg: 8 });
+    k.lathe([[0.04, 0], [0.05, 0.06], [0.035, 0.13], [0.04, 0.15]], [cx, dy + 0.41, cz + 0.08], p.yellow, { seg: 12 });
+    // a palm leaning over the veranda (curved trunk of rings, drooping fronds, coconuts)
+    const px = 1.15, pz = dz0 - 0.5;
+    let tx = px, ty = dy, lean = -0.05;
+    for (let i = 0; i < 11; i++) { k.cyl(0.07 - i * 0.003, 0.08 - i * 0.003, 0.24, [tx, ty + 0.12, pz], tint(p.wood, i + 1), { rot: [0, 0, lean], seg: 7 }); tx -= Math.sin(lean) * 0.22; ty += Math.cos(lean) * 0.22; lean += 0.025; }
+    for (let i = 0; i < 9; i++) { const a = i * Math.PI * 2 / 9; k.box(0.13, 0.012, 0.75, [tx + Math.sin(a) * 0.32, ty - 0.06, pz + Math.cos(a) * 0.32], tint(p.green, i), { rot: [0.45, a, 0], ground: false }); }
+    for (let i = 0; i < 3; i++) k.sphere(0.05, [tx + Math.cos(i * 2.1) * 0.07, ty - 0.08, pz + Math.sin(i * 2.1) * 0.07], C(p.wood).multiplyScalar(0.6), { seg: 8 });
+    // a lifebuoy on the balustrade post
+    for (let i = 0; i < 8; i++) k.torus(0.15, 0.04, [-0.42, dy + 0.75, dz0 - 0.08], i % 2 ? p.white : p.red, { arc: Math.PI / 4, rot: [0, 0, i * Math.PI / 4], seg: 6, tseg: 8 });
+    k.cyl(0.02, 0.02, 0.3, [-0.42, dy + 0.48, dz0 - 0.04], p.post, { seg: 6 });
+    // beyond: the sea, small whitecaps, a far sailboat
+    k.box(2.9, 0.02, 2.4, [0, 0.03, dz1 - 1.2], p.blue, { ground: false, shade: 0 });
+    for (let i = 0; i < 5; i++) k.box(0.3 + (i % 3) * 0.1, 0.012, 0.03, [-1.15 + i * 0.58, 0.05, dz1 - 0.5 - (i % 3) * 0.6], p.white, { ground: false });
+    k.box(0.4, 0.06, 0.12, [-0.9, 0.07, dz1 - 2.0], p.white); k.cone(0.16, 0.5, [-0.9, 0.35, dz1 - 2.0], p.cloth2, { seg: 3, scale: [1, 1, 0.1] });
+    // ---- a bulb arch over the table: posts outside the rails, an arc of bulbs, a plaque with the zone colours
+    const az = -1.6, ax = OUT + 0.3, ay = 2.15;
+    for (const s of [-1, 1]) {
+      k.cyl(0.035, 0.045, ay, [s * ax, ay / 2, az], p.post, { seg: 8 });
+      for (const y of [0.3, 1.0, 1.7]) k.cyl(0.05, 0.05, 0.03, [s * ax, y, az], p.gold, { seg: 8 });
+      k.sphere(0.05, [s * ax, ay + 0.04, az], p.cloth1, { seg: 10 });
+    }
+    k.torus(ax, 0.03, [0, ay, az], p.trim, { arc: Math.PI, seg: 24, tseg: 6 });
+    for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; k.sphere(0.02, [Math.cos(a) * ax, ay + Math.sin(a) * ax, az + 0.03], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    k.box(0.62, 0.2, 0.04, [0, ay + ax * 0.55, az], p.white);
+    k.box(0.66, 0.03, 0.05, [0, ay + ax * 0.55 - 0.11, az], p.gold);
+    k.box(0.66, 0.03, 0.05, [0, ay + ax * 0.55 + 0.11, az], p.gold);
+    [p.red, p.blue, p.teal].forEach((c, i) => { k.cyl(0.06, 0.06, 0.02, [(i - 1) * 0.18, ay + ax * 0.55, az + 0.025], c, { rot: [Math.PI / 2, 0, 0], seg: 16, ground: false }); for (let j = 0; j < 3 - i; j++) k.sphere(0.01, [(i - 1) * 0.18 + (j - (2 - i) / 2) * 0.025, ay + ax * 0.55, az + 0.04], p.white, { seg: 4, ground: false }); });
+    // ---- brass on the table: corner caps and nail heads along the apron
+    for (const z of [ZN, ZE]) for (const s of [-1, 1]) k.box(RAIL + 0.012, 0.02, 0.06, [s * (OUT + RAIL / 2), TY + 0.04, z], p.gold);
+    for (const s of [-1, 1]) for (let i = 0; i < 18; i++) k.sphere(0.006, [s * (OUT + RAIL + 0.013), TY - 0.065, ZN - (i + 0.5) * TL / 18], p.gold, { seg: 4, ground: false });
   }
   _fixRubber() {
     // every collider this booth made with mat 'rubber' gets the puck's bounce
@@ -144,6 +207,8 @@ export default class Shuffleboard extends Booth {
       { geom: new THREE.CylinderGeometry(PR, PR, PH * 0.8, 22), color: p.metal, pos: [0, -PH * 0.1, 0] },
       { geom: new THREE.CylinderGeometry(PR * 0.94, PR, PH * 0.2, 22), color: cap, pos: [0, PH * 0.4, 0] },
       { geom: new THREE.CylinderGeometry(PR * 0.45, PR * 0.45, 0.002, 14), color: p.white, pos: [0, PH / 2 + 0.001, 0] },
+      { geom: new THREE.TorusGeometry(PR * 0.62, 0.0018, 4, 20), color: p.gold, pos: [0, PH / 2 + 0.001, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(PR * 0.2, PR * 0.2, 0.002, 10), color: cap, pos: [0, PH / 2 + 0.0018, 0] },
       { geom: new THREE.TorusGeometry(PR * 0.98, 0.0025, 4, 22), color: p.dark, pos: [0, PH * 0.3, 0], rot: [Math.PI / 2, 0, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'cyl', r: PR, hh: PH / 2 }, { mat: 'metal', mass: PMASS, ccd: true, linDamp: 0, angDamp: 1.5 });

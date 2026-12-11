@@ -17,6 +17,7 @@ import { THREE, RAPIER, V3, Q } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { GROUP_STATIC, GROUP_HELD, GROUP_ITEM, MATERIALS } from '../core/phys.js';
 import { Booth, botNoise } from './base.js';
+import { boardwalkGate, seaside } from './boardwalk-look.js';
 import { velForTime } from '../core/throw.js';
 
 const G0 = 0.1;                                       // floor top (the lane shell's floor)
@@ -76,7 +77,35 @@ export default class BeanBagBoard extends Booth {
     k.cyl(0.02, 0.025, 1.0, [-0.75, 0.5, -0.1], p.post, { seg: 8 });
     k.box(0.36, 0.22, 0.03, [-0.75, 1.05, -0.1], p.trim);
     for (let i = 0; i < 4; i++) k.sphere(0.024, [-0.88 + i * 0.087, 1.05, -0.08], [p.red, p.blue, p.yellow, p.green][i], { seg: 8 });
+    this.dress();
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a beach-of-parasols diorama past the bales
+  // (boardwalk-look.js), two lantern posts behind the bales with a string of pennants between them, brass corner plates
+  // on every board, and a gold rim and cap on the bead counter. Visual only: no colliders.
+  dress() {
+    const k = this.kit, p = this.pal;
+    boardwalkGate(this, { gull: -1 });
+    seaside(this, { kind: 'parasols', sun: -1, boats: 2 });
+    const z = -5.35;
+    for (const s of [-1, 1]) {
+      k.cyl(0.03, 0.04, 2.0, [s * 0.85, 1.0, z], p.post, { seg: 8 });
+      for (const y of [0.4, 1.2]) k.cyl(0.042, 0.042, 0.03, [s * 0.85, y, z], p.gold, { seg: 8 });
+      k.cyl(0.07, 0.08, 0.16, [s * 0.85, 2.08, z], p.bulb2, { glow: true, seg: 8 });
+      k.cone(0.1, 0.1, [s * 0.85, 2.21, z], p.trim, { seg: 8 });
+    }
+    const cols = [p.cloth1, p.blue, p.yellow, p.cloth2, p.teal];
+    for (let i = 0; i <= 10; i++) {
+      const t = i / 10, x = -0.85 + 1.7 * t, y = 1.95 - Math.sin(t * Math.PI) * 0.2;
+      if (i < 10) { const t1 = (i + 1) / 10, x1 = -0.85 + 1.7 * t1, y1 = 1.95 - Math.sin(t1 * Math.PI) * 0.2; k.box(Math.hypot(x1 - x, y1 - y), 0.006, 0.006, [(x + x1) / 2, (y + y1) / 2, z], p.dark, { rot: [0, 0, Math.atan2(y1 - y, x1 - x)], ground: false }); }
+      if (i > 0 && i < 10) k.cone(0.04, 0.09, [x, y - 0.05, z], cols[i % cols.length], { rot: [Math.PI, 0, 0], seg: 3, scale: [1, 1, 0.2], ground: false });
+    }
+    for (const b of this.boards) for (const sx of [-1, 1]) for (const s of [0.02, BL - 0.02]) { const c = b.pt(sx * (BW / 2 - 0.02), s, 0.002); k.box(0.04, 0.003, 0.04, [c.x, c.y, c.z], p.gold, { rot: new Q().copy(b.q).multiply(new Q().setFromAxisAngle(new V3(1, 0, 0), BETA)) }); }
+    k.box(0.4, 0.025, 0.04, [-0.75, 1.17, -0.1], p.gold, { ground: false });
+    k.box(0.4, 0.025, 0.04, [-0.75, 0.93, -0.1], p.gold, { ground: false });
+    k.sphere(0.035, [-0.75, 1.21, -0.1], p.gold, { seg: 8, ground: false });
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('confetti', pos, null, 0.4); }
 
   // A board: a top with a real hole (one trimesh collider), a closed frame under it, legs at the back, a little flag.
   buildBoard(b) {
@@ -150,6 +179,9 @@ export default class BeanBagBoard extends Booth {
     const geo = merged([
       { geom: cushion, color: col },
       ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => ({ geom: new THREE.BoxGeometry(x ? 0.005 : BAG * 1.7, 0.005, z ? 0.005 : BAG * 1.7), color: p.cream, pos: [x * BAG * 0.93, 0, z * BAG * 0.93] })),
+      // round six: a stitched star patch on each face
+      ...[1, -1].map(s => ({ geom: new THREE.CylinderGeometry(0.026, 0.026, 0.002, 5), color: p.gold, pos: [0, s * BAG_T / 2, 0] })),
+      ...[1, -1].map(s => ({ geom: new THREE.TorusGeometry(0.03, 0.0015, 3, 20), color: p.cream, pos: [0, s * BAG_T / 2, 0], rot: [Math.PI / 2, 0, 0] })),
     ]);
     // collider: a rounded disc a little smaller than the cushion (see the note at the top)
     const pts = [];

@@ -15,6 +15,7 @@
 // that splashes down within 30 cm of a koi frightens it away for a moment: feed them just ahead, not on their heads).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import { ZenDecor } from './zen-decor.js';
 import { Booth } from './base.js';
 
 const PZ = -2.15, PR = 0.95, WY = 0.32;                 // pond centre z, water radius, water surface height
@@ -68,12 +69,20 @@ export default class KoiFeeding extends Booth {
     k.cyl(PR, PR, 0.02, [0, WY - 0.2, PZ], new THREE.Color(p.teal).lerp(new THREE.Color(p.dark), 0.65).getHex(), { seg: 40, ground: false });
     for (const [x, z, h] of [[0.95, PZ - 0.75, 1.3], [-1.05, PZ - 0.5, 1.4], [1.15, PZ + 0.6, 1.2]]) {
       k.cyl(0.02, 0.025, h, [x, h / 2, z], p.wood, { seg: 8 });
-      k.sphere(0.08, [x, h + 0.06, z], p.bulb, { seg: 12, scale: [1, 1.25, 1], glow: true });
+      new ZenDecor(this, 7).paperLantern(x, h + 0.08, z, 0.95, p.bulb);
     }
     for (let i = 0; i < 3; i++) k.cyl(0.03, 0.03, 0.7 + i * 0.15, [-1.2 + i * 0.07, 0.35 + i * 0.07, PZ + 0.2 - i * 0.05], p.green, { seg: 8 });
     // steam: a few soft white puffs over the water
     for (const [x, z, y, s] of [[0.3, -0.3, 0.55, 0.14], [-0.35, 0.1, 0.62, 0.11], [0.1, 0.5, 0.5, 0.12]]) k.sphere(s, [x, y, PZ + z], snow, { seg: 10, scale: [1.4, 0.6, 1.4], ground: false });
 
+    // ---- round six: a timber gate before the pond, a bamboo fence with the Jupiter window at the back, bamboo, a stone
+    // lantern and crystals in the snow
+    const zd = new ZenDecor(this, 5101 + this.variant);
+    zd.gate({ z: -0.78, x: 1.28, h: 2.4 });
+    zd.fence({ z: -3.48, x0: -1.32, x1: 1.32, h: 1.3, my: 0.95, mr: 0.4, snowTop: true });
+    zd.bamboo(1.18, -3.28, { n: 5, h: 2.8 }); zd.bamboo(-1.25, -3.05, { n: 4, h: 2.6 });
+    zd.toro(-0.68, -3.32, 0.8, true);
+    zd.crystals(0.62, -3.35, 0.85);
     // ---- the lotus rings (floating: drawn as moving meshes so they can drift)
     this.rings = RINGS.map((R, i) => {
       const col = R.gold ? p.gold : R.pts >= 3 ? p.purple : p.pink;
@@ -223,7 +232,7 @@ export default class KoiFeeding extends Booth {
     if (R) {
       this.inRing++;
       const total = Math.min(99, this.awarded + R.pts);
-      if (total > this.awarded) { this.award(total - this.awarded, R.gold ? 'centre!' : '', at); this.awarded = total; }
+      if (total > this.awarded) { this.award(total - this.awarded, R.gold ? 'centre!' : '', at); this.awarded = total; this.game.fx?.burst?.('sparkle', at, R.gold ? this.pal.gold : this.pal.pink, 0.5); }
     }
     if (f.gold && R?.gold && !this.ace) {
       this.goldCentre = true;

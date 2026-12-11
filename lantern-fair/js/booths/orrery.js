@@ -14,6 +14,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { column, lantern, palazzo, cypress, urn, saturn, tint, stone, terracotta, C } from './titandeco.js';
 
 const D = Math.PI / 180;
 const STAND = 0.35;
@@ -119,12 +120,56 @@ export default class Orrery extends Booth {
         { geom: new THREE.BoxGeometry(CR, 0.012, 0.008), color: p.gold, pos: [CR / 2, 0, 0.016] },
         { geom: new THREE.CylinderGeometry(0.011, 0.013, 0.045, 12), color: p.wood, pos: [CR, 0, 0.042], rot: [Math.PI / 2, 0, 0] },
         { geom: new THREE.SphereGeometry(0.012, 10, 8), color: this.cols[i], pos: [0, 0, 0.016] },
+        // round six: a gilt collar and a planet-coloured cap on the knob, a toothed rim on the disc
+        { geom: new THREE.CylinderGeometry(0.015, 0.015, 0.006, 12), color: p.gold, pos: [CR, 0, 0.022], rot: [Math.PI / 2, 0, 0] },
+        { geom: new THREE.SphereGeometry(0.012, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), color: this.cols[i], pos: [CR, 0, 0.064], rot: [Math.PI / 2, 0, 0] },
+        ...Array.from({ length: 12 }, (_, j) => ({ geom: new THREE.BoxGeometry(0.006, 0.006, 0.01), color: p.gold, pos: [Math.cos(j * 0.5236) * CR * 0.6, Math.sin(j * 0.5236) * CR * 0.6, 0.008], rot: [0, 0, j * 0.5236] })),
       ]);
       const m = new THREE.Mesh(g, this.game.material(0, 'vertex'));
       m.position.set(x, CY, CZ); this.root.add(m);
       return { x, m, c: 0, click: 0 };
     });
     this.grips = [null, null];
+    this.decor();
+  }
+
+  // ---- round six: a stargazer's terrace in Saturn Gardens. The pedestal gets gilt bands, claw feet and a ring of zodiac
+  // marks; the console gets inlay, corner mounts and a nameplate per crank; the sun on the eclipse stand gets rays; the
+  // lantern arch stands on fluted columns with a Saturn medallion; behind the rail an academy front with a star clock,
+  // cypresses, urns and a brass telescope on a tripod.
+  decor() {
+    const k = this.kit, p = this.pal, L = this.L, st = stone(p), dk = C(p.metal).multiplyScalar(0.8);
+    // pedestal
+    for (const [y, r] of [[0.1, 0.085], [0.5, 0.068], [OY - 0.12, 0.095]]) k.torus(r, 0.008, [0, y, OZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, tseg: 4 });
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; k.sphere(0.035, [Math.cos(a) * 0.2, 0.03, OZ + Math.sin(a) * 0.2], p.gold, { seg: 10, scale: [1.2, 0.8, 1.2] }); }
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; k.box(i % 2 ? 0.006 : 0.012, 0.004, 0.022, [Math.sin(a) * (DISC - 0.022), OY + 0.002, OZ - Math.cos(a) * (DISC - 0.022)], i % 2 ? dk : p.cream, { rot: [0, -a, 0], ground: false }); }
+    // console dressing
+    k.box(0.56, 0.11, 0.004, [0, CY - 0.012, CZ + 0.001], C(p.wood).multiplyScalar(0.75), { ground: false });
+    for (const sx of [-1, 1]) { k.box(0.03, 0.18, 0.012, [sx * 0.31, CY - 0.01, CZ + 0.002], p.gold, { ground: false }); k.sphere(0.018, [sx * 0.33, CY + 0.1, CZ - 0.05], p.gold, { seg: 8 }); }
+    L.x.forEach((x, i) => { k.box(0.05, 0.016, 0.004, [x, CY - 0.062, CZ + 0.004], p.cream, { ground: false }); k.sphere(0.006, [x, CY - 0.062, CZ + 0.008], this.cols[i], { seg: 6, ground: false }); });
+    // rays round the sun on the eclipse stand (behind the moon's path)
+    const EY = 1.55, EZ = OZ - 0.45;
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, l = i % 2 ? 0.05 : 0.08; k.box(0.018, l, 0.006, [Math.cos(a) * (0.15 + l / 2), EY + Math.sin(a) * (0.15 + l / 2), EZ - 0.018], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    k.torus(0.03, 0.006, [0, EY - 0.3, EZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 10, tseg: 4 });
+    // the lantern arch on fluted columns, a Saturn medallion at its crown
+    for (const sx of [-1, 1]) column(k, p, sx * 0.85, OZ - 0.1, 0, 2.05, 0.05, sx + 2);
+    k.torus(0.93, 0.014, [0, 2.05, OZ - 0.1], p.gold, { arc: Math.PI, seg: 26, tseg: 4, ground: false });
+    saturn(k, p, [0, 2.98, OZ - 0.08], 0.11);
+    // behind the rail: an academy front with a star clock, cypresses, urns, a telescope
+    palazzo(k, p, { w: 2.3, z: -1.85, h: 2.1, arches: 3, windows: 2, seed: 41 });
+    k.cyl(0.24, 0.24, 0.03, [0, 1.38, -1.82], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 28, ground: false });
+    k.cyl(0.21, 0.21, 0.032, [0, 1.38, -1.81], C(p.blue).multiplyScalar(0.6), { rot: [Math.PI / 2, 0, 0], seg: 28, ground: false });
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; k.sphere(0.012, [Math.cos(a) * 0.17, 1.38 + Math.sin(a) * 0.17, -1.79], i % 3 ? p.bulb2 : p.gold, { seg: 6, glow: i % 3 !== 0 }); }
+    k.sphere(0.04, [0, 1.38, -1.79], p.bulb, { seg: 10, glow: true });
+    k.box(0.012, 0.15, 0.008, [0.05, 1.43, -1.785], p.gold, { rot: [0, 0, -0.6], ground: false });
+    for (const sx of [-1, 1]) { cypress(k, p, sx * 1.0, -1.55, 1.9 + sx * 0.1, sx + 4); urn(k, p, sx * 0.55, 0, -1.45, 0.9, null, sx + 7); }
+    // the telescope: a tripod and a brass tube aimed up at Saturn
+    const tx = 0.98, tz = -0.95;
+    for (let i = 0; i < 3; i++) { const a = i * 2.094; k.cyl(0.01, 0.012, 1.0, [tx + Math.cos(a) * 0.1, 0.48, tz + Math.sin(a) * 0.1], p.wood, { rot: [Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2], seg: 6 }); }
+    k.sphere(0.03, [tx, 0.97, tz], p.gold, { seg: 8 });
+    k.cyl(0.03, 0.04, 0.5, [tx - 0.05, 1.08, tz - 0.08], p.gold, { rot: [-0.9, 0, 0.35], seg: 12 });
+    k.cyl(0.045, 0.045, 0.04, [tx - 0.12, 1.22, tz - 0.27], dk, { rot: [-0.9, 0, 0.35], seg: 12, ground: false });
+    for (const f of [0.3, 0.6]) k.torus(0.038, 0.005, [tx - 0.05 - 0.07 * (f - 0.5) * 2, 1.08 + 0.14 * (f - 0.5) * 2, tz - 0.08 - 0.19 * (f - 0.5) * 2], p.trim, { rot: [-0.9 + Math.PI / 2, 0, 0.35], seg: 12, tseg: 4, ground: false });
   }
 
   // The one "item" is an invisible grab point on the first crank's knob: taking a crank starts the turn.
@@ -209,6 +254,7 @@ export default class Orrery extends Booth {
       this.detail = `${near} of ${this.n} on the beam, furthest ${worst.toFixed(0)}°`;
     }
     this.game.fx?.burst?.('sparkle', this.sunPos, this.pal.gold);
+    errs.forEach((e, i) => { if (e <= LIT) { const pl = this.planets[i]; this.game.fx?.burst?.('sparkle', pl.m.localToWorld(new V3(0, pl.py, -pl.r)), this.cols[i]); } });
     this.later(1.2, () => this.clear());
   }
 

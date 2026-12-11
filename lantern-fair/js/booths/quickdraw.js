@@ -64,6 +64,62 @@ const LAYOUTS = [
     wagon: { z: -3.2, v: [0.22, 0.28, 0.34, 0.3], dir: [1, -1, 1, -1], x0: 0.55 } },
 ];
 
+// ------------------------------------------------------------------ boardwalk dressing (round six detail pass)
+// Static only, merged by the kit, never a collider: a carved marquee gate, rope and brass on the counter, a seaside
+// diorama behind the targets. Copied per booth on purpose (one file per booth); each booth composes its own scene.
+const fr = x => x - Math.floor(x);
+const tint = (c, i, a = 0.07) => new THREE.Color(c).multiplyScalar(1 - a + 2 * a * fr(Math.sin(i * 12.9898 + 4.1) * 43758.5453));
+// a carved, painted post: a plinth, brass bands, a turned capital and a gold finial
+function carvedPost(k, p, x, z, h, i = 0) {
+  k.box(0.2, 0.14, 0.2, [x, 0.07, z], tint(p.trim, i));
+  k.box(0.16, 0.04, 0.16, [x, 0.16, z], p.gold);
+  k.cyl(0.048, 0.06, h - 0.32, [x, 0.18 + (h - 0.32) / 2, z], tint(p.post, i), { seg: 10 });
+  for (let j = 0; j < 4; j++) k.cyl(0.066, 0.066, 0.028, [x, 0.42 + j * (h - 0.75) / 3, z], j % 2 ? p.cloth1 : p.gold, { seg: 12 });
+  k.lathe([[0.05, 0], [0.085, 0.04], [0.068, 0.08], [0.1, 0.12], [0.1, 0.15], [0.03, 0.17]], [x, h - 0.15, z], tint(p.trim, i + 3), { seg: 12 });
+  k.sphere(0.045, [x, h + 0.06, z], p.gold, { seg: 10 });
+  k.cone(0.016, 0.08, [x, h + 0.13, z], p.gold, { seg: 6 });
+}
+// a marquee gate: two carved posts, an arched sign board lined with bulbs, a striped valance and a brass star crest
+function marqueeGate(k, p, { w, z, h = 2.35, rise = 0.24, seed = 0, valance = true }) {
+  const hw = w / 2, n = 14, arc = x => h + rise * (1 - (x / hw) ** 2);
+  for (const s of [-1, 1]) carvedPost(k, p, s * hw, z, h, seed + (s > 0 ? 1 : 0));
+  for (let i = 0; i < n; i++) {
+    const x0 = -hw + w * i / n, x1 = -hw + w * (i + 1) / n, y0 = arc(x0), y1 = arc(x1);
+    const len = Math.hypot(x1 - x0, y1 - y0) * 1.02, a = Math.atan2(y1 - y0, x1 - x0), xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+    const nx = -Math.sin(a), ny = Math.cos(a);
+    k.box(len, 0.15, 0.05, [xm, ym, z], tint(p.wall, i + seed), { rot: [0, 0, a], ground: false });
+    k.box(len, 0.028, 0.065, [xm + nx * 0.085, ym + ny * 0.085, z], p.cloth1, { rot: [0, 0, a], ground: false });
+    k.box(len, 0.028, 0.065, [xm - nx * 0.085, ym - ny * 0.085, z], p.trim, { rot: [0, 0, a], ground: false });
+    k.sphere(0.022, [xm, ym, z + 0.035], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    if (valance) {
+      k.box(len * 0.99, 0.15, 0.012, [xm - nx * 0.17, ym - ny * 0.17, z + 0.012], i % 2 ? p.cloth1 : p.cloth2, { rot: [0, 0, a], ground: false });
+      k.cyl(len / 2, len / 2, 0.012, [xm - nx * 0.245, ym - ny * 0.245, z + 0.012], i % 2 ? p.cloth1 : p.cloth2, { rot: [Math.PI / 2, 0, 0], seg: 10, ground: false });
+    }
+  }
+  // the crest: a brass medallion with a painted ring and a star of rays, a warm bulb in the middle
+  const cy = arc(0) + 0.16;
+  k.cyl(0.17, 0.17, 0.035, [0, cy, z + 0.01], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+  k.cyl(0.13, 0.13, 0.04, [0, cy, z + 0.012], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, l = i % 2 ? 0.07 : 0.11; k.box(0.022, l, 0.012, [Math.sin(a) * l / 2, cy + Math.cos(a) * l / 2, z + 0.036], i % 2 ? p.cream : p.gold, { rot: [0, 0, -a], ground: false }); }
+  k.sphere(0.03, [0, cy, z + 0.04], p.bulb2, { glow: true, seg: 8 });
+  return cy;
+}
+// rope and brass along the counter: a rope rail on the front edge, brass corners, gold diamonds, marquee bulbs below
+function counterTrim(k, p, W, seed = 0) {
+  k.cyl(0.014, 0.014, W - 0.1, [0, 0.905, -0.435], tint(p.sand ?? p.cream, seed), { rot: [0, 0, Math.PI / 2], seg: 6 });
+  for (let i = 0; i < Math.floor((W - 0.1) / 0.08); i++) k.box(0.006, 0.03, 0.03, [-(W - 0.1) / 2 + 0.04 + i * 0.08, 0.905, -0.435], tint(p.wood, i), { rot: [0.6, 0, 0], ground: false });
+  for (const s of [-1, 1]) { k.box(0.07, 0.075, 0.07, [s * (W / 2 - 0.01), 0.96, -0.44], p.gold); k.sphere(0.022, [s * (W / 2 - 0.01), 1.015, -0.44], p.gold, { seg: 8 }); }
+  const sw = (W - 0.3) / 6;
+  for (let i = 1; i < 6; i++) k.box(0.07, 0.07, 0.012, [-(W - 0.3) / 2 + sw * i, 0.45, -0.442], p.gold, { rot: [0, 0, Math.PI / 4] });
+  for (let i = 0; i <= Math.round((W - 0.3) / 0.32); i++) k.sphere(0.016, [-(W - 0.3) / 2 + i * (W - 0.3) / Math.round((W - 0.3) / 0.32), 0.78, -0.438], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 5 });
+}
+// a flat painted cloud of overlapping puffs
+function cloud(k, p, x, y, z, s = 1, seed = 0) {
+  for (let i = 0; i < 4; i++) k.sphere((0.22 - Math.abs(i - 1.5) * 0.05) * s, [x + (i - 1.5) * 0.2 * s, y + (i % 2) * 0.05 * s, z], tint(p.white, i + seed, 0.03), { scale: [1, 0.72, 0.35], seg: 10, ground: false, shade: 0 });
+}
+// any hit: a little sparkle where it happened (on top of the base's popup, chime and buzz)
+function hitSpark(booth, pos, color) { if (pos) booth.game.fx?.burst?.('sparkle', pos, color ?? booth.pal.bulb2, 0.6); }
+
 export default class Quickdraw extends Booth {
   static info = {
     id: 'quickdraw', name: 'Quickdraw', icon: 'target',
@@ -107,7 +163,56 @@ export default class Quickdraw extends Booth {
     this.shots = SHOTS; this.reloadT = 0; this.kick = 0; this.heldT = 0; this.bellSwing = 0; this.spinCyl = 0;
     this.phase = 'idle'; this.round = 0;
     this.step(0);
+    this.dress();
   }
+
+  // ---- the look (static, no colliders): a marquee gate, a porch on the saloon (posts, a striped roof, a hitching rail,
+  // barrels, a sheriff's star on the sign), two more painted false fronts either side, and behind the town a frontier
+  // skyline: a water tower, a windmill and layered mesa flats in sand and red
+  dress() {
+    const k = this.kit, p = this.pal, z = -4.7, sand = p.sand ?? p.cream;
+    marqueeGate(k, p, { w: 3.2, z: -1.3, h: 2.4, rise: 0.26, seed: 31 });
+    counterTrim(k, p, 3.6, 31);
+    // the porch
+    for (const x of [-1.55, -0.45, 0.45, 1.55]) { k.cyl(0.035, 0.04, 2.2, [x, 1.2, z + 0.45], tint(p.wood, x * 4, 0.08), { seg: 8 }); k.box(0.1, 0.06, 0.1, [x, 0.13, z + 0.45], p.trim); }
+    for (let i = 0; i < 8; i++) k.box(3.3 / 8 * 1.01, 0.03, 0.55, [-1.65 + 3.3 / 8 * (i + 0.5), 2.33, z + 0.25], i % 2 ? p.cloth1 : p.cloth2, { rot: [0.22, 0, 0], ground: false });
+    for (let i = 0; i < 16; i++) k.cyl(0.055, 0.055, 0.012, [-1.65 + 3.3 / 16 * (i + 0.5), 2.27, z + 0.53], (i >> 1) % 2 ? p.cloth1 : p.cloth2, { rot: [Math.PI / 2, 0, 0], seg: 10, ground: false });
+    for (let i = 0; i < 12; i++) k.sphere(0.017, [-1.6 + i * 0.29, 2.2, z + 0.54], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    k.box(1.0, 0.04, 0.04, [-1.0, 0.75, z + 0.65], p.wood); for (const x of [-1.45, -0.55]) k.box(0.05, 0.62, 0.05, [x, 0.43, z + 0.65], p.wood);
+    for (const [x, zz] of [[0.95, z + 0.55], [1.2, z + 0.62]]) { k.cyl(0.13, 0.13, 0.36, [x, 0.3, zz], tint(p.wood, x * 9, 0.1), { seg: 12 }); for (const y of [0.17, 0.43]) k.cyl(0.135, 0.135, 0.025, [x, y, zz], p.metal, { seg: 12 }); }
+    // the sheriff's star on the sign
+    k.cyl(0.14, 0.14, 0.02, [0, 2.75, z + 0.07], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20 });
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.box(0.05, 0.13, 0.012, [Math.sin(a) * 0.13, 2.75 + Math.cos(a) * 0.13, z + 0.08], p.gold, { rot: [0, 0, -a] }); k.sphere(0.016, [Math.sin(a) * 0.2, 2.75 + Math.cos(a) * 0.2, z + 0.085], p.yellow, { seg: 6 }); }
+    k.cyl(0.07, 0.07, 0.024, [0, 2.75, z + 0.08], p.red, { rot: [Math.PI / 2, 0, 0], seg: 16 });
+    // two more false fronts, set back a little and stepped
+    for (const s of [-1, 1]) {
+      const x = s * 1.95, fz = z - 0.35, h = s > 0 ? 2.7 : 2.4;
+      k.box(0.8, h, 0.05, [x, h / 2 + 0.1, fz], tint(s > 0 ? p.cloth1 : p.teal, s, 0.05).lerp(new THREE.Color(p.wood), 0.45));
+      for (let j = 0; j < 3; j++) k.box(0.8 - j * 0.2, 0.12, 0.06, [x, h + 0.16 + j * 0.12, fz], j % 2 ? p.cream : p.trim);
+      k.box(0.26, 0.4, 0.02, [x - s * 0.14, 1.65, fz + 0.03], p.dark); k.box(0.3, 0.03, 0.03, [x - s * 0.14, 1.86, fz + 0.04], p.white);
+      k.box(0.24, 0.7, 0.02, [x + s * 0.17, 0.45, fz + 0.03], p.dark);
+      k.sphere(0.025, [x, h + 0.5, fz + 0.03], p.bulb2, { glow: true, seg: 8 });
+    }
+    // the skyline behind the town: a water tower, a windmill, mesa flats
+    const tx = -1.2, tz = z - 0.9;
+    for (const dx of [-0.25, 0.25]) for (const dz of [-0.2, 0.2]) k.box(0.05, 3.0, 0.05, [tx + dx, 1.5, tz + dz], p.wood);
+    k.cyl(0.42, 0.42, 0.75, [tx, 3.4, tz], tint(p.wood, 3, 0.1), { seg: 16 });
+    for (const y of [3.1, 3.4, 3.7]) k.cyl(0.425, 0.425, 0.03, [tx, y, tz], p.metal, { seg: 16 });
+    k.cone(0.48, 0.32, [tx, 3.94, tz], p.trim, { seg: 16 });
+    const wx = 1.25, wz = z - 0.8;
+    k.cyl(0.03, 0.06, 3.6, [wx, 1.8, wz], p.metal, { seg: 6 });
+    k.cyl(0.05, 0.05, 0.12, [wx, 3.6, wz + 0.04], p.dark, { rot: [Math.PI / 2, 0, 0], seg: 8 });
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; k.box(0.06, 0.34, 0.01, [wx + Math.sin(a) * 0.22, 3.6 + Math.cos(a) * 0.22, wz + 0.1], tint(p.cream, i, 0.06), { rot: [0, 0, -a], ground: false }); }
+    k.box(0.4, 0.14, 0.01, [wx + 0.3, 3.6, wz - 0.1], p.cloth1, { ground: false });
+    const strata = [sand, p.red, p.accent, sand, p.red];
+    for (let i = 0; i < 9; i++) {
+      const x = -2.2 + i * 0.55, h = 3.4 + Math.sin(i * 1.9) * 0.35 + (i % 3) * 0.18 - (Math.abs(x) < 1.2 ? 0.3 : 0);
+      for (let j = 0; j < 4; j++) k.box(0.58, h / 4, 0.3, [x, h / 8 + j * h / 4, z - 1.6 - (i % 2) * 0.15], tint(strata[(i + j) % 5], i + j, 0.05).lerp(new THREE.Color(sand), 0.3), { shade: 0.08 });
+    }
+    cloud(k, p, 0.2, 4.2, z - 1.9, 1.1, 3);
+  }
+
+  award(points, label, pos) { super.award(points, label, pos); if (label) hitSpark(this, pos, this.pal.gold); }
   cactus(x, z, h) {
     const k = this.kit, c = this.pal.green;
     k.cyl(0.07, 0.08, h, [x, 0.12 + h / 2, z], c, { seg: 10 }); k.sphere(0.07, [x, 0.12 + h, z], c, { seg: 10 });
@@ -254,6 +359,12 @@ export default class Quickdraw extends Booth {
       { geom: new THREE.TorusGeometry(0.018, 0.004, 4, 12, Math.PI), color: p.gold, pos: [0, -0.002, -0.015], rot: [0, Math.PI / 2, Math.PI] },
       { geom: new THREE.BoxGeometry(0.006, 0.022, 0.008), color: p.dark, pos: [0, 0.0, -0.016], rot: [0.3, 0, 0] },
       { geom: new THREE.BoxGeometry(0.03, 0.006, 0.02), color: p.gold, pos: [0.018, 0.058, 0.02] },                                  // thumb lever (A / X)
+      // looks only: cream grip panels with gold screws, gold bands on the barrel, an ejector rod under it, a gold frame plate
+      ...[-1, 1].map(sd => ({ geom: new THREE.BoxGeometry(0.004, 0.08, 0.028), color: p.cream, pos: [sd * 0.0165, -0.03, 0.02], rot: [-0.38, 0, 0] })),
+      ...[-1, 1].map(sd => ({ geom: new THREE.SphereGeometry(0.0035, 6, 4), color: p.gold, pos: [sd * 0.019, -0.028, 0.02] })),
+      ...[-0.07, -0.13].map(z => ({ geom: new THREE.CylinderGeometry(0.0105, 0.0105, 0.006, 10), color: p.gold, pos: [0, 0.045, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.CylinderGeometry(0.005, 0.005, 0.06, 6), color: p.metal, pos: [0, 0.026, -0.085], rot: [Math.PI / 2, 0, 0] },
+      ...[-1, 1].map(sd => ({ geom: new THREE.BoxGeometry(0.002, 0.03, 0.05), color: p.gold, pos: [sd * 0.0135, 0.02, 0.005] })),
     ];
     const t = this.kit.thing(merged(parts), this.game.material(0, 'vertex'), [0.4, 1.2, 0.5], [
       { type: 'box', hx: 0.016, hy: 0.048, hz: 0.02, pos: new V3(0, -0.03, 0.02) },

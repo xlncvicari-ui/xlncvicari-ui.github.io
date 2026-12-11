@@ -15,6 +15,7 @@
 // Deco spire), 2 Swinging Gate (the middle gate swings slowly on a long arm: time it).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import * as Deco from './mars-deco.js';
 import { Booth } from './base.js';
 
 const STAND = 0.45, PAD = new V3(0, 0.92, -0.85), LIMIT = 45;
@@ -96,7 +97,23 @@ export default class DronePilot extends Booth {
     this.goldHalo = this.game.material(p.gold, 'glow'); this.tealHalo = this.halo.material;
     this.root.add(this.halo);
     this._drone();
+    this._decor();
     this.onStep(dt => this.fly(dt));
+  }
+  // ---- round six (all visual, no colliders, all outside the drone's flying box): a tall Deco gate over the front of the
+  // course with its beam above the ceiling, lamps along the edges of the floor, stepped towers beside the course, the canyon
+  // and spires closing the far end, two moons
+  _decor() {
+    const k = this.kit, p = this.pal;
+    Deco.gate(k, p, { hx: 1.88, z: -0.4, h: 2.85, r: 0.6 });
+    for (const s of [-1, 1]) Deco.sconce(k, p, [s * 1.88, 1.6, -0.32]);
+    Deco.floorPlate(k, p, { w: 1.2, d: 0.8, z: 0.35, y0: 0.06 });
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const z = -1.2 - i * 1.0; k.cyl(0.016, 0.02, 0.1, [s * 1.82, 0.18, z], p.gold, { seg: 8 }); k.sphere(0.018, [s * 1.82, 0.245, z], i === 4 ? p.gold : p.bulb, { glow: true, seg: 6 }); }
+    for (let i = 0; i < 6; i++) k.box(3.6, 0.004, 0.015, [0, 0.131, -1.1 - i * 0.8], Deco.tint(p.stone, i, 0.12), { ground: false, shade: 0 });
+    for (const [x, z, h, sd] of [[-2.3, -2.7, 2.4, 1], [2.3, -3.3, 2.1, 2], [-2.25, -4.9, 1.9, 3], [2.3, -1.2, 1.7, 4]]) Deco.stepTower(k, p, [x, z], h, 0.3, sd);
+    Deco.canyonWall(k, p, { x0: -2.1, x1: 2.1, z: -6.35, h: 3.2, seed: 11 });
+    for (const [x, sd] of [[-1.45, 1], [1.5, 2]]) Deco.spire(k, p, [x, -6.95], 3.6 + sd * 0.25, 0.26, sd);
+    Deco.moonStem(k, p, [-0.5, 3.6, -6.7], 0.17); Deco.moonStem(k, p, [0.7, 3.25, -6.75], 0.11);
   }
   _swinger(g) {
     const p = this.pal, S = g.swing, len = S.pivot.y - g.c.y;
@@ -118,6 +135,11 @@ export default class DronePilot extends Booth {
       { geom: new THREE.BoxGeometry(0.1, 0.035, 0.12), color: p.cream },
       { geom: new THREE.BoxGeometry(0.104, 0.01, 0.124), color: p.gold, pos: [0, 0.006, 0] },
       { geom: new THREE.SphereGeometry(0.018, 10, 8), color: p.accent, pos: [0, 0.0, -0.062], glow: true },
+      // round six: a teal glass canopy, a little gold fan on the nose, chrome skids
+      { geom: new THREE.SphereGeometry(0.035, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), color: p.glass, pos: [0, 0.011, 0.005], scale: [1, 0.7, 1.2] },
+      ...[0, 1, 2, 3, 4].map(i => ({ geom: new THREE.BoxGeometry(0.004, 0.02, 0.003), color: p.gold, pos: [Math.sin((i - 2) * 0.45) * 0.014, 0.012 + Math.cos((i - 2) * 0.45) * 0.014, -0.061], rot: [0, 0, -(i - 2) * 0.45] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.006, 0.006, 0.12), color: p.white, pos: [s * 0.04, -0.03, 0] })),
+      ...[-1, 1].flatMap(s => [-1, 1].map(z => ({ geom: new THREE.BoxGeometry(0.004, 0.014, 0.004), color: p.white, pos: [s * 0.04, -0.022, z * 0.04] }))),
     ];
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       parts.push({ geom: new THREE.BoxGeometry(0.11, 0.012, 0.016), color: p.trim, pos: [sx * 0.05, 0, sz * 0.05], rot: [0, sx * sz * Math.PI / 4, 0] });
@@ -141,6 +163,12 @@ export default class DronePilot extends Booth {
       ...[-0.04, 0.04].map(x => ({ geom: new THREE.SphereGeometry(0.013, 8, 6), color: p.cream, pos: [x, 0.048, 0.005] })),
       { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.12, 5), color: p.metal, pos: [0.06, 0.07, -0.035] },
       { geom: new THREE.SphereGeometry(0.008, 6, 4), color: p.red, pos: [0.06, 0.13, -0.035], glow: true },
+      // round six: a glowing teal screen between the sticks, chevrons, gold stick collars, chrome grips
+      { geom: new THREE.BoxGeometry(0.035, 0.002, 0.03), color: p.accent, pos: [0, 0.0235, 0.012], glow: true },
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.02, 0.0025, 0.004), color: p.gold, pos: [s * 0.006, 0.0235, -0.012], rot: [0, s * 0.6, 0] })),
+      ...[-0.04, 0.04].map(x => ({ geom: new THREE.TorusGeometry(0.012, 0.0025, 4, 12), color: p.gold, pos: [x, 0.024, 0.005], rot: [Math.PI / 2, 0, 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.02, 0.03, 0.07), color: p.white, pos: [s * 0.072, -0.012, 0.012] })),
+      { geom: new THREE.CylinderGeometry(0.006, 0.006, 0.01, 6), color: p.gold, pos: [0.06, 0.013, -0.035] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1.1, STAND - 0.4], [{ type: 'box', hx: 0.075, hy: 0.018, hz: 0.045 }], { mat: 'plastic', mass: 0.25 });
     this.remote = this.item(t, { kind: 'remote', tool: true, holdOffset: new V3(0, 0.01, -0.06), holdRot: [0.5, 0, 0], radius: 0.08 });

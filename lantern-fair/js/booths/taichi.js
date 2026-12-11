@@ -14,6 +14,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { bamboo, iceCrystal, pine, iceCliffs, steamPool, paperLantern, tint, rand } from './europa-deco.js';
 
 const STAND = 0.35;
 const R = 0.075, SOFT = 1.8;          // sphere radius; part credit out to SOFT * R
@@ -97,6 +98,12 @@ export default class TaiChi extends Booth {
       { geom: new THREE.CylinderGeometry(0.05, 0.07, 0.03, 12), color: p.trim, pos: [0, 0.81, 0] },
       { geom: new THREE.SphereGeometry(0.016, 8, 6), color: p.dark, pos: [-0.04, 0.72, 0.1] },
       { geom: new THREE.SphereGeometry(0.016, 8, 6), color: p.dark, pos: [0.04, 0.72, 0.1] },
+      // round six: a teal sash round the middle with a knot, a collar, a little knot on top of the cap
+      { geom: new THREE.TorusGeometry(0.168, 0.012, 5, 24), color: p.trim, pos: [0, 0.3, 0], rot: [Math.PI / 2 - 0.18, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.025, 8, 6), color: p.trim, pos: [0.06, 0.29, 0.155] },
+      { geom: new THREE.TorusGeometry(0.06, 0.01, 4, 16), color: p.cloth1, pos: [0, 0.585, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.06, 4), color: p.cloth1, pos: [0, 0.855, 0] },
+      { geom: new THREE.ConeGeometry(0.012, 0.035, 6), color: p.cloth1, pos: [0, 0.9, 0] },
     ]);
     this.guideMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: new THREE.Color(p.bulb), emissiveIntensity: 0.35 });
     this.guide = new THREE.Mesh(body, this.guideMat);
@@ -117,8 +124,50 @@ export default class TaiChi extends Booth {
     this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.008, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }), DOTS * 2);
     this.dots.frustumCulled = false;
     this.root.add(this.dots);
+    this.decor();
     this.t = 0;
     this._reset();
+  }
+
+  // ---- round six: a moon gate and a pagoda behind the guide (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal, r = rand(6161);
+    // a white garden wall with a round moon gate, framing the guide; dark tiles along its top
+    const wz = GZ - 0.75, gy = 1.0, GR = 0.82, wh = 1.95;
+    for (const s of [-1, 1]) {
+      k.box(0.42, wh, 0.14, [s * (GR + 0.21), wh / 2 + 0.1, wz], p.wall, { shade: 0.1 });
+      k.box(0.44, 0.07, 0.2, [s * (GR + 0.21), wh + 0.13, wz], p.dark, { ground: false });
+    }
+    k.box(2 * GR + 0.06, wh + 0.1 - (gy + GR), 0.14, [0, (wh + 0.1 + gy + GR) / 2, wz], p.wall, { ground: false, shade: 0.05 });
+    k.box(2 * GR + 0.9, 0.07, 0.22, [0, wh + 0.13, wz], p.dark, { ground: false });
+    for (let i = 0; i < 14; i++) k.cyl(0.025, 0.025, 0.2, [-GR - 0.42 + i * (2 * GR + 0.84) / 13, wh + 0.19, wz], tint(p.dark, 1.2), { rot: [Math.PI / 2, 0, 0], seg: 6, ground: false });
+    k.torus(GR, 0.07, [0, gy, wz], tint(p.stone, 1.05), { seg: 40, tseg: 6, ground: false });
+    k.torus(GR + 0.075, 0.012, [0, gy, wz + 0.06], p.trim, { seg: 40, tseg: 3, ground: false });
+    // fill the wall's corners round the ring
+    for (const s of [-1, 1]) for (const t of [-1, 1]) k.box(0.36, 0.36, 0.13, [s * (GR - 0.08), gy + t * (GR - 0.08), wz - 0.005], p.wall, { rot: [0, 0, s * t * Math.PI / 4], ground: false, shade: 0.05 });
+    // through the gate: a three-tier pagoda with lit windows, a steaming pool, pines, ice cliffs far behind
+    const px = 0.35, pz = GZ - 1.75;
+    k.box(0.8, 0.16, 0.8, [px, 0.18, pz], tint(p.stone, 0.95), {});
+    let y = 0.26;
+    for (let t = 0; t < 3; t++) {
+      const w = 0.56 - t * 0.12, h = 0.4 - t * 0.06;
+      k.box(w, h, w, [px, y + h / 2, pz], p.cream, { shade: 0.1 });
+      k.box(w * 0.5, h * 0.5, 0.01, [px, y + h * 0.55, pz + w / 2 + 0.003], p.bulb2, { glow: true, ground: false });
+      y += h;
+      k.cone(w * 0.95 + 0.12, 0.2, [px, y + 0.08, pz], tint(p.dark, 1.1 + t * 0.05), { seg: 4, rot: [0, Math.PI / 4, 0], ground: false });
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.sphere(0.018, [px + a * (w / 2 + 0.11), y - 0.02, pz + b * (w / 2 + 0.11)], p.bulb, { seg: 6, glow: true, ground: false });
+      y += 0.06;
+    }
+    k.cyl(0.012, 0.016, 0.45, [px, y + 0.25, pz], p.metal, { seg: 6, ground: false });
+    for (let i = 0; i < 5; i++) k.torus(0.04 - i * 0.004, 0.008, [px, y + 0.1 + i * 0.065, pz], p.metal, { rot: [Math.PI / 2, 0, 0], seg: 12, tseg: 3, ground: false });
+    steamPool(k, p, -0.55, GZ - 1.3, 0.3, 7);
+    pine(k, p, -1.05, GZ - 1.55, 1.9, 61);
+    pine(k, p, 1.1, GZ - 1.2, 1.6, 62);
+    iceCliffs(k, p, { x0: -1.35, x1: 1.35, z: GZ - 2.25, h: 2.6, seed: 91, depth: 0.5 });
+    iceCrystal(k, p, -0.2, 0.1, GZ - 2.0, 0.55, 131, true);
+    bamboo(k, p, -1.15, GZ - 0.85, 4, 1.8, 29);
+    // paper lanterns hung from the wall either side of the gate
+    for (const s of [-1, 1]) { k.box(0.02, 0.02, 0.18, [s * (GR + 0.3), 1.75, wz + 0.15], p.dark, { ground: false }); k.cyl(0.003, 0.003, 0.1, [s * (GR + 0.3), 1.69, wz + 0.23], p.dark, { seg: 4, ground: false }); paperLantern(k, p, s * (GR + 0.3), 1.5, wz + 0.23, 0.85); }
   }
 
   // ------------------------------------------------------------------ the form

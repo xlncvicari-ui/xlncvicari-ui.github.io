@@ -12,6 +12,7 @@ import { THREE, V3 } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { velForSpeed, velForTime } from '../core/throw.js';
 import { Booth, botNoise } from './base.js';
+import { boardwalkGate, counterTrim, seaside } from './boardwalk-look.js';
 
 const CAN_R = 0.045, CAN_H = 0.13, GAP = 0.003;
 const MASS_BOTTOM = 0.14, MASS = 0.1;                  // kg
@@ -66,6 +67,11 @@ export default class TinCans extends Booth {
       { geom: new THREE.CylinderGeometry(CAN_R * 1.01, CAN_R * 1.01, 0.012, 18, 1, true), color: heavy ? p.dark : p.metal, pos: [0, -CAN_H * 0.36, 0] },
       { geom: new THREE.TorusGeometry(CAN_R * 0.97, 0.003, 4, 18), color: p.metal, pos: [0, CAN_H / 2 - 0.003, 0], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.TorusGeometry(CAN_R * 0.97, 0.003, 4, 18), color: p.metal, pos: [0, -CAN_H / 2 + 0.003, 0], rot: [Math.PI / 2, 0, 0] },
+      // round six: a sunk lid with a pull ring, tin ribs above and below the label, painted medallions on the label
+      { geom: new THREE.CylinderGeometry(CAN_R * 0.82, CAN_R * 0.82, 0.002, 16), color: p.white, pos: [0, CAN_H / 2 - 0.004, 0] },
+      { geom: new THREE.TorusGeometry(0.008, 0.0018, 3, 10), color: p.gold, pos: [0.012, CAN_H / 2 - 0.002, 0], rot: [Math.PI / 2, 0, 0] },
+      ...[0.31, 0.36, -0.25].map(y => ({ geom: new THREE.TorusGeometry(CAN_R * 0.975, 0.0015, 3, 18), color: p.white, pos: [0, CAN_H * y, 0], rot: [Math.PI / 2, 0, 0] })),
+      ...[0, Math.PI].map(a => ({ geom: new THREE.CylinderGeometry(0.012, 0.012, 0.003, 5), color: heavy ? p.gold : p.cream, pos: [Math.sin(a) * CAN_R * 1.01, 0.006, Math.cos(a) * CAN_R * 1.01], rot: [Math.PI / 2, a, 0] })),
     ]);
     const geos = labels.map(lc => canGeo(lc, false)), heavyGeos = labels.map(lc => canGeo(lc, true));
     const br = 0.004;
@@ -83,6 +89,7 @@ export default class TinCans extends Booth {
       }
     });
     this.targets.push(...this.cans);
+    this.dress();
 
     // a soft floor: anything that drops onto the sawdust or the deck slows right down; and the sliding shelf
     this.onStep(dt => {
@@ -92,6 +99,29 @@ export default class TinCans extends Booth {
       for (const c of this.cans) if (!c._soft && c.position.y < this.root.position.y + 0.3) this._soften(c.body, c);
     });
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a fishing-shack seaside diorama behind the back wall
+  // (boardwalk-look.js), rope and life rings on the catch net, crates, a pail of spare cans and a rope coil on the deck
+  // beside the sawdust tray. Visual only: no colliders.
+  dress() {
+    const k = this.kit, p = this.pal, bz = -3.62, C = c => new THREE.Color(c);
+    boardwalkGate(this, { gull: -1 });
+    counterTrim(this);
+    seaside(this, { kind: 'shack', sun: -1, boats: 1 });
+    k.cyl(0.011, 0.011, 1.8, [0, 0.98 + 1.75 / 2 + 0.14, bz + 0.035], p.wood, { rot: [0, 0, Math.PI / 2], seg: 6, ground: false });
+    for (const s of [-1, 1]) {
+      k.sphere(0.045, [s * 0.85, 0.98 + 1.75 / 2 + 0.15, bz], p.gold, { seg: 10, ground: false });
+      for (let q = 0; q < 4; q++) k.torus(0.07, 0.018, [s * 0.5, 2.12, bz + 0.03], q % 2 ? p.white : p.red, { arc: Math.PI / 2, rot: [0, 0, q * Math.PI / 2 + Math.PI / 4], seg: 6, tseg: 6, ground: false });
+    }
+    for (const [x, z, w, h, c] of [[-1.15, -3.45, 0.3, 0.28, p.wood], [-1.12, -3.12, 0.22, 0.2, p.yellow], [1.15, -3.5, 0.28, 0.26, p.wood]]) {
+      k.box(w, h, w, [x, 0.1 + h / 2, z], C(c).multiplyScalar(0.92 + (Math.abs(x * z * 7) % 1) * 0.08), { shade: 0.15 });
+      for (const t of [-1, 1]) k.box(w + 0.01, 0.025, w + 0.01, [x, 0.1 + h / 2 + t * h * 0.3, z], p.trim, { ground: false });
+    }
+    k.cyl(0.11, 0.09, 0.18, [1.12, 0.19, -3.1], p.metal, { seg: 14 });
+    for (let i = 0; i < 5; i++) k.cyl(0.03, 0.03, 0.03, [1.08 + (i % 3) * 0.04, 0.29, -3.12 + (i % 2) * 0.05], [p.red, p.blue, p.green, p.yellow][i % 4], { seg: 8, ground: false });
+    for (let i = 0; i < 3; i++) k.torus(0.1 - i * 0.025, 0.014, [-1.15, 0.13 + i * 0.025, -2.8], p.wood, { rot: [Math.PI / 2, 0, 0], seg: 16, tseg: 4 });
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('confetti', pos, null, 0.5); }
 
   // a fixed shelf: a thick plank on two trestles, a painted front edge and a striped skirt
   _shelf(S) {

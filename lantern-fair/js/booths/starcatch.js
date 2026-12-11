@@ -14,6 +14,7 @@
 import { THREE, V3, Q, clamp, rng } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { torii, bamboo, iceCrystal, pine, iceCliffs, stoneLantern, pavilion, chime, tint, rand } from './europa-deco.js';
 
 const STAND = 0.35;                              // you stand here on every line (all within reach)
 const CATCH_Y = 1.12;                            // a relaxed arm holds the net about here
@@ -159,7 +160,42 @@ export default class StarCatch extends Booth {
     this.shootStart = SHOOT.t - a.distanceTo(b) / SHOOT.speed;   // when it starts streaking
 
     this.prevHoop = null;
+    this.decor();
     this.onStep(dt => this._step(dt));
+  }
+
+  // ---- round six: a stargazers' garden behind the rail (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal, r = rand(3131);
+    torii(k, p, { z: -2.45, w: 2.3, h: 2.45, post: 0.058 });
+    // a star shrine: a stone pillar with a glowing star on top, a ring of stones round its foot
+    const sx = 0.72, sz = -2.85;
+    k.cyl(0.18, 0.22, 0.12, [sx, 0.16, sz], tint(p.stone, 0.9), { seg: 8 });
+    k.cyl(0.06, 0.08, 1.1, [sx, 0.77, sz], tint(p.stone, 1.0), { seg: 8 });
+    k.cyl(0.12, 0.09, 0.05, [sx, 1.345, sz], p.dark, { seg: 8, ground: false });
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; k.cone(0.035, 0.11, [sx + Math.sin(a) * 0.06, 1.48 + Math.cos(a) * 0.06, sz], p.bulb2, { rot: [0, 0, -a], seg: 4, glow: true, ground: false }); }
+    k.sphere(0.05, [sx, 1.48, sz], p.bulb, { seg: 10, glow: true, ground: false });
+    for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; k.sphere(0.05 + r() * 0.02, [sx + Math.cos(a) * 0.36, 0.11, sz + Math.sin(a) * 0.36], tint(p.stone, 0.85 + r() * 0.2), { seg: 7, scale: [1.2, 0.6, 1] }); }
+    // a little star-watching pavilion, its paper walls lit
+    pavilion(k, p, -0.62, -2.95, 0.95, 0.15);
+    // a constellation strung between two bamboo poles: glowing beads joined by fine wires
+    const cx0 = -0.25, cz = -2.6, cy = 1.75, pts = [[-0.45, 0.25], [-0.22, 0.12], [0.0, 0.2], [0.12, -0.02], [0.35, 0.06], [0.2, -0.22], [0.45, -0.25]];
+    for (const s of [-1, 1]) k.cyl(0.015, 0.018, 2.2, [cx0 + s * 0.62, 1.2, cz], p.green, { seg: 6 });
+    k.cyl(0.004, 0.004, 1.24, [cx0, 2.22, cz], p.dark, { rot: [0, 0, Math.PI / 2], seg: 4, ground: false });
+    pts.forEach(([x, y], i) => {
+      k.sphere(i === 3 ? 0.026 : 0.018, [cx0 + x, cy + y, cz], i === 3 ? p.bulb : p.bulb2, { seg: 6, glow: true, ground: false });
+      if (i) { const [ax, ay] = pts[i - 1], len = Math.hypot(x - ax, y - ay); k.box(len, 0.003, 0.003, [cx0 + (x + ax) / 2, cy + (y + ay) / 2, cz], p.metal, { rot: [0, 0, Math.atan2(y - ay, x - ax)], ground: false, shade: 0 }); }
+    });
+    // snowy pines and ice behind, a stone lantern by the rail, bamboo at the corners
+    pine(k, p, 1.2, -3.2, 1.9, 31);
+    pine(k, p, -1.2, -3.25, 1.7, 32);
+    iceCliffs(k, p, { x0: -1.4, x1: 1.4, z: -3.45, h: 2.6, seed: 61, depth: 0.5 });
+    iceCrystal(k, p, 0.1, 0.1, -3.2, 0.55, 101, true);
+    stoneLantern(k, p, -1.0, -2.0, 0.85);
+    bamboo(k, p, 1.0, -2.05, 3, 1.7, 19);
+    // the timer stand gets caps and a cream band
+    for (const s of [-1, 1]) k.sphere(0.03, [s * 0.4, 0.6 + 0.04, STAND - 1.15], p.cream, { seg: 8, ground: false });
+    k.box(0.88, 0.012, 0.065, [0, 0.578, STAND - 1.15], p.cream, { ground: false });
   }
 
   // low picket rail along the sides and the back (open to the sky)
@@ -232,6 +268,10 @@ export default class StarCatch extends Booth {
       { geom: new THREE.SphereGeometry(HOOP_R * 0.97, 18, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), color: p.cream, pos: [0, 0.0, -HOOP_D], scale: [1, 0.95, 1] },
       { geom: new THREE.TorusGeometry(HOOP_R * 0.7, 0.004, 4, 24), color: p.cloth2, pos: [0, -0.09, -HOOP_D], rot: [Math.PI / 2, 0, 0] },
     ];
+    // round six: the net's cords (meridians down the bag) and cloth bindings round the hoop
+    for (let i = 0; i < 6; i++) parts.push({ geom: new THREE.TorusGeometry(HOOP_R * 0.975, 0.0018, 3, 16, Math.PI), color: p.cloth2, pos: [0, 0, -HOOP_D], rot: [Math.PI, i * Math.PI / 6, 0], scale: [1, 0.95, 1] });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.2; parts.push({ geom: new THREE.TorusGeometry(0.014, 0.004, 4, 8), color: p.cloth1, pos: [Math.cos(a) * HOOP_R, 0, -HOOP_D + Math.sin(a) * HOOP_R], rot: [0, -a, 0] }); }
+    parts.push({ geom: new THREE.CylinderGeometry(0.0125, 0.0125, 0.03, 8), color: p.gold, pos: [0, 0, -HOOP_D + HOOP_R + 0.02], rot: [Math.PI / 2, 0, 0] });
     // little lanterns hanging off the hoop
     for (const a of [0.7, 2.44, 4.2]) parts.push({ geom: new THREE.SphereGeometry(0.014, 8, 6), color: p.bulb, pos: [Math.cos(a) * HOOP_R, -0.012, -HOOP_D + Math.sin(a) * HOOP_R], glow: true });
     const geo = merged(parts);

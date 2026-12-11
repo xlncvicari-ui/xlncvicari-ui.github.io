@@ -47,6 +47,12 @@ const bySkill = (s, [a, b, c]) => s <= 0.6 ? a + (b - a) * clamp((s - 0.25) / 0.
 // scripted hangers: timing error (s), wrong button, missed beat, how far behind the swing the hands ride (s)
 const BOT = { timing: [0.17, 0.085, 0.05], wrong: [0.14, 0.035, 0.004], lapse: [0.12, 0.025, 0.003], lag: [0.35, 0.2, 0.08] };
 
+// ------------------------------------------------------------------ boardwalk dressing (round six detail pass)
+// Static only, merged by the kit, never a collider: a carved marquee gate, rope and brass on the counter, a seaside
+// diorama behind the targets. Copied per booth on purpose (one file per booth); each booth composes its own scene.
+const fr = x => x - Math.floor(x);
+const tint = (c, i, a = 0.07) => new THREE.Color(c).multiplyScalar(1 - a + 2 * a * fr(Math.sin(i * 12.9898 + 4.1) * 43758.5453));
+
 export default class HangTough extends Booth {
   static info = {
     id: 'barhang', name: 'Hang Tough', icon: 'bar',
@@ -81,6 +87,10 @@ export default class HangTough extends Booth {
       { geom: new THREE.CylinderGeometry(0.03, 0.03, BAR_L, 14), color: p.cloth1, rot: [0, 0, Math.PI / 2] },
       { geom: new THREE.SphereGeometry(0.035, 10, 8), color: p.trim, pos: [-BAR_L / 2, 0, 0] },
       { geom: new THREE.SphereGeometry(0.035, 10, 8), color: p.trim, pos: [BAR_L / 2, 0, 0] },
+      // cloth tape wound between the grips, brass collars where the ropes tie on, gold end studs
+      ...[-0.1, -0.05, 0, 0.05, 0.1].map(x => ({ geom: new THREE.TorusGeometry(0.031, 0.004, 4, 14), color: p.cream, pos: [x, 0, 0], rot: [0, Math.PI / 2, 0.3] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.CylinderGeometry(0.036, 0.036, 0.025, 14), color: p.gold, pos: [s * (BAR_L / 2 - 0.05), 0, 0], rot: [0, 0, Math.PI / 2] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.014, 8, 6), color: p.gold, pos: [s * (BAR_L / 2 + 0.03), 0, 0] })),
     ]), vm));
     this.sleeves = [-1, 1].map(s => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.12, 14).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: p.green }));
@@ -103,6 +113,63 @@ export default class HangTough extends Booth {
     });
     this.colOff = new THREE.Color(p.dark); this.colOn = new THREE.Color(p.bulb2); this.colGood = new THREE.Color(p.gold);
     this.colFull = new THREE.Color(p.green); this.colLow = new THREE.Color(p.red);
+    this.dress();
+  }
+
+  // ---- the look (static, no colliders): the frame as a strongman's rig (carved caps, brass bands, a striped banner
+  // board), a circus ring curb round the foam, and ahead of you a little big-top: a striped canvas front with a peaked
+  // pediment, a star medallion, flag poles, a bulb marquee, and a strongman's corner (dumbbell on a drum, clubs, chalk)
+  dress() {
+    const k = this.kit, p = this.pal, top = this.top;
+    for (const s of [-1, 1]) {
+      const x = s * 0.75;
+      k.box(0.16, 0.1, 0.16, [x, 0.05, BAR_Z], p.trim);
+      k.box(0.14, 0.04, 0.14, [x, top + 0.14, BAR_Z], p.gold);
+      k.sphere(0.05, [x, top + 0.21, BAR_Z], p.gold, { seg: 10 });
+      k.cone(0.018, 0.09, [x, top + 0.29, BAR_Z], p.gold, { seg: 6 });
+      for (let i = 0; i < 6; i++) k.torus(0.058, 0.007, [x, 2.2 + i * 0.03, BAR_Z], tint(p.sand, i), { rot: [Math.PI / 2, 0, 0], seg: 10, tseg: 4 });
+    }
+    k.box(1.0, 0.2, 0.03, [0, top + 0.26, BAR_Z], tint(p.wall, 2));
+    k.stripes(0.92, 0.1, 0.01, 7, [0, top + 0.26, BAR_Z + 0.018], [p.cloth1, p.cloth2]);
+    for (const s of [-1, 1]) k.box(0.03, 0.22, 0.04, [s * 0.5, top + 0.26, BAR_Z], p.gold);
+    // the ring curb round the pad
+    const cx = 0, cz = STAND - 0.05, R = 0.95, n = 24;
+    for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2; k.box(2 * Math.PI * R / n * 1.02, 0.1, 0.07, [cx + Math.cos(a) * R, 0.05, cz + Math.sin(a) * R], i % 2 ? p.cloth1 : p.cloth2, { rot: [0, Math.PI / 2 - a, 0] }); }
+    k.torus(R, 0.012, [cx, 0.105, cz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 4 });
+    // the big-top front ahead
+    const fz = -1.4, fw = 2.0;
+    k.stripes(fw, 1.9, 0.03, 10, [0, 0.95, fz], [p.cloth1, p.cloth2]);
+    k.box(fw + 0.06, 0.07, 0.06, [0, 1.92, fz + 0.02], p.trim);
+    for (let i = 0; i < 10; i++) { const x = -fw / 2 + fw * (i + 0.5) / 10; k.cyl(0.1, 0.1, 0.012, [x, 1.86, fz + 0.035], i % 2 ? p.cloth2 : p.cloth1, { rot: [Math.PI / 2, 0, 0], seg: 10, ground: false }); }
+    k.cone(1.08, 0.75, [0, 2.32, fz], tint(p.cloth1, 4), { seg: 3, scale: [1, 1, 0.04], ground: false });
+    k.cone(0.92, 0.62, [0, 2.29, fz + 0.012], tint(p.cloth2, 5), { seg: 3, scale: [1, 1, 0.04], ground: false });
+    k.cyl(0.2, 0.2, 0.03, [0, 2.24, fz + 0.04], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+    k.cyl(0.15, 0.15, 0.034, [0, 2.24, fz + 0.042], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, l = i % 2 ? 0.08 : 0.13; k.box(0.024, l, 0.012, [Math.sin(a) * l / 2, 2.24 + Math.cos(a) * l / 2, fz + 0.062], i % 2 ? p.cream : p.gold, { rot: [0, 0, -a], ground: false }); }
+    k.sphere(0.035, [0, 2.24, fz + 0.07], p.bulb2, { glow: true, seg: 8 });
+    for (let i = 0; i <= 8; i++) { const t = i / 8, x = -0.98 + 0.98 * t, y = 1.96 + 0.67 * t; for (const s of [-1, 1]) k.sphere(0.018, [s * x, y, fz + 0.05], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    k.sphere(0.04, [0, 2.7, fz], p.gold, { seg: 8 });
+    for (const s of [-1, 1]) {
+      const x = s * (fw / 2 + 0.08);
+      k.cyl(0.03, 0.04, 3.0, [x, 1.5, fz], p.post, { seg: 8 });
+      for (let i = 0; i < 3; i++) k.cyl(0.045, 0.045, 0.025, [x, 0.5 + i * 0.8, fz], i % 2 ? p.cloth1 : p.gold, { seg: 8 });
+      k.sphere(0.045, [x, 3.03, fz], p.gold, { seg: 8 });
+      k.cone(0.08, 0.32, [x + s * 0.17, 2.9, fz], tint(s > 0 ? p.yellow : p.blue, s), { rot: [0, 0, -s * Math.PI / 2], seg: 3, scale: [1, 1, 0.15], ground: false });
+    }
+    // the strongman's corner: a dumbbell on a painted drum, two clubs, a chalk bowl
+    const dx = -0.62, dz = -0.95;
+    k.cyl(0.2, 0.2, 0.42, [dx, 0.21, dz], p.cloth1, { seg: 16 });
+    for (const y of [0.03, 0.39]) k.cyl(0.205, 0.205, 0.03, [dx, y, dz], p.gold, { seg: 16 });
+    k.cyl(0.19, 0.19, 0.012, [dx, 0.425, dz], p.cream, { seg: 16 });
+    k.cyl(0.015, 0.015, 0.34, [dx, 0.5, dz], p.metal, { rot: [0, 0.4, Math.PI / 2], seg: 8 });
+    for (const s of [-1, 1]) k.sphere(0.075, [dx + Math.cos(0.4) * s * 0.17, 0.5, dz - Math.sin(0.4) * s * 0.17], p.dark, { seg: 12 });
+    for (const s of [-1, 1]) {
+      const x = 0.6 + s * 0.08;
+      k.lathe([[0.0, 0], [0.04, 0.02], [0.05, 0.12], [0.03, 0.26], [0.018, 0.36], [0.026, 0.4], [0, 0.42]], [x, 0.0, -1.05], s > 0 ? p.cream : p.white, { seg: 10 });
+      k.cyl(0.042, 0.042, 0.03, [x, 0.12, -1.05], s > 0 ? p.cloth1 : p.blue, { seg: 10 });
+    }
+    k.cyl(0.13, 0.09, 0.1, [0.62, 0.05, -0.72], p.wood, { seg: 12 });
+    k.cyl(0.11, 0.11, 0.012, [0.62, 0.1, -0.72], p.white, { seg: 12 });
   }
 
   setup() {
@@ -193,6 +260,7 @@ export default class HangTough extends Booth {
     if (res === 'clean') {
       this.clean++; G.m = Math.min(1, G.m + CLEAN);
       this.game.audio?.play('tick', { pos: at, strength: 0.6 });
+      this.game.fx?.burst?.('sparkle', at, this.pal.gold, 0.3);
       h.pulse(0.25, 20);
     } else {
       this.misses++; G.m -= MISS;

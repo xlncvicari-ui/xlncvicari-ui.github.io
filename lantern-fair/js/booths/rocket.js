@@ -18,6 +18,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged, Kit } from '../core/kit.js';
 import { GROUP_HELD } from '../core/phys.js';
+import * as D from './mars-deco.js';
 import { Booth } from './base.js';
 
 const G = 9.81, LIFT = 0.62, GL = G * (1 - LIFT);
@@ -80,6 +81,7 @@ export default class PumpRocket extends Booth {
     for (const s of [-1, 1]) k.box(0.18, 2.6, 0.18, [s * 1.8, 1.3, -10.85], p.cream, {});
     for (const P of this.pads) this._pad(P);
     this._stand();
+    this._decor();
     this.onStep(dt => this.step(dt));
     this.pose();
   }
@@ -169,6 +171,36 @@ export default class PumpRocket extends Booth {
       { geom: new THREE.SphereGeometry(0.026, 12, 8), color: p.red, pos: [0, 0.2, 0.06] },
     ]), vm));
   }
+  // ---- round six (all visual, no colliders): a launch gate with a sunburst over the stand, chevrons and a glowing ring on
+  // the pedestal, gold bands on the pump, distance posts along the lane edges, layered strata walls and stepped towers
+  // outside the lane's invisible walls, and the canyon closing the far end
+  _decor() {
+    const k = this.kit, p = this.pal, P0 = PIVOT;
+    D.gate(k, p, { hx: 1.9, z: -0.05, h: 2.45, r: 0.6 });
+    for (const s of [-1, 1]) D.sconce(k, p, [s * 1.9, 1.5, 0.03]);
+    D.floorPlate(k, p, { w: 1.4, d: 0.9, z: 0.3, y0: 0.06 });
+    k.torus(0.235, 0.008, [P0.x, 0.085, P0.z], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 28, tseg: 4, glow: true, ground: false });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; for (const s of [-1, 1]) k.box(0.05, 0.012, 0.004, [P0.x + Math.sin(a) * 0.245 + Math.cos(a) * s * 0.016, 0.045, P0.z + Math.cos(a) * 0.245 - Math.sin(a) * s * 0.016], p.gold, { rot: [0, a, s * 0.6], ground: false }); }
+    for (const y of [0.25, 0.5]) k.cyl(0.054, 0.054, 0.02, [PUMP.x, y, PUMP.z], p.gold, { seg: 14 });
+    k.sphere(0.014, [PUMP.x, PUMP.top - 0.3, PUMP.z], p.bulb2, { glow: true, seg: 6 });
+    // distance posts: a little chrome post with a gold cap and a glowing lamp every 2 m down both edges
+    for (let z = -2, i = 0; z > -10.5; z -= 2, i++) for (const s of [-1, 1]) {
+      k.cyl(0.02, 0.026, 0.26, [s * 1.88, SAND + 0.13, z], p.white, { seg: 8 });
+      k.cyl(0.03, 0.03, 0.02, [s * 1.88, SAND + 0.27, z], p.gold, { seg: 8 });
+      k.sphere(0.018, [s * 1.88, SAND + 0.3, z], i === 4 ? p.gold : p.bulb, { glow: true, seg: 6 });
+      for (const t of [-1, 1]) k.box(0.1, 0.004, 0.018, [s * 1.88 + t * 0.03 * -s, SAND + 0.002, z + 0.08], p.gold, { rot: [0, t * 0.7, 0], ground: false });
+    }
+    // strata walls outside the lane, banded and stepped, with stepped towers peeking over them
+    const sand = p.sand, stone = p.stone, strata = [stone, p.red, sand, p.deck, stone];
+    for (const s of [-1, 1]) for (let i = 0; i < 14; i++) {
+      const z = -1.5 - i * 0.68, h = 1.6 + Math.sin(i * 1.3 + s) * 0.45 + (i % 3) * 0.15;
+      for (let j = 0; j < 4; j++) k.box(0.32 - j * 0.04, h / 4, 0.7, [s * (2.18 + j * 0.02), h / 8 + j * h / 4, z], D.tint(strata[(i + j + (s > 0 ? 2 : 0)) % 5], i * 5 + j + (s > 0 ? 50 : 0), 0.14), { shade: 0.08 });
+    }
+    for (const [x, z, h, sd] of [[-2.35, -4.0, 2.6, 1], [2.35, -6.2, 2.3, 2], [-2.35, -8.6, 2.1, 3], [2.35, -2.6, 2.0, 4]]) D.stepTower(k, p, [x, z], h, 0.3, sd);
+    D.canyonWall(k, p, { x0: -2.4, x1: 2.4, z: -11.0, h: 3.3, seed: 7 });
+    for (const [x, sd] of [[-1.3, 1], [1.35, 2]]) D.spire(k, p, [x, -11.6], 3.6 + sd * 0.3, 0.28, sd);
+    D.moonStem(k, p, [-0.9, 3.7, -11.3], 0.18); D.moonStem(k, p, [1.0, 3.3, -11.4], 0.12);
+  }
   needleAngle(f) { return 2.36 - clamp(f, 0, 1.05) * 4.71; }   // 0 at lower left, full at lower right
 
   // the rack of rockets beside the stand: three standing on their fins
@@ -192,6 +224,13 @@ export default class PumpRocket extends Booth {
       { geom: new THREE.CylinderGeometry(0.011, 0.011, 0.006, 10), color: p.glass, pos: [0, RR, -0.01] },
     ];
     for (let f = 0; f < 3; f++) { const a = f / 3 * Math.PI * 2; parts.push({ geom: new THREE.BoxGeometry(0.004, 0.05, 0.07), color: band, pos: [Math.sin(a) * (RR + 0.02), Math.cos(a) * (RR + 0.02), HALF - 0.04], rot: [0, 0, -a] }); }
+    // round six: chrome fin tips, a gold nose tip, a porthole ring, chevrons on the body and a nozzle
+    for (let f = 0; f < 3; f++) { const a = f / 3 * Math.PI * 2; parts.push({ geom: new THREE.BoxGeometry(0.006, 0.008, 0.074), color: p.white, pos: [Math.sin(a) * (RR + 0.044), Math.cos(a) * (RR + 0.044), HALF - 0.04], rot: [0, 0, -a] }); }
+    parts.push({ geom: new THREE.SphereGeometry(0.008, 8, 6), color: p.gold, pos: [0, 0, -HALF - 0.012] });
+    parts.push({ geom: new THREE.TorusGeometry(0.012, 0.0025, 4, 14), color: p.gold, pos: [0, RR + 0.001, -0.01], rot: [Math.PI / 2, 0, 0] });
+    for (const s of [-1, 1]) parts.push({ geom: new THREE.BoxGeometry(0.026, 0.004, 0.004), color: band, pos: [s * 0.008, RR + 0.001, 0.045], rot: [0, s * 0.6, 0] });
+    parts.push({ geom: new THREE.CylinderGeometry(RR * 0.6, RR * 0.85, 0.024, 12), color: p.metal, pos: [0, 0, HALF - 0.003], rot: [Math.PI / 2, 0, 0] });
+    parts.push({ geom: new THREE.CylinderGeometry(RR * 0.5, RR * 0.5, 0.004, 12), color: p.accent, glow: true, pos: [0, 0, HALF + 0.01], rot: [Math.PI / 2, 0, 0] });
     const t = this.kit.thing(merged(parts), this.game.material(0, 'vertex'), [0, 1, 0],
       [{ type: 'capsule', r: RR, hh: HALF - RR, quat: new Q().setFromAxisAngle(AX, Math.PI / 2) }], { mat: 'plastic', mass: 0.07, ccd: true, linDamp: 0.05, angDamp: 0.5 });
     return this.item(t, { kind: 'rocket', radius: 0.05, holdOffset: new V3(0, -0.01, -0.07), holdRot: [0, 0, 0], settleTime: 0.3 });

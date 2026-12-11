@@ -72,6 +72,7 @@ export default class RobotRepair extends Booth {
     k.box(0.8, 0.04, 0.04, [0, L.rail.y, L.rail.z], p.gold, {});
     for (const s of [-1, 1]) k.cyl(0.02, 0.025, L.rail.y, [s * 0.42, L.rail.y / 2, L.rail.z], p.trim, { seg: 8 });
     deco(k, p, 0, 0.1, -1.4, 1.6, 1.3);
+    this.buildShop();
     // sockets: a coloured ring, a dark hole, a key slot on Keyed Plugs
     this.sockets = L.sockets.map(s => {
       const c = this.cols[s.c];
@@ -101,6 +102,52 @@ export default class RobotRepair extends Booth {
     this.grips = [null, null];
     this.t = 0;
     this._rest(true); this._draw();
+  }
+
+  // ---- the repair shop: the canyon close behind, the deco gate, the robot's trim (rivets, ear bolts, a grille, a gold
+  // frame round the panel, chevrons on the plinth), gold finials on the rail posts, a parts rack and a workbench
+  buildShop() {
+    const k = this.kit, p = this.pal, L = this.L;
+    canyon(k, p, { w: 2.4, z: -1.62, h: 2.0, seed: 5, pillars: false });
+    gate(k, p, { w: 2.4, z: -1.05 });
+    // the robot
+    k.box(0.72, 0.03, 0.52, [0, 0.5, -0.5], p.gold, {});
+    k.box(0.74, 0.08, 0.54, [0, 0.12, -0.5], p.trim, {});
+    chevrons(k, p, -0.3, 0.3, 0.3, -0.245, 0.09);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.box(0.005, 0.02, 0.2, [s * 0.253, 0.66 + i * 0.07, -0.4], p.dark, { ground: false });
+    const fy = 1.07, fz = -0.229;
+    for (const s of [-1, 1]) { k.box(0.5, 0.014, 0.012, [0, fy + s * 0.157, fz], p.gold, { ground: false }); k.box(0.014, 0.33, 0.012, [s * 0.237, fy, fz], p.gold, { ground: false }); }
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.sphere(0.008, [s * 0.265, 0.98 + i * 0.09, -0.228], p.gold, { seg: 6, ground: false });
+    k.box(0.58, 0.02, 0.36, [0, 1.31, -0.4], p.gold, {});
+    for (const s of [-1, 1]) {
+      k.cyl(0.04, 0.04, 0.04, [s * 0.15, 1.5, -0.32], p.gold, { rot: [0, 0, Math.PI / 2], seg: 14 });
+      k.cyl(0.022, 0.022, 0.046, [s * 0.15, 1.5, -0.32], p.accent, { rot: [0, 0, Math.PI / 2], seg: 12, glow: true });
+      k.cyl(0.075, 0.068, 0.035, [s * 0.33, 1.325, -0.4], p.trim, { seg: 14 });
+    }
+    for (let i = 0; i < 3; i++) k.box(0.16, 0.008, 0.006, [0, 1.425 + i * 0.016, -0.202], p.gold, { ground: false });
+    k.cyl(0.006, 0.006, 0.12, [0.08, 1.68, -0.34], p.metal, { seg: 5 });
+    k.sphere(0.018, [0.08, 1.75, -0.34], p.accent, { glow: true, seg: 8 });
+    for (const s of [-1, 1]) { k.sphere(0.028, [s * 0.42, L.rail.y + 0.03, L.rail.z], p.gold, { seg: 10 }); k.cyl(0.035, 0.04, 0.05, [s * 0.42, 0.125, L.rail.z], p.gold, { seg: 10 }); }
+    // the parts rack (left): coils of spare cable in the five colours, a crate of plugs
+    const rx = -0.88, rz = -0.75;
+    k.box(0.05, 1.2, 0.05, [rx - 0.18, 0.7, rz], p.trim, {}); k.box(0.05, 1.2, 0.05, [rx + 0.18, 0.7, rz], p.trim, {});
+    for (const y of [0.55, 0.95]) k.box(0.42, 0.025, 0.25, [rx, y, rz], p.wood, {});
+    COL.forEach((c, i) => k.torus(0.055, 0.016, [rx - 0.12 + (i % 3) * 0.12, (i < 3 ? 0.95 : 0.55) + 0.07, rz], this.cols[c], { seg: 16, tseg: 6 }));
+    k.box(0.3, 0.14, 0.2, [rx, 0.17, rz], p.wood, {});
+    for (const s of [-1, 1]) k.box(0.31, 0.015, 0.205, [rx, 0.17 + s * 0.05, rz], p.gold, {});
+    // the workbench (right): a vice, a wrench, a spare robot hand and a soft work lamp
+    const bx = 0.88, bz = -0.75;
+    k.box(0.45, 0.04, 0.32, [bx, 0.78, bz], p.wood, {});
+    for (const s of [-1, 1]) for (const t of [-1, 1]) k.box(0.035, 0.66, 0.035, [bx + s * 0.19, 0.43, bz + t * 0.13], p.trim, {});
+    k.box(0.4, 0.02, 0.27, [bx, 0.3, bz], p.trim, {});
+    k.box(0.08, 0.06, 0.06, [bx - 0.12, 0.83, bz + 0.08], p.metal, {});
+    k.box(0.16, 0.012, 0.025, [bx + 0.04, 0.806, bz + 0.07], p.metal, { rot: [0, 0.4, 0] });
+    k.torus(0.016, 0.006, [bx + 0.12, 0.81, bz + 0.04], p.metal, { rot: [Math.PI / 2, 0, 0], seg: 10, tseg: 4 });
+    k.box(0.1, 0.04, 0.08, [bx + 0.06, 0.82, bz - 0.06], p.metal, {});
+    for (let i = 0; i < 3; i++) k.box(0.016, 0.02, 0.05, [bx + 0.03 + i * 0.025, 0.83, bz - 0.12], p.metal, {});
+    k.cyl(0.008, 0.008, 0.4, [bx + 0.17, 0.98, bz - 0.1], p.gold, { seg: 5 });
+    k.cone(0.05, 0.06, [bx + 0.12, 1.16, bz - 0.1], p.trim, { rot: [0, 0, 0.6], seg: 12 });
+    k.sphere(0.018, [bx + 0.105, 1.14, bz - 0.1], p.bulb, { glow: true, seg: 8 });
   }
 
   // invisible grab points where the plugs hang (walking up and taking one starts a turn)
@@ -195,6 +242,7 @@ export default class RobotRepair extends Booth {
       this.right++;
       this.award(PER, 'click!', at);
       this.game.audio?.play('tick', { pos: at, strength: 0.8 });
+      this.game.fx?.burst?.('sparkle', at, this.cols[s.c], 0.45);
       h.pulse(0.7, 50);
       this.log.push({ ev: 'plug', t: this.turnTime });
       this.detail = `${this.right} of ${this.sockets.length} plugged${this.wrong ? `, ${this.wrong} wrong` : ''}`;
@@ -210,6 +258,7 @@ export default class RobotRepair extends Booth {
     if (this.right === this.sockets.length) {
       this.eyeMat.color.set(this.pal.bulb);
       this.game.audio?.play('cheer', { pos: at });
+      this.game.fx?.burst?.('sparkle', this.kit.toWorld([0, 1.55, -0.2]), this.pal.accent, 1.2);
       if (!this.wrong && rt <= this.L.par) { this.makeAce(at); this.detail = `Repaired in ${rt.toFixed(1)} s, no wrong plugs!`; }
       else {
         const b = Math.round(BONUS * clamp((SLOW - rt) / (SLOW - this.L.par), 0, 1) ** 2);
@@ -286,13 +335,101 @@ export default class RobotRepair extends Booth {
   }
 }
 
-// An Art Deco backdrop: a stepped panel with a gold sunburst on top
+// ------------------------------------------------------------------ Rover Yard scenery (round six detail pass)
+// Static, merged into the booth's one mesh, no colliders: nothing here touches play.
+const fr = x => x - Math.floor(x);
+const rnd01 = (i, s) => fr(Math.sin(i * 12.9898 + s * 78.233) * 43758.5453);
+const tint = (c, i, s, a = 0.07) => new THREE.Color(c).multiplyScalar(1 - a + 2 * a * rnd01(i, s));
+
+// An Art Deco workshop front: a stepped panel, chrome side pylons with teal glass, gold bands and a sunburst
 function deco(k, p, x, y, z, w, h) {
   k.box(w, h, 0.06, [x, y + h / 2, z], p.trim, {});
   k.box(w - 0.1, h - 0.1, 0.02, [x, y + h / 2, z + 0.035], p.wall, { ground: false });
+  k.box(w - 0.1, 0.02, 0.025, [x, y + h - 0.09, z + 0.045], p.gold, { ground: false });
   k.box(w * 0.72, 0.14, 0.06, [x, y + h + 0.07, z], p.trim, {});
   k.box(w * 0.46, 0.14, 0.06, [x, y + h + 0.21, z], p.trim, {});
+  k.box(w * 0.72 + 0.02, 0.018, 0.07, [x, y + h + 0.14, z], p.gold, { ground: false });
   const cy = y + h + 0.28;
-  for (let i = 0; i < 11; i++) { const a = Math.PI * (0.06 + 0.88 * i / 10); k.box(0.022, 0.3, 0.015, [x + Math.cos(a) * 0.24, cy + Math.sin(a) * 0.24, z + 0.04], p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+  for (let i = 0; i < 11; i++) { const a = Math.PI * (0.06 + 0.88 * i / 10); k.box(0.022, i % 2 ? 0.24 : 0.3, 0.015, [x + Math.cos(a) * (i % 2 ? 0.21 : 0.24), cy + Math.sin(a) * (i % 2 ? 0.21 : 0.24), z + 0.04], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
   k.cyl(0.1, 0.1, 0.03, [x, cy, z + 0.05], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, ground: false });
+  k.cyl(0.06, 0.06, 0.035, [x, cy, z + 0.055], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 18, ground: false, glow: true });
+  // side pylons: chrome shafts with stepped caps and a strip of teal glass
+  for (const s of [-1, 1]) {
+    const px = x + s * (w / 2 + 0.06);
+    k.box(0.12, h + 0.25, 0.12, [px, y + (h + 0.25) / 2, z], p.white, { shade: 0.1 });
+    for (let j = 0; j < 3; j++) k.box(0.15 - j * 0.04, 0.06, 0.15 - j * 0.04, [px, y + h + 0.28 + j * 0.06, z], j % 2 ? p.gold : p.trim, {});
+    k.box(0.03, h * 0.6, 0.01, [px, y + h * 0.45, z + 0.062], p.accent, { glow: true, ground: false });
+    for (let j = 0; j < 3; j++) k.box(0.13, 0.02, 0.13, [px, y + 0.25 + j * h * 0.35, z], p.gold, {});
+  }
+  // chevrons along the foot
+  for (let i = 0; i < Math.floor(w / 0.24); i++) for (const s of [-1, 1]) k.box(0.1, 0.02, 0.01, [x - w / 2 + 0.12 + i * 0.24 + s * 0.035, y + 0.12, z + 0.05], p.gold, { rot: [0, 0, s * 0.6], ground: false });
+}
+
+// The red canyon that closes the view: layered strata stepped like a mesa (a taller, darker row behind), rock pillars at
+// the sides, dunes and loose rocks on the floor. w: width, z: front face of the wall, h: height in the middle.
+function canyon(k, p, { w, z, h = 2.2, seed = 1, pillars = true, floor = true }) {
+  const sand = p.sand ?? p.floor, stone = p.stone ?? p.wood, bands = [stone, p.red, sand, p.deck ?? stone, stone];
+  const n = Math.max(5, Math.round(w / 0.36)), cw = w / n;
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + cw * (i + 0.5), edge = Math.abs(x) / (w / 2), hh = h * (0.8 + 0.25 * edge + 0.14 * rnd01(i, seed));
+    for (let j = 0; j < 5; j++) {
+      const bh = hh / 5, dz = (j % 2) * 0.05 + rnd01(i * 7 + j, seed) * 0.04;
+      k.box(cw * 1.02, bh * 1.01, 0.38 + dz, [x, bh * (j + 0.5), z - 0.19 + dz / 2], tint(bands[(i + j + seed) % 5], i * 5 + j, seed), { shade: 0.08 });
+    }
+    if (i % 2 === seed % 2) k.box(cw * 0.78, 0.07, 0.3, [x, hh + 0.035, z - 0.2], tint(sand, i, seed + 3), { shade: 0.05 });
+  }
+  const n2 = Math.ceil(n / 2), cw2 = w / n2;
+  for (let i = 0; i < n2; i++) {
+    const x = -w / 2 + cw2 * (i + 0.5), hh = h * (1.15 + 0.2 * rnd01(i + 40, seed));
+    for (let j = 0; j < 4; j++) k.box(cw2 * 1.01, hh / 4 * 1.01, 0.34, [x, hh / 4 * (j + 0.5), z - 0.57], tint(bands[(i + j + 2) % 5], i * 3 + j + 90, seed).multiplyScalar(0.86), { shade: 0.06 });
+  }
+  if (pillars) for (const s of [-1, 1]) for (const [dz, ph, r] of [[0.32, 1.7, 0.15], [0.78, 1.35, 0.12]]) {
+    const px = s * (w / 2 - 0.16), pz = z + dz, hgt = ph * (0.92 + 0.16 * rnd01(dz * 10 + s, seed));
+    k.cyl(r * 0.78, r, hgt, [px, hgt / 2, pz], tint(stone, dz * 9 + s, seed), { seg: 6 });
+    k.cyl(r * 0.84, r * 0.84, 0.1, [px, hgt * 0.55, pz], p.red, { seg: 6 });
+    k.cyl(r * 0.84, r * 0.86, 0.06, [px, hgt * 0.3, pz], tint(p.deck ?? stone, dz + s, seed), { seg: 6 });
+    k.cyl(r * 0.55, r * 0.78, 0.2, [px, hgt + 0.1, pz], sand, { seg: 6 });
+  }
+  if (floor) {
+    for (const s of [-1, 1]) {
+      k.sphere(0.5, [s * (w / 2 - 0.35), 0.08, z + 0.3], tint(sand, s + 5, seed), { scale: [1.5, 0.3, 0.9], seg: 14, shade: 0.1 });
+      for (let i = 0; i < 4; i++) {
+        const r = 0.035 + 0.04 * rnd01(i + s * 11, seed);
+        k.add(new THREE.DodecahedronGeometry(r, 0), [s * (w / 2 - 0.12 - 0.25 * rnd01(i + 20 + s, seed)), 0.1 + r * 0.5, z + 0.5 + 0.5 * rnd01(i + 30 + s, seed)], tint(stone, i + s * 3, seed, 0.12), { rot: [i, i * 2.1, 0] });
+      }
+    }
+  }
+}
+
+// A chrome Art Deco gate over the booth: stepped pylons with gold bands, teal glass and lamp globes, a lintel with
+// chevrons and a gold sunburst fan. lintel: false leaves the sky open (only the pylons stand).
+function gate(k, p, { w, z, h = 2.3, fan = 0.46, lintel = true }) {
+  const x0 = w / 2 - 0.12;
+  for (const s of [-1, 1]) {
+    const x = s * x0;
+    k.box(0.2, 0.14, 0.2, [x, 0.17, z], p.trim, {});
+    k.box(0.13, h - 0.24, 0.13, [x, 0.24 + (h - 0.24) / 2, z], p.white, { shade: 0.12 });
+    for (let j = 0; j < 4; j++) k.box(0.15, 0.024, 0.15, [x, 0.6 + j * (h - 0.8) / 3, z], p.gold, {});
+    k.box(0.024, h * 0.5, 0.006, [x, h * 0.55, z + 0.068], p.accent, { glow: true, ground: false });
+    for (let j = 0; j < 3; j++) k.box(0.2 - j * 0.05, 0.07, 0.2 - j * 0.05, [x, h + 0.035 + j * 0.07, z], j % 2 ? p.gold : p.trim, {});
+    k.cyl(0.012, 0.012, 0.08, [x, h + 0.25, z], p.gold, { seg: 6 });
+    k.sphere(0.045, [x, h + 0.32, z], p.bulb, { glow: true, seg: 10 });
+  }
+  if (!lintel) return;
+  k.box(2 * x0, 0.08, 0.1, [0, h, z], p.trim, {});
+  k.box(2 * x0, 0.022, 0.11, [0, h - 0.045, z], p.gold, { ground: false });
+  for (let i = 0; i < Math.floor(2 * x0 / 0.22) - 2; i++) for (const s of [-1, 1]) k.box(0.07, 0.014, 0.008, [-x0 + 0.33 + i * 0.22 + s * 0.024, h, z + 0.054], p.gold, { rot: [0, 0, s * 0.6], ground: false });
+  const cy = h + 0.05;
+  for (let i = 0; i < 13; i++) {
+    const a = Math.PI * (i + 0.5) / 13, len = i % 2 ? fan * 0.72 : fan;
+    k.box(0.03, len, 0.018, [Math.cos(a) * (0.14 + len / 2), cy + Math.sin(a) * (0.14 + len / 2), z], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false });
+  }
+  k.cyl(0.15, 0.15, 0.035, [0, cy, z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
+  k.cyl(0.095, 0.095, 0.045, [0, cy, z + 0.004], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false, glow: true });
+}
+
+// a row of gold chevrons along x (on the front face of a stand, desk or rim)
+function chevrons(k, p, x0, x1, y, z, size = 0.1, col = p.gold) {
+  const n = Math.max(1, Math.floor((x1 - x0) / (size * 2.4)));
+  for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + 0.5) / n; for (const s of [-1, 1]) k.box(size, size * 0.2, 0.008, [x + s * size * 0.34, y, z], col, { rot: [0, 0, s * 0.6], ground: false }); }
 }

@@ -15,6 +15,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { ZenDecor } from './zen-decor.js';
 
 const STAND = 0.35;
 const TY = 0.82, TZ = STAND - 0.55;                   // table top, stack centre z
@@ -49,6 +50,7 @@ export default class Daruma extends Booth {
     this.inv = this.root.matrixWorld.clone().invert();
     this.rootQ = this.kit.quatWorld([0, 0, 0]);
     const sand = p.sand ?? p.cream, stone = p.stone ?? p.metal, dark = (c, f = 0.84) => new THREE.Color(c).multiplyScalar(f).getHex();
+    const zd = new ZenDecor(this, 4401 + this.variant);
     // ---- sand, a woven mat, the low table with a felt top, a lantern and a small pine in a pot
     k.cyl(1.1, 1.13, 0.03, [0, 0.115, TZ + 0.1], sand, { seg: 40, ground: false });
     for (const r of [0.75, 0.88, 1.0]) k.torus(r, 0.005, [0, 0.131, TZ + 0.1], dark(sand, 0.9), { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 3, ground: false });
@@ -56,11 +58,11 @@ export default class Daruma extends Booth {
     k.box(0.56, 0.004, 0.36, [0, TY + 0.002, TZ], p.cloth1, { ground: false });
     for (const [x, z] of [[-0.27, -0.17], [0.27, -0.17], [-0.27, 0.17], [0.27, 0.17]]) k.box(0.05, TY - 0.17, 0.05, [x, (TY - 0.17) / 2 + 0.13, TZ + z], dark(p.wood), {});
     k.cyl(0.08, 0.085, 0.006, [0, TY + 0.005, TZ], p.cream, { seg: 24, ground: false });                 // the spot the stack stands on
-    k.box(0.16, 0.05, 0.16, [-0.8, 0.15, TZ - 0.2], stone, {});
-    k.cyl(0.03, 0.04, 0.4, [-0.8, 0.37, TZ - 0.2], stone, { seg: 8 });
-    k.box(0.17, 0.12, 0.17, [-0.8, 0.63, TZ - 0.2], stone, {});
-    k.box(0.11, 0.07, 0.11, [-0.8, 0.63, TZ - 0.2], p.bulb, { glow: true });
-    k.cone(0.15, 0.1, [-0.8, 0.74, TZ - 0.2], stone, { seg: 4, rot: [0, Math.PI / 4, 0] });
+    zd.toro(-0.8, TZ - 0.2, 0.85);
+    // ---- round six: the zen garden behind (gate, raked sand, bamboo, the Jupiter window), trim on the table front
+    zd.zenBack({ rocks: [[-0.5, -1.7, 0.12], [0.3, -1.58, 0.1]] });
+    zd.trim({ y: TY - 0.05, z: TZ + 0.222, x0: -0.3, x1: 0.3, rope: false });
+    zd.stepStones([[-0.55, 0.32, 0.12], [0.6, 0.25, 0.1], [-0.98, 0.0, 0.09]]);
     k.cyl(0.07, 0.06, 0.12, [0.8, 0.19, TZ - 0.15], p.trim, { seg: 12 });
     for (const [y, s] of [[0.42, 0.13], [0.55, 0.1], [0.65, 0.07]]) k.sphere(s, [0.8, y, TZ - 0.15], p.green, { seg: 10, scale: [1.2, 0.5, 1.2] });
     k.cyl(0.015, 0.025, 0.45, [0.8, 0.45, TZ - 0.15], p.wood, { seg: 6 });
@@ -106,6 +108,11 @@ export default class Daruma extends Booth {
       { geom: new THREE.CylinderGeometry(HR, HR, 0.085, 16), color: new THREE.Color(p.wood).lerp(new THREE.Color(p.dark), 0.25).getHex(), pos: HEAD.toArray(), rot: [0, 0, Math.PI / 2] },
       { geom: new THREE.CylinderGeometry(HR * 1.02, HR * 1.02, 0.012, 16), color: p.gold, pos: [0.034, HEAD.y, HEAD.z], rot: [0, 0, Math.PI / 2] },
       { geom: new THREE.CylinderGeometry(HR * 1.02, HR * 1.02, 0.012, 16), color: p.gold, pos: [-0.034, HEAD.y, HEAD.z], rot: [0, 0, Math.PI / 2] },
+      // round six: a wedge through the head, cord wraps on the grip, a lacquered butt cap, grain bands on the shaft
+      { geom: new THREE.BoxGeometry(0.012, 0.008, 0.016), color: new THREE.Color(p.wood).multiplyScalar(0.7).getHex(), pos: [0, HEAD.y + HR, HEAD.z] },
+      ...[-0.03, -0.01, 0.01, 0.03].map(z => ({ geom: new THREE.TorusGeometry(0.0145, 0.0018, 4, 12), color: p.cream, pos: [0, 0, z] })),
+      { geom: new THREE.SphereGeometry(0.016, 10, 6), color: p.accent, pos: [0, 0, 0.045], scale: [1, 1, 0.55] },
+      ...[-0.08, -0.13, -0.17].map(z => ({ geom: new THREE.TorusGeometry(0.0102, 0.0012, 3, 10), color: new THREE.Color(p.wood).multiplyScalar(0.72).getHex(), pos: [0, 0, z] })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, TY + 0.05, TZ + 0.2], [{ type: 'capsule', r: 0.012, hh: 0.12, pos: new V3(0, 0, -0.1), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }], { mat: 'wood', mass: 0.2 });
     this.tool = this.item(t, { kind: 'hammer', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.1 });
@@ -177,6 +184,7 @@ export default class Daruma extends Booth {
     this.log.push({ ev: 'out', v: +vin.toFixed(2), add: +add.toFixed(3), t: +this.turnTime.toFixed(2) });
     if (this._lean(add, radial, at, '')) return;
     this.award(clean ? 19 : 15, clean ? 'clean!' : '', this.kit.toWorld([0, TY + 0.25, TZ]));
+    this.game.fx?.burst?.(clean ? 'sparkle' : 'dust', this.kit.toWorld([0, TY + 0.03, TZ]), clean ? this.pal.bulb2 : this.pal.cream, 0.45);
     if (this.out >= L.n) {
       this.makeAce(this.kit.toWorld([0, TY + 0.2, TZ]));
       this.game.fx?.burst?.('sparkle', this.kit.toWorld([0, TY + 0.1, TZ]), this.pal.gold);

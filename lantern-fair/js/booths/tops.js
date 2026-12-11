@@ -20,6 +20,7 @@ import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { groups, G } from '../core/phys.js';
 import { Booth } from './base.js';
+import { torii, bamboo, iceCrystal, pine, iceCliffs, stoneLantern, pavilion, steamPool, chime, tint } from './europa-deco.js';
 
 const STAND = 0.35;                                    // you stand here on every line (the dish has to be in reach)
 const DZ = STAND - 0.62, DY = 0.76, DR = 0.3, RC = 2.5;   // dish centre z, surface height at the centre, radius, bowl radius of curvature
@@ -96,7 +97,43 @@ export default class SpinningTops extends Booth {
     this.cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 1, 5).translate(0, 0.5, 0), this.game.material(p.trim, 'matte'));
     this.root.add(this.bead, this.cord); this.bead.visible = this.cord.visible = false;
     this.tops = [];
+    this.decor();
     this.onStep(dt => this._step(dt));
+  }
+
+  // ---- round six: the top maker's garden (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal;
+    torii(k, p, { z: -1.2, w: 2.2, h: 2.1, post: 0.055 });
+    chime(k, p, 0.62, 1.62, -1.2);
+    // a big carved top on a stone plinth, leaning as if mid-spin, with painted bands (the garden's sculpture)
+    const gx = 0.72, gz = -1.75, sc = 5.2;
+    k.cyl(0.24, 0.28, 0.22, [gx, 0.21, gz], tint(p.stone, 0.95), { seg: 8 });
+    k.cyl(0.27, 0.27, 0.03, [gx, 0.335, gz], p.dark, { seg: 8, ground: false });
+    const prof = [[0.0005, -TH], [0.006, -TH + 0.006], [0.02, -0.012], [TR, 0.004], [TR * 0.92, 0.014], [0.014, 0.02], [0.008, 0.024], [0.008, TH - 0.004], [0.002, TH]].map(([r, y]) => [r * sc, y * sc]);
+    const tilt = [0.12, 0, -0.16], cy = 0.35 + TH * sc;
+    k.lathe(prof, [gx, cy, gz], p.wood, { seg: 18, rot: tilt, ground: false });
+    for (const [y, r, c] of [[0.006, TR * 1.005, p.red], [-0.007, 0.026, p.cloth2], [0.014, TR * 0.9, p.dark]]) k.cyl(r * sc, r * sc, 0.006 * sc, [gx + Math.sin(-tilt[2]) * y * sc, cy + y * sc, gz + Math.sin(tilt[0]) * y * sc], c, { seg: 18, rot: tilt, open: true, ground: false });
+    k.sphere(0.0095 * sc, [gx - Math.sin(tilt[2]) * (TH - 0.006) * sc, cy + (TH - 0.006) * sc, gz + Math.sin(tilt[0]) * (TH - 0.006) * sc], p.red, { seg: 10, ground: false });
+    for (const r of [0.38, 0.46]) k.torus(r, 0.005, [gx, 0.115, gz], tint(p.sand, 0.9), { rot: [Math.PI / 2, 0, 0], seg: 32, tseg: 3, ground: false });
+    k.cyl(0.5, 0.5, 0.012, [gx, 0.108, gz], p.sand, { seg: 32, shade: 0, ground: false });
+    // the maker's pavilion with a shelf of finished tops on its step, a steaming pool, pines and ice behind
+    pavilion(k, p, -0.62, -2.0, 0.95, 0.25);
+    for (let i = 0; i < 4; i++) {
+      const x = -0.92 + i * 0.13, c = [p.red, p.blue, p.green, p.teal][i];
+      k.cone(0.025, 0.035, [x, 0.33, -1.6 + i * 0.035], p.wood, { seg: 10, rot: [Math.PI, 0, 0], ground: false });
+      k.cyl(0.026, 0.026, 0.008, [x, 0.35, -1.6 + i * 0.035], c, { seg: 10, ground: false });
+      k.cyl(0.006, 0.006, 0.03, [x, 0.37, -1.6 + i * 0.035], p.wood, { seg: 6, ground: false });
+    }
+    steamPool(k, p, 0.05, -2.25, 0.28, 3);
+    pine(k, p, 1.1, -2.3, 1.7, 11);
+    pine(k, p, -1.15, -1.5, 1.5, 12);
+    iceCliffs(k, p, { x0: -1.3, x1: 1.3, z: -2.65, h: 2.2, seed: 37, depth: 0.5 });
+    iceCrystal(k, p, 0.5, 0.1, -2.5, 0.55, 71, true);
+    bamboo(k, p, 1.05, -0.95, 3, 1.4, 6);
+    // trim on the rack: a cream bead on each post and a teal cord along the bar
+    for (const s of [-1, 1]) k.sphere(0.02, [s * 0.27, DY + 0.105, DZ + DR + 0.12], p.cream, { seg: 8, ground: false });
+    k.box(0.5, 0.006, 0.052, [0, DY + 0.096, DZ + DR + 0.12], p.trim, { ground: false });
   }
 
   makeItem(i) {
@@ -108,6 +145,10 @@ export default class SpinningTops extends Booth {
       { geom: new THREE.CylinderGeometry(0.0285, 0.0215, 0.005, 18, 1, true), color: p.cloth2, pos: [0, -0.007, 0] },
       { geom: new THREE.SphereGeometry(0.0095, 8, 6), color: cols[i % 3], pos: [0, TH - 0.006, 0] },
       { geom: new THREE.CylinderGeometry(0.0003, 0.0035, 0.008, 6), color: p.metal, pos: [0, -TH + 0.002, 0] },
+      // round six: a dark band on the shoulder, a coloured ring round the stem, a cream ring at the crown
+      { geom: new THREE.CylinderGeometry(TR * 0.94, TR * 0.99, 0.004, 18, 1, true), color: p.dark, pos: [0, 0.0105, 0] },
+      { geom: new THREE.CylinderGeometry(0.0085, 0.0085, 0.005, 10, 1, true), color: cols[i % 3], pos: [0, 0.03, 0] },
+      { geom: new THREE.TorusGeometry(0.0115, 0.0018, 4, 14), color: p.cream, pos: [0, 0.019, 0], rot: [Math.PI / 2, 0, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [(i - 1) * 0.18, DY + 0.16, DZ + DR + 0.12], { type: 'cyl', r: TR, hh: TH * 0.8 }, { mat: 'wood', mass: 0.08 });
     const it = this.item(t, { kind: 'top', radius: TR, holdOffset: new V3(0, -0.055, -0.03), holdRot: [0, 0, 0] });

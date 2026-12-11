@@ -16,6 +16,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { palazzi, lagoon, archGate, lantern, mask, mix, tint, gild } from './titan-deco.js';
 
 const STAND = 0.35, FACE_Z = STAND - 0.56;
 const C = new V3(0, 1.02, FACE_Z + 0.07), RC = 0.15, KNOB_OUT = 0.07;   // crank axle centre, arm length, handle sticks out
@@ -111,7 +112,56 @@ export default class CarnivalOrgan extends Booth {
     // marks on the paper roll: one instanced mesh (bars as ticks, stops as gold dots)
     this.marks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.004), new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
     this.marks.frustumCulled = false; this.root.add(this.marks);
+    this.dress();
   }
+
+  // round six: the organ dressed for the carnival. A second rank of pipes with mouths and a gilt arch over them crowned
+  // by a mask, painted side panels in gilt frames, a scalloped apron, tasselled fringe and finials on the roof, iron
+  // tyres and gilt hubs on the wheels, lanterns on the posts; an arch, palazzi and a lagoon behind
+  dress() {
+    const k = this.kit, p = this.pal, z0 = FACE_Z - 0.25;
+    palazzi(k, p, { x0: -1.25, x1: 1.25, z: -2.2, hMin: 2.2, hMax: 2.9, seed: 29, tower: 0.95 });
+    lagoon(k, p, this.game, { x0: -1.2, x1: 1.2, z0: -1.8, z1: -2.2 });
+    archGate(k, p, { w: 1.9, z: -1.5, h: 2.0, rise: 0.34, drapes: false });
+    // pipe mouths on the first rank, a second rank of silver pipes either side, a gilt arch and a mask over them
+    for (let i = 0; i < 7; i++) k.box(0.022, 0.03, 0.006, [-0.18 + i * 0.06, 1.53 + 0.02 * Math.abs(3 - i), z0 - 0.1], p.dark, { ground: false });
+    for (const s of [-1, 1]) for (let j = 0; j < 2; j++) {
+      const x = s * (0.24 + j * 0.055), h = 0.26 - j * 0.05;
+      k.cyl(0.02, 0.02, h, [x, 1.31 + h / 2, z0 - 0.08], j ? p.white : p.metal, { seg: 8 });
+      k.cone(0.02, 0.04, [x, 1.31 + 0.02, z0 - 0.08], p.gold, { rot: [Math.PI, 0, 0], seg: 8, ground: false });
+      k.box(0.022, 0.03, 0.006, [x, 1.38 + h * 0.5, z0 - 0.058], p.dark, { ground: false });
+    }
+    k.torus(0.33, 0.018, [0, 1.42, z0 - 0.14], p.gold, { arc: Math.PI, seg: 22, tseg: 4, scale: [1, 0.95, 1], ground: false });
+    mask(k, p, [0, 1.76, z0 - 0.12], 0.7, p.cloth1, { plume: true });
+    // painted panels on the cabinet's sides, gilt frames, little gilt stars
+    for (const s of [-1, 1]) {
+      const x = s * 0.402;
+      k.box(0.006, 0.42, 0.38, [x, 0.95, z0], mix(p.cloth2, p.cream, 0.3), { ground: false });
+      for (const dz of [-0.2, 0.2]) k.box(0.01, 0.46, 0.02, [x + s * 0.002, 0.95, z0 + dz], p.gold, { ground: false });
+      for (const y of [0.72, 1.18]) k.box(0.01, 0.02, 0.42, [x + s * 0.002, y, z0], p.gold, { ground: false });
+      k.sphere(0.05, [x + s * 0.004, 0.95, z0], p.trim, { seg: 10, scale: [0.2, 1, 1], ground: false });
+      k.torus(0.07, 0.008, [x + s * 0.006, 0.95, z0], p.gold, { rot: [0, Math.PI / 2, 0], seg: 16, tseg: 3, ground: false });
+      // wheels: an iron tyre, a gilt hub cap
+      k.torus(0.275, 0.012, [s * 0.44, 0.3, z0], p.dark, { rot: [0, Math.PI / 2, 0], seg: 28, tseg: 4, ground: false });
+      k.cyl(0.05, 0.05, 0.04, [s * 0.46, 0.3, z0], p.gold, { rot: [0, 0, Math.PI / 2], seg: 12, ground: false });
+      // roof finials, a lantern on each front post
+      k.sphere(0.03, [s * 0.44, 1.86, z0 + 0.3], p.gold, { seg: 8, ground: false });
+      k.cone(0.025, 0.08, [s * 0.44, 1.92, z0 - 0.3], p.gold, { seg: 6, ground: false });
+      k.box(0.08, 0.015, 0.015, [s * 0.42, 1.62, z0 + 0.24], p.gold, { ground: false });
+      lantern(k, p, [s * 0.46, 1.42, z0 + 0.24], 0.9, 0.18);
+      lantern(k, p, [s * 1.0, 0.1, FACE_Z - 0.1], 1.5);
+    }
+    // tassels on the roof fringe and a scalloped velvet apron under the cabinet
+    for (let i = 0; i < 10; i++) k.cone(0.012, 0.05, [-0.42 + i * 0.093, 1.71, z0 + 0.32], p.gold, { rot: [Math.PI, 0, 0], seg: 5, ground: false });
+    for (let i = 0; i < 6; i++) k.sphere(0.07, [-0.33 + i * 0.132, 0.6, FACE_Z + 0.005], i % 2 ? p.cloth1 : p.trim, { seg: 10, scale: [1, 0.45, 0.12], ground: false });
+    // a pennant on the roof and a tin cup for coins on a little stool
+    k.cyl(0.005, 0.005, 0.35, [-0.35, 1.99, z0 - 0.2], p.gold, { seg: 4, ground: false });
+    k.box(0.16, 0.09, 0.005, [-0.27, 2.1, z0 - 0.2], p.cloth1, { ground: false });
+    k.cyl(0.13, 0.13, 0.03, [0.72, 0.45, FACE_Z - 0.2], p.wood, { seg: 14 });
+    for (let i = 0; i < 3; i++) { const a = i * 2.09; k.cyl(0.012, 0.015, 0.35, [0.72 + Math.cos(a) * 0.09, 0.27, FACE_Z - 0.2 + Math.sin(a) * 0.09], p.wood, { seg: 5 }); }
+    k.cyl(0.035, 0.03, 0.07, [0.72, 0.5, FACE_Z - 0.2], p.metal, { seg: 10, open: true, ground: false });
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.5); }
 
   setup() {
     this.turnId = (this.turnId || 0) + 1;

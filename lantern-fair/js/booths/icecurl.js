@@ -19,6 +19,7 @@ import { merged } from '../core/kit.js';
 import { GROUP_HELD, GROUP_STATIC, GROUP_PROP, MATERIALS } from '../core/phys.js';
 import { THROW } from '../core/throw.js';
 import { Booth, botNoise } from './base.js';
+import { torii, stoneLantern, bamboo, iceCrystal, pine, iceCliffs, pavilion, paperLantern, chime, tint, rand } from './europa-deco.js';
 
 const D2R = Math.PI / 180, GRAV = 9.81;
 const DS = 0.02;                                  // chute sections every 2 cm
@@ -183,8 +184,34 @@ export default class IceCurl extends Booth {
       }
     }
     this.buildPond();
+    this.decor();
     this.onStep(dt => this.glide(dt));
   }
+
+  // ---- round six: the little world round the run (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal, d = this.shell?.d || 6, L = this.layout;
+    // a timber gate over the pond frames the house, wind chimes hanging from its tie beam
+    torii(k, p, { z: -2.9, w: 3.96, h: 2.35, post: 0.06 });
+    for (const s of [-1, 1]) chime(k, p, s * 1.15, 1.88, -2.9);
+    // behind the back board: a tea pavilion, two snowy pines and a wall of ice cliffs that closes the view
+    pavilion(k, p, 0.35, -d - 0.75, 1.35);
+    pine(k, p, -1.5, -d - 0.45, 2.1, 3);
+    pine(k, p, 1.65, -d - 0.5, 1.75, 5);
+    iceCliffs(k, p, { x0: -2.15, x1: 2.15, z: -d - 1.45, h: 2.6, seed: 11, depth: 0.6 });
+    bamboo(k, p, -0.75, -d - 0.5, 5, 2.0, 7);
+    // ice crystals growing out of the snow at the pond's back corners (the gold lip stays the one strong colour)
+    iceCrystal(k, p, -1.55, YP, -5.78, 0.75, 21, true);
+    iceCrystal(k, p, 1.5, YP, -5.8, 0.6, 22);
+    iceCrystal(k, p, 1.88, YP, -3.4, 0.4, 23);
+    // stone lanterns and bamboo by the start, out to the sides (well clear of your hands)
+    for (const s of [-1, 1]) stoneLantern(k, p, s * 1.7, -0.8, 1.15);
+    bamboo(k, p, -1.88, -1.35, 4, 1.7, 9);
+    bamboo(k, p, 1.9, -1.5, 3, 1.5, 13);
+    // a soft glowing ring round the house so it reads from the counter
+    if (!L.pins) k.torus(0.79, 0.008, [this.button.x, YP + 0.003, this.button.z], p.bulb, { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 3, glow: true, ground: false });
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('sparkle', pos, this.pal.bulb2); }
 
   // The frozen pond: one smooth ice slab with snowbanks round it. The house (or the pins) sits out on it.
   buildPond() {
@@ -310,6 +337,13 @@ export default class IceCurl extends Booth {
       { geom: new THREE.CylinderGeometry(0.032, 0.032, 0.004, 16), color: col, pos: [0, SH + 0.001, 0] },
       { geom: new THREE.CylinderGeometry(0.006, 0.007, 0.024, 6), color: p.white, pos: [0.022, SH + 0.012, 0] },
       { geom: new THREE.BoxGeometry(0.07, 0.012, 0.018), color: col, pos: [-0.008, SH + 0.028, 0] },
+      // round six: a dark running band underneath, a polished striking band, a trim ring on the cap, a rounded grip end
+      { geom: new THREE.CylinderGeometry(0.046, 0.046, 0.003, 20, 1, true), color: p.dark, pos: [0, -SH + 0.006, 0] },
+      { geom: new THREE.CylinderGeometry(0.0652, 0.0652, 0.004, 20, 1, true), color: p.white, pos: [0, 0.012, 0] },
+      { geom: new THREE.CylinderGeometry(0.0652, 0.0652, 0.004, 20, 1, true), color: p.white, pos: [0, -0.008, 0] },
+      { geom: new THREE.TorusGeometry(0.032, 0.003, 4, 20), color: p.trim, pos: [0, SH + 0.003, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.0095, 8, 6), color: col, pos: [-0.043, SH + 0.028, 0] },
+      { geom: new THREE.BoxGeometry(0.03, 0.014, 0.02), color: p.dark, pos: [-0.02, SH + 0.028, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'roundcyl', hh: SH - BR, r: SR - BR, br: BR }, { mat: 'stone', mass: SMASS, ccd: true, linDamp: 0, angDamp: 0.6 });
     t.body.setEnabledRotations(false, true, false, true);   // a curling stone stays flat on the ice: it spins, it never tips

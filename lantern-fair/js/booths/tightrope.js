@@ -22,6 +22,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { column, mask, lantern, palazzo, hedge, cypress, topiary, urn, swag, tint, stone, C as Col } from './titandeco.js';
 
 const STAND = 0.35;
 const PZ = STAND - 0.32, PY = 1.03, HX = 0.32, POLE_L = 1.1;      // the pole's hooks: z, height; handle half spread, length
@@ -119,6 +120,11 @@ export default class Tightrope extends Booth {
       { geom: new THREE.SphereGeometry(0.012, 8, 6), color: p.gold, pos: [0.07, 0.37, 0] },
       { geom: new THREE.CylinderGeometry(0.011, 0.011, 0.1, 6), color: p.cloth1, pos: [-0.06, 0.2, -0.02], rot: [0.9, 0, 0.5] },
       { geom: new THREE.CylinderGeometry(0.011, 0.011, 0.1, 6), color: p.cloth1, pos: [0.06, 0.2, -0.02], rot: [0.9, 0, -0.5] },
+      // round six: a ruff, buttons, cuffs and a sash
+      { geom: new THREE.TorusGeometry(0.035, 0.012, 5, 14), color: p.white, pos: [0, 0.255, 0], rot: [Math.PI / 2, 0, 0] },
+      ...[0.18, 0.21, 0.235].map(y => ({ geom: new THREE.SphereGeometry(0.006, 6, 4), color: p.gold, pos: [0, y, 0.045 - (y - 0.18) * 0.2] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.013, 8, 6), color: p.white, pos: [s * 0.085, 0.165, -0.05] })),
+      { geom: new THREE.BoxGeometry(0.012, 0.1, 0.09), color: p.cloth2, pos: [0, 0.2, 0], rot: [0, 0, 0.7] },
     ]);
     const vmat = this.game.material(0, 'vertex');
     this.acro = new THREE.Group(); this.root.add(this.acro);
@@ -129,7 +135,13 @@ export default class Tightrope extends Booth {
     this.miniPole.position.set(0, 0.2, -0.06); this.acro.add(this.miniPole);
     this.pole = new THREE.Mesh(merged([{ geom: new THREE.CylinderGeometry(0.014, 0.014, POLE_L, 10), color: p.wood, rot: [0, 0, Math.PI / 2] },
       ...[-1, 1].flatMap(s => [{ geom: new THREE.CylinderGeometry(0.019, 0.019, 0.13, 10), color: p.cloth1, pos: [s * HX, 0, 0], rot: [0, 0, Math.PI / 2] },
-        { geom: new THREE.SphereGeometry(0.034, 12, 8), color: p.gold, pos: [s * POLE_L / 2, 0, 0] }])]), vmat);
+        { geom: new THREE.SphereGeometry(0.034, 12, 8), color: p.gold, pos: [s * POLE_L / 2, 0, 0] },
+        // round six: gilt collars, a carved finial and a tassel at each end, a band in the middle
+        ...[0.075, -0.075].map(d => ({ geom: new THREE.CylinderGeometry(0.021, 0.021, 0.012, 10), color: p.gold, pos: [s * HX + d, 0, 0], rot: [0, 0, Math.PI / 2] })),
+        { geom: new THREE.ConeGeometry(0.02, 0.05, 10), color: p.gold, pos: [s * (POLE_L / 2 + 0.05), 0, 0], rot: [0, 0, -s * Math.PI / 2] },
+        { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.06, 4), color: p.gold, pos: [s * (POLE_L / 2 - 0.02), -0.05, 0] },
+        { geom: new THREE.ConeGeometry(0.012, 0.04, 6), color: p.cloth1, pos: [s * (POLE_L / 2 - 0.02), -0.09, 0] },
+        { geom: new THREE.CylinderGeometry(0.016, 0.016, 0.06, 10), color: p.trim, pos: [s * 0.12, 0, 0], rot: [0, 0, Math.PI / 2] }])]), vmat);
     this.root.add(this.pole);
     this.pennants = [[-0.13, ZF, YF + 0.5], [0.13, ZN, YN + 0.5]].map(([x, z, y]) => {
       const m = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.2, 3).rotateZ(-Math.PI / 2).translate(0.1, 0, 0).scale(1, 1, 0.25), this.game.material(p.cloth1, 'matte'));
@@ -140,6 +152,43 @@ export default class Tightrope extends Booth {
     this.th = 0; this.om = 0; this.ua = 0; this.tTilt = 0; this.tShift = 0; this.grips = [null, null]; this.clock = -1; this.s = S0; this.fallT = -1;
     this.onStep(dt => this._step(dt));
     this._ropeDraw(0, true);
+    this.decor();
+  }
+
+  // ---- round six: a garden pool in Saturn Gardens. The pool is raised onto the deck (water, kerb, lilies), the far
+  // arch becomes two fluted columns carrying it with a masked keystone, urns and topiary line the pool, and behind the
+  // far post a hedge garden with cypresses closes on a palazzo loggia. The pole's stand gets a gilt foot and cushions.
+  decor() {
+    const k = this.kit, p = this.pal, st = stone(p), midZ = (ZN + ZF) / 2, len = ZN - ZF;
+    // the pool on the deck
+    k.box(1.18, 0.02, len + 0.38, [0, 0.112, midZ], Col(this.game.theme.water || p.accent).multiplyScalar(0.95), { ground: false, shade: 0 });
+    for (const s of [-1, 1]) { k.box(0.07, 0.07, len + 0.52, [s * 0.625, 0.135, midZ], tint(st, s + 1, 0.06), {}); k.box(1.32, 0.07, 0.07, [0, 0.135, midZ + s * (len / 2 + 0.225)], tint(st, s + 4, 0.06), {}); }
+    for (const [x, z, r] of [[-0.45, ZN - 0.25, 0.06], [0.42, ZN - 0.7, 0.07], [-0.4, midZ, 0.05], [0.45, midZ - 0.4, 0.06], [-0.43, ZF + 0.35, 0.07]]) {
+      k.cyl(r, r, 0.006, [x, 0.124, z], tint(Col(p.green).multiplyScalar(0.8), x * 10 + z, 0.15), { seg: 12, ground: false });
+      k.cone(0.02, 0.03, [x + 0.015, 0.14, z], r > 0.06 ? p.pink : p.cream, { seg: 6, ground: false });
+    }
+    // the far arch, rebuilt as a Roman arch on fluted columns
+    const az = ZF - 0.3;
+    for (const sx of [-1, 1]) column(k, p, sx * 0.75, az, 0, 2.2, 0.055, sx + 3);
+    k.torus(0.83, 0.02, [0, 2.2, az], p.gold, { arc: Math.PI, seg: 26, tseg: 4, ground: false });
+    for (let i = 0; i < 11; i++) { const a = (i + 0.5) / 11 * Math.PI; k.box(0.12, 0.07, 0.07, [Math.cos(a) * 0.79, 2.2 + Math.sin(a) * 0.79, az - 0.04], i % 2 ? tint(st, i, 0.06) : tint(Col(p.red).lerp(Col(p.sand), 0.5), i, 0.1), { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    mask(k, p, [0, 3.06, az + 0.02], 0.08);
+    swag(k, p, [-0.7, 2.25, az + 0.06], [0.7, 2.25, az + 0.06], 0.12, p.cloth1, 10);
+    // urns and topiary along the pool
+    for (const sx of [-1, 1]) {
+      urn(k, p, sx * 0.86, 0.1, ZN - 0.45, 0.85, null, sx + 2);
+      topiary(k, p, sx * 0.86, midZ - 0.25, sx + 5);
+      urn(k, p, sx * 0.86, 0.1, ZF + 0.25, 0.85, [p.yellow, p.cream], sx + 8);
+    }
+    // the garden behind: hedges, cypresses, lanterns, and a palazzo loggia at the very back
+    hedge(k, p, -1.2, -0.55, ZF - 0.55, 0.8, 0.3, 1); hedge(k, p, 0.55, 1.2, ZF - 0.55, 0.8, 0.3, 4);
+    for (const sx of [-1, 1]) { cypress(k, p, sx * 0.48, ZF - 0.62, 1.9 + sx * 0.12, sx + 2); cypress(k, p, sx * 1.05, ZF - 0.75, 2.3, sx + 6); }
+    palazzo(k, p, { w: 2.4, z: ZF - 0.85, h: 2.2, arches: 3, seed: 31 });
+    // the pole's stand: a gilt foot ring, a velvet cushion on each hook, a gilt finial under the bar
+    k.torus(0.19, 0.012, [0, 0.03, PZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, tseg: 4 });
+    for (const y of [0.35, 0.7]) k.torus(0.03, 0.008, [0, y, PZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 12, tseg: 4 });
+    for (const sx of [-1, 1]) { k.sphere(0.022, [sx * (HX + 0.09), PY - 0.06, PZ], p.gold, { seg: 8 }); k.box(0.05, 0.012, 0.07, [sx * HX, PY - 0.07, PZ], p.cloth1, {}); }
+    for (const z of [ZN, ZF]) lantern(k, p, [0, (z === ZN ? YN : YF) - 0.06, z + (z === ZN ? 0.06 : -0.06)], 0.7);
   }
   makeItem() {   // the pole's two handle points (invisible): take one to start, like picking up a ball. Nothing is thrown.
     const t = this.kit.thing(new THREE.SphereGeometry(0.01, 4, 3), 0xffffff, [0, PY, PZ], { type: 'ball', r: 0.01 }, { mass: 0.05 });

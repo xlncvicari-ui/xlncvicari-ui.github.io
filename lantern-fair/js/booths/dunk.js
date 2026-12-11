@@ -14,6 +14,7 @@ import { merged } from '../core/kit.js';
 import { Phys } from '../core/phys.js';
 import { velForSpeed, velForTime } from '../core/throw.js';
 import { Booth, botNoise } from './base.js';
+import { boardwalkGate, counterTrim, seaside } from './boardwalk-look.js';
 
 const TZ = -3.75, TANK_R = 0.58, TANK_H = 1.0, FLOOR = 0.1;
 const WATER_Y = FLOOR + TANK_H - 0.12;
@@ -105,6 +106,9 @@ export default class DunkTank extends Booth {
     const bands = [[T.tr, p.red], [T.tr * 0.78, p.white], [T.tr * 0.56, p.red], [T.tr * 0.34, p.white], [T.bull, p.gold]];
     bands.forEach(([r, c], i) => rings.push({ geom: new THREE.CylinderGeometry(r, r, 0.03 + i * 0.002, 28), color: c, rot: [Math.PI / 2, 0, 0] }));
     rings.push({ geom: new THREE.TorusGeometry(T.tr, 0.008, 6, 28), color: p.trim, pos: [0, 0, 0.004] });
+    // round six: a brass back plate with rivets behind the face (nothing on the face you aim at)
+    rings.push({ geom: new THREE.CylinderGeometry(T.tr + 0.012, T.tr + 0.012, 0.012, 28), color: p.gold, pos: [0, 0, -0.022], rot: [Math.PI / 2, 0, 0] });
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; rings.push({ geom: new THREE.SphereGeometry(0.006, 5, 4), color: p.trim, pos: [Math.cos(a) * (T.tr + 0.004), Math.sin(a) * (T.tr + 0.004), -0.03] }); }
     if (L.sway) rings.push({ geom: new THREE.CylinderGeometry(0.006, 0.006, arm - T.tr, 5), color: p.cream, pos: [0, T.tr + (arm - T.tr) / 2, -0.02] });
     else rings.push({ geom: new THREE.BoxGeometry(0.02, 0.12, 0.02), color: p.metal, pos: [0, T.tr + 0.06, -0.02] });
     this.target = this.kit.thing(merged(rings), mat, L.target, [{ type: 'cyl', r: T.tr, hh: 0.016, quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }],
@@ -120,7 +124,36 @@ export default class DunkTank extends Booth {
     this.clk = 0;              // the sway's clock
     this.tc = new V3(...L.target);
     this._pose(0, 0, 0, 0);
+    this.dress(side);
     this.onStep(dt => this._step(dt));
+  }
+
+  // Round six (2026-12-11): the look. A carved gate and a lifeguard-tower beach diorama behind the back wall
+  // (boardwalk-look.js), rivets on the tank's hoops, a ladder up the tank's far side, a life ring and a little bulb
+  // marquee on the frame's beam, and a towel and pail on the mat. Visual only: no colliders.
+  dress(side) {
+    const k = this.kit, p = this.pal, TX = this.TX;
+    boardwalkGate(this, { gull: side > 0 ? -1 : 1 });
+    counterTrim(this);
+    seaside(this, { kind: 'tower', sun: -side, boats: 1 });
+    for (const h of [0.15, 0.55, TANK_H - 0.06]) for (let i = 0; i < 16; i++) {
+      const a = (i + 0.25) / 16 * Math.PI * 2;
+      k.sphere(0.01, [TX + Math.cos(a) * (TANK_R + 0.045), FLOOR + h, TZ + Math.sin(a) * (TANK_R + 0.045)], p.dark, { seg: 4 });
+    }
+    // a ladder on the tank's far side (away from the target)
+    const lx = TX - side * (TANK_R + 0.1), lz = TZ - 0.1;
+    for (const t of [-1, 1]) k.box(0.03, TANK_H + 0.35, 0.03, [lx, FLOOR + (TANK_H + 0.35) / 2, lz + t * 0.14], p.white, { rot: [0, 0, side * 0.12] });
+    for (let i = 0; i < 5; i++) { const y = FLOOR + 0.18 + i * 0.24; k.cyl(0.012, 0.012, 0.28, [lx + side * 0.12 * (y - FLOOR - (TANK_H + 0.35) / 2), y, lz], p.wood, { rot: [Math.PI / 2, 0, 0], seg: 6 }); }
+    // the beam's marquee: a trim board with bulbs, and a life ring hung on the post
+    k.box(0.9, 0.12, 0.03, [TX, 2.25, HINGE_Z - 0.065], p.trim, { ground: false });
+    for (let i = 0; i < 7; i++) k.sphere(0.018, [TX - 0.36 + i * 0.12, 2.25, HINGE_Z - 0.045], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    const rx = TX - side * 0.42, ry = 1.25, rz = HINGE_Z - 0.06;
+    for (let q = 0; q < 4; q++) k.torus(0.13, 0.035, [rx, ry, rz], q % 2 ? p.white : p.red, { arc: Math.PI / 2, rot: [0, 0, q * Math.PI / 2 + Math.PI / 4], seg: 6, tseg: 6, ground: false });
+    // on the mat at the far side: a folded striped towel and a pail
+    const mx = -side * 1.1;
+    k.stripes(0.36, 0.03, 0.24, 4, [mx, 0.145, -2.3], [p.cloth1, p.cloth2]);
+    k.cyl(0.08, 0.06, 0.13, [mx, 0.195, -2.65], p.yellow, { seg: 12 });
+    k.torus(0.08, 0.005, [mx, 0.27, -2.65], p.metal, { arc: Math.PI, seg: 10, tseg: 3 });
   }
 
   _beam(a, b, r, color) {

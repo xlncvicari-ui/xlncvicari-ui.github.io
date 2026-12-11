@@ -14,6 +14,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { ZenDecor } from './zen-decor.js';
 
 const STAND = 0.35;
 const SY = 0.8, TZ = STAND - 0.6, BW = 0.92, BD = 0.5;      // sand top, box centre z, width, depth
@@ -47,6 +48,7 @@ export default class SandRake extends Booth {
     this.inv = this.root.matrixWorld.clone().invert();
     this.rootQ = this.kit.quatWorld([0, 0, 0]);
     const sand = p.sand ?? p.cream, stone = p.stone ?? p.metal, dark = (c, f = 0.85) => new THREE.Color(c).multiplyScalar(f).getHex();
+    const zd = new ZenDecor(this, 4301 + this.variant);
     // ---- the garden box: a frame of pale wood on legs, the sand, a faint pattern of old raking at the edges
     k.cyl(1.1, 1.13, 0.03, [0, 0.115, TZ + 0.1], sand, { seg: 40, ground: false });
     k.box(BW + 0.08, SY - 0.03, BD + 0.08, [0, (SY - 0.03) / 2 + 0.13, TZ], p.wood, { collide: true, mat: 'wood' });
@@ -72,11 +74,11 @@ export default class SandRake extends Booth {
     k.torus(0.028, 0.003, [s0.x, SY + 0.002, s0.z], p.teal, { rot: [Math.PI / 2, 0, 0], seg: 20, tseg: 3, glow: true });
     if (!L.ring) k.torus(0.028, 0.003, [s1.x, SY + 0.002, s1.z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, tseg: 3, glow: true });
     // ---- a stone lantern and a small bamboo rake stand at the front middle
-    k.box(0.16, 0.05, 0.16, [0.85, 0.15, TZ - 0.15], stone, {});
-    k.cyl(0.03, 0.04, 0.4, [0.85, 0.37, TZ - 0.15], stone, { seg: 8 });
-    k.box(0.17, 0.12, 0.17, [0.85, 0.63, TZ - 0.15], stone, {});
-    k.box(0.11, 0.07, 0.11, [0.85, 0.63, TZ - 0.15], p.bulb, { glow: true });
-    k.cone(0.15, 0.1, [0.85, 0.74, TZ - 0.15], stone, { seg: 4, rot: [0, Math.PI / 4, 0] });
+    zd.toro(0.85, TZ - 0.15, 0.85);
+    // ---- round six: the zen garden behind (gate, raked sand, bamboo, the Jupiter window), trim on the box front
+    zd.zenBack({ toro: [-0.78, -1.75, 1.0], crystals: [[0.82, -1.42, 1], [-0.5, -1.98, 0.8]] });
+    zd.trim({ y: SY - 0.035, z: TZ + BD / 2 + 0.045, x0: -0.48, x1: 0.48 });
+    zd.stepStones([[-0.6, 0.3, 0.12], [0.55, 0.25, 0.1], [0.98, 0.0, 0.09]]);
     for (const s of [-1, 1]) k.box(0.02, 0.06, 0.02, [s * 0.06, SY + 0.06, TZ + BD / 2 + 0.03], dark(p.wood), {});
 
     // ---- grooves: one instanced strip of five thin furrows, laid along the rake's path
@@ -103,6 +105,11 @@ export default class SandRake extends Booth {
       { geom: new THREE.CylinderGeometry(0.011, 0.012, len + 0.08, 8), color: p.wood, pos: HEAD.clone().multiplyScalar(0.5 - 0.04 / len).toArray(), rot: [e.x, e.y, e.z] },
       { geom: new THREE.CylinderGeometry(0.015, 0.015, 0.09, 10), color: p.cloth1, pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.BoxGeometry(HW + 0.02, 0.022, 0.02), color: p.wood, pos: [HEAD.x, HEAD.y + 0.022, HEAD.z] },
+      // round six: bamboo nodes on the handle, a rope binding where it meets the head, end caps on the head bar
+      ...[0.25, 0.5, 0.75].map(f => ({ geom: new THREE.CylinderGeometry(0.0135, 0.0135, 0.006, 8), color: new THREE.Color(p.wood).multiplyScalar(0.78).getHex(), pos: HEAD.clone().multiplyScalar(f).toArray(), rot: [e.x, e.y, e.z] })),
+      ...[0, 1, 2].map(j => ({ geom: new THREE.CylinderGeometry(0.0145, 0.0145, 0.006, 8), color: p.cream, pos: HEAD.clone().multiplyScalar(0.9 - j * 0.03).add(new V3(0, 0.02, 0)).toArray(), rot: [e.x, e.y, e.z] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.01, 0.026, 0.024), color: p.trim, pos: [HEAD.x + s * (HW / 2 + 0.015), HEAD.y + 0.022, HEAD.z] })),
+      { geom: new THREE.BoxGeometry(HW + 0.03, 0.005, 0.022), color: p.trim, pos: [HEAD.x, HEAD.y + 0.035, HEAD.z] },
     ];
     for (let i = 0; i < 5; i++) parts.push({ geom: new THREE.CylinderGeometry(0.003, 0.004, 0.03, 5), color: new THREE.Color(p.wood).multiplyScalar(0.8).getHex(), pos: [HEAD.x + (i - 2) * (HW / 4.4), HEAD.y - 0.004, HEAD.z] });
     const t = this.kit.thing(merged(parts), this.game.material(0, 'vertex'), [0, SY + 0.1, TZ + BD / 2 + 0.03], [{ type: 'capsule', r: 0.013, hh: len / 2, pos: HEAD.clone().multiplyScalar(0.5), quat: new Q().setFromUnitVectors(new V3(0, 1, 0), handleDir) }], { mat: 'wood', mass: 0.15 });
@@ -200,7 +207,7 @@ export default class SandRake extends Booth {
     if (this.ended) return;
     this.ended = true;
     const { pts, tight } = this._score(), at = this.kit.toWorld([0, SY + 0.35, TZ]);
-    if (pts > 0) this.award(pts, '', at);
+    if (pts > 0) { this.award(pts, '', at); this.game.fx?.burst?.('sparkle', at, this.pal.bulb2, 0.5); }
     this.detail = `${Math.round(100 * this.covered / BINS)}% of the line raked, ${Math.round(100 * tight / BINS)}% perfect`;
     if (tight === BINS) {
       this.makeAce(at);

@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { palazzi, lagoon, archGate, lantern, mix, tint, gild } from './titan-deco.js';
 
 const STAND = 0.35;
 const PR = 0.12;                                  // plate radius
@@ -86,7 +87,51 @@ export default class SpinningPlates extends Booth {
     this.bar.position.set(0, 0.54, STAND - 1.47);
     this.root.add(this.bar);
     this.prevHand = [null, null];
+    this.dress();
   }
+
+  // round six: a street juggler's pitch in the piazza. Garlands swag between the lamp posts, gilt bands on the posts,
+  // an arch with palazzi and a lagoon behind, the juggler's open trunk with spare plates, a hat for coins, candle ends
+  // on the clock beam and a mosaic ring on the stage
+  dress() {
+    const k = this.kit, p = this.pal, cz = STAND - 0.45;
+    palazzi(k, p, { x0: -1.35, x1: 1.35, z: -2.2, hMin: 2.2, hMax: 2.9, seed: 21, tower: 1.0 });
+    lagoon(k, p, this.game, { x0: -1.3, x1: 1.3, z0: -1.78, z1: -2.2 });
+    archGate(k, p, { w: 1.7, z: -1.6, h: 2.0, rise: 0.34, drapes: false, lanterns: false });
+    const posts = [];
+    for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * 2.4; posts.push([Math.sin(a) * 1.25, cz - Math.cos(a) * 1.25]); }
+    posts.forEach(([x, z], i) => {
+      for (const y of [0.5, 1.2]) k.cyl(0.04, 0.04, 0.03, [x, y, z], p.gold, { seg: 8, ground: false });
+      k.cyl(0.06, 0.08, 0.06, [x, 0.17, z], tint(p.metal, i), { seg: 10 });
+      k.cyl(0.08, 0.05, 0.03, [x, 1.91, z], p.gold, { seg: 10, ground: false });
+      k.cone(0.08, 0.08, [x, 2.12, z], p.trim, { seg: 8, ground: false });
+      if (i < 6) {
+        // a velvet garland swagged to the next post, with a little pennant hanging from its low point
+        const [x2, z2] = posts[i + 1], mx = (x + x2) / 2, mz = (z + z2) / 2, L = Math.hypot(x2 - x, z2 - z), ry = -Math.atan2(z2 - z, x2 - x);
+        k.torus(L / 2, 0.012, [mx, 1.86, mz], i % 2 ? p.cloth1 : p.cloth2, { arc: Math.PI, rot: [0, ry, Math.PI], scale: [1, 0.45, 1], seg: 14, tseg: 4, ground: false });
+        k.cone(0.045, 0.1, [mx, 1.7, mz], i % 2 ? p.cloth2 : p.cloth1, { rot: [Math.PI, ry, 0], seg: 3, scale: [1, 1, 0.15], ground: false });
+      }
+    });
+    // the juggler's trunk, lid open, with a stack of spare plates; a velvet hat upturned for coins
+    const tx = -0.62, tz = -1.55;
+    k.box(0.5, 0.28, 0.3, [tx, 0.24, tz], p.wood, {});
+    for (const dx of [-0.2, 0.2]) k.box(0.03, 0.29, 0.31, [tx + dx, 0.24, tz], p.gold, { ground: false });
+    k.box(0.5, 0.3, 0.03, [tx, 0.52, tz - 0.17], tint(p.wood, 3), { rot: [-0.25, 0, 0], ground: false });
+    k.box(0.44, 0.24, 0.01, [tx, 0.52, tz - 0.15], p.trim, { rot: [-0.25, 0, 0], ground: false });
+    for (let i = 0; i < 6; i++) k.cyl(0.12, 0.1, 0.012, [tx - 0.08, 0.39 + i * 0.014, tz + 0.02], [p.blue, p.cream, p.cloth1, p.teal, p.cream, p.yellow][i], { seg: 18, ground: false });
+    for (let i = 0; i < 3; i++) k.cyl(0.012, 0.012, 0.5, [tx + 0.12 + i * 0.03, 0.42, tz + 0.04], i % 2 ? p.trim : p.cloth1, { rot: [0.2, 0, 0.9 + i * 0.1], seg: 5, ground: false });
+    const hx = 0.6, hz = -1.5;
+    k.cyl(0.14, 0.14, 0.012, [hx, 0.11, hz], p.purple, { seg: 18, ground: false });
+    k.cyl(0.09, 0.08, 0.1, [hx, 0.16, hz], p.purple, { seg: 16, open: true, ground: false });
+    k.torus(0.088, 0.008, [hx, 0.2, hz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 16, tseg: 3, ground: false });
+    for (let i = 0; i < 5; i++) k.cyl(0.012, 0.012, 0.003, [hx + ((i * 0.618) % 1 - 0.5) * 0.08, 0.13 + i * 0.004, hz + ((i * 0.377) % 1 - 0.5) * 0.08], p.gold, { seg: 8, ground: false });
+    // candle ends on the clock beam
+    for (const s of [-1, 1]) { k.cyl(0.035, 0.03, 0.02, [s * 0.47, 0.535, STAND - 1.5], p.gold, { seg: 8, ground: false }); k.cyl(0.012, 0.012, 0.08, [s * 0.47, 0.585, STAND - 1.5], p.cream, { seg: 6, ground: false }); k.cone(0.009, 0.025, [s * 0.47, 0.64, STAND - 1.5], p.bulb2, { glow: true, seg: 5, ground: false }); }
+    // a mosaic ring on the stage
+    for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; k.box(0.09, 0.004, 0.05, [Math.sin(a) * 1.08, 0.142, cz + Math.cos(a) * 1.08], i % 2 ? p.cloth1 : (i % 4 ? p.teal : p.gold), { rot: [0, a, 0], ground: false }); }
+    for (const s of [-1, 1]) lantern(k, p, [s * 1.2, 0.14, STAND - 0.05], 1.4);
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.5); }
   // a shallow plate: white glaze, a coloured band, three gold arrows round the rim showing which way it spins
   _plateGeo(i) {
     const p = this.pal, band = [p.accent, p.cloth1, p.teal, p.purple, p.red, p.blue][i % 6];

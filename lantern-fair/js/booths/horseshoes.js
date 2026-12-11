@@ -96,6 +96,88 @@ export default class Horseshoes extends Booth {
     for (const s of [-1, 1]) k.box(0.05, 0.25, front - bz, [s * 0.83, G0 + 0.125, (front + bz) / 2], p.trim, { collide: true, mat: 'wood' });
     // a foul-line board in front of you
     k.box(1.0, 0.025, 0.06, [0, 0.07, -0.42], p.red);
+    this.buildRanch(bz, front);
+  }
+
+  // ---- round six (looks only, no colliders): a seaside ranch behind the backstop, a carved ranch gate over the pitch,
+  // rope rails along the lane, and a lucky gold shoe on the gate
+  buildRanch(bz, front) {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const z0 = bz - 0.45;
+    // dunes with beach grass, then a strip of sea and a far breakwater
+    for (const [x, z, r] of [[-1.0, z0 - 0.3, 0.45], [1.0, z0 - 0.2, 0.42], [-0.4, z0 - 1.5, 0.6], [0.6, z0 - 1.3, 0.55], [-0.95, z0 - 1.6, 0.4]])
+      k.sphere(r, [x, G0 - 0.02, z], tint(p.sand, x * 10), { scale: [1.5, 0.3, 1], seg: 14, shade: 0.08 });
+    for (let i = 0; i < 26; i++) {
+      const x = -1.4 + (i * 0.73) % 2.8, z = z0 - 0.2 - ((i * 0.41) % 1.6), h = 0.18 + (i % 4) * 0.05;
+      if (Math.abs(x) < 0.95 && z > z0 - 0.9) continue;
+      k.cone(0.012, h, [x, G0 + 0.12 + h / 2, z], tint(p.green, i), { rot: [((i % 3) - 1) * 0.25, 0, ((i % 5) - 2) * 0.12], seg: 4 });
+    }
+    k.box(2.9, 0.02, 1.6, [0, G0 - 0.04, z0 - 2.9], p.blue, { ground: false, shade: 0 });
+    for (let i = 0; i < 5; i++) k.box(0.3 + (i % 3) * 0.08, 0.012, 0.03, [-1.15 + i * 0.58, G0 - 0.02, z0 - 2.4 - (i % 3) * 0.35], p.white, { ground: false });
+    for (let i = 0; i < 6; i++) k.sphere(0.14 + (i % 3) * 0.04, [-1.3 + i * 0.52, G0 + 0.02, z0 - 3.6], tint(p.stone, i), { scale: [1.3, 0.7, 1], seg: 8 });
+    // the barn: board-and-batten front, white trim, X-braced doors, a hay loft with a lantern, a gable roof
+    const bw = 2.1, bh = 1.45, bzz = z0 - 0.15;
+    for (let i = 0; i < 12; i++) k.box(bw / 12 * 0.98, bh, 0.06, [-bw / 2 + bw / 12 * (i + 0.5), G0 + bh / 2, bzz], tint(p.red, i), { shade: 0.15 });
+    for (let i = 1; i < 12; i++) k.box(0.02, bh, 0.02, [-bw / 2 + bw / 12 * i, G0 + bh / 2, bzz + 0.04], C(p.red).multiplyScalar(0.75));
+    for (const s of [-1, 1]) k.box(0.07, bh + 0.04, 0.05, [s * bw / 2, G0 + bh / 2, bzz + 0.04], p.white);
+    k.box(bw + 0.1, 0.07, 0.06, [0, G0 + bh, bzz + 0.04], p.white);
+    for (const s of [-1, 1]) {
+      const dx = s * 0.33;
+      k.box(0.62, 0.05, 0.03, [dx, G0 + 1.1, bzz + 0.05], p.white);
+      k.box(0.05, 1.1, 0.03, [s * 0.64, G0 + 0.55, bzz + 0.05], p.white);
+      k.box(0.05, 1.15, 0.025, [dx, G0 + 0.55, bzz + 0.06], p.white, { rot: [0, 0, s * 0.52] });
+    }
+    // gable in stepped boards, two shingled roof planes, a loft door with a glowing lantern, a horseshoe weathervane
+    for (let j = 0; j < 5; j++) { const w = (bw - 0.1) * (1 - j / 5); k.box(w, 0.12, 0.05, [0, G0 + bh + 0.06 + j * 0.12, bzz], tint(p.red, j + 3)); }
+    for (const s of [-1, 1]) for (let j = 0; j < 4; j++)
+      k.box(1.24, 0.03, 0.12, [s * 0.52, G0 + bh + 0.32, bzz - 0.06 - j * 0.11], tint(p.dark, j + (s > 0 ? 4 : 0)), { rot: [0, 0, -s * 0.52], ground: false });
+    k.box(0.36, 0.3, 0.03, [0, G0 + bh + 0.2, bzz + 0.03], C(p.dark).multiplyScalar(0.8));
+    k.box(0.4, 0.04, 0.035, [0, G0 + bh + 0.04, bzz + 0.045], p.white);
+    k.cyl(0.035, 0.04, 0.08, [0, G0 + bh + 0.2, bzz + 0.08], p.bulb, { glow: true, seg: 8 });
+    k.cone(0.045, 0.04, [0, G0 + bh + 0.26, bzz + 0.08], p.dark, { seg: 8 });
+    const top = G0 + bh + 0.62;
+    k.cyl(0.008, 0.008, 0.36, [0, top + 0.18, bzz - 0.2], p.dark, { seg: 5 });
+    k.torus(0.045, 0.009, [0, top + 0.36, bzz - 0.2], p.gold, { arc: Math.PI * 1.45, rot: [0, 0, Math.PI * 0.775], seg: 12 });
+    k.box(0.22, 0.012, 0.012, [0, top + 0.27, bzz - 0.2], p.dark);
+    k.cone(0.02, 0.05, [0.12, top + 0.27, bzz - 0.2], p.dark, { rot: [0, 0, -Math.PI / 2], seg: 4 });
+    // hay bales with twine, a wagon wheel
+    for (const [x, y, z, r] of [[-1.35, 0, z0 + 0.05, 0.1], [-1.05, 0, z0 + 0.12, -0.15], [-1.22, 0.3, z0 + 0.08, 0.05], [1.35, 0, z0 + 0.1, 0.2]]) {
+      k.box(0.42, 0.3, 0.3, [x, G0 + 0.15 + y, z], tint(p.yellow, x * 10 + y * 7), { rot: [0, r, 0] });
+      for (const s of [-1, 1]) k.box(0.012, 0.31, 0.31, [x + s * 0.11 * Math.cos(r), G0 + 0.15 + y, z - s * 0.11 * Math.sin(r)], p.wood, { rot: [0, r, 0] });
+    }
+    const wx = 1.1, wz = z0 + 0.3, wy = G0 + 0.36;
+    k.torus(0.33, 0.025, [wx, wy, wz], p.wood, { rot: [0, 0.35, 0.12], seg: 24, tseg: 6 });
+    for (let i = 0; i < 6; i++) k.box(0.62, 0.018, 0.018, [wx, wy, wz], p.wood, { rot: [0, 0.35, i * Math.PI / 6] });
+    k.cyl(0.05, 0.05, 0.08, [wx, wy, wz], p.metal, { rot: [Math.PI / 2, 0, 0.35], seg: 10 });
+    // ---- the ranch gate over the pitch: carved posts with brass bands, a rope-wrapped beam, a striped sign with bulbs
+    const gz = Math.min(-1.7, front + 0.2), gh = 2.45, gx = 1.02;
+    for (const s of [-1, 1]) {
+      k.cyl(0.07, 0.085, gh, [s * gx, gh / 2, gz], tint(p.wood, s + 3), { seg: 8 });
+      for (const y of [0.35, 1.2, 2.0]) k.cyl(0.09, 0.09, 0.035, [s * gx, y, gz], p.gold, { seg: 8 });
+      k.cyl(0.1, 0.1, 0.06, [s * gx, gh + 0.03, gz], p.trim, { seg: 8 });
+      k.sphere(0.075, [s * gx, gh + 0.12, gz], p.cloth1, { seg: 10 });
+      k.sphere(0.022, [s * gx, gh + 0.21, gz], p.gold, { seg: 6 });
+      k.box(0.05, 0.42, 0.05, [s * (gx - 0.15), gh - 0.32, gz], p.wood, { rot: [0, 0, s * 0.78] });
+    }
+    k.box(2 * gx + 0.36, 0.12, 0.12, [0, gh - 0.1, gz], p.wood);
+    for (const s of [-1, 1]) k.box(0.06, 0.14, 0.13, [s * (gx + 0.18), gh - 0.1, gz], p.trim);
+    for (let i = 0; i < 22; i++) k.torus(0.07, 0.009, [-gx + 0.1 + i * (2 * gx - 0.2) / 21, gh - 0.1, gz], C(p.cream).multiplyScalar(0.88 + (i % 2) * 0.06), { rot: [0, Math.PI / 2, 0.3], seg: 10, tseg: 4, ground: false });
+    const sy = gh - 0.42;
+    for (const s of [-1, 1]) k.box(0.01, 0.2, 0.01, [s * 0.5, gh - 0.24, gz + 0.02], p.dark);
+    k.box(1.14, 0.3, 0.04, [0, sy, gz + 0.02], p.trim);
+    k.stripes(1.04, 0.22, 0.012, 9, [0, sy, gz + 0.045], [p.cloth2, p.cloth1]);
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) k.sphere(0.016, [-0.52 + i * 0.13, sy + s * 0.15, gz + 0.05], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    // the lucky shoe on top of the beam, heels up, with nail holes
+    k.torus(0.1, 0.022, [0, gh + 0.2, gz], p.gold, { arc: Math.PI * 1.45, rot: [0, 0, Math.PI * 0.775], seg: 20, tseg: 6 });
+    for (let i = 0; i < 6; i++) { const a = Math.PI * 0.875 + (i + 0.5) * Math.PI * 1.25 / 6; k.sphere(0.008, [Math.cos(a) * 0.1, gh + 0.2 + Math.sin(a) * 0.1, gz + 0.02], p.dark, { seg: 4, ground: false }); }
+    // ---- rope rails along the lane: brass-capped posts outside the side boards, rope swags between
+    const z1 = front - 0.2, z2 = bz + 0.2, n = Math.max(3, Math.round((z1 - z2) / 1.1)), L = (z1 - z2) / n;
+    for (const s of [-1, 1]) for (let i = 0; i <= n; i++) {
+      const z = z1 - L * i;
+      k.cyl(0.025, 0.03, 0.5, [s * 0.97, G0 + 0.25, z], tint(p.post, i), { seg: 6 });
+      k.sphere(0.034, [s * 0.97, G0 + 0.52, z], p.gold, { seg: 8 });
+      if (i < n) k.torus(L / 2, 0.009, [s * 0.97, G0 + 0.5, z - L / 2], p.cream, { rot: [0, Math.PI / 2, Math.PI], arc: Math.PI, seg: 12, tseg: 4, scale: [1, 0.2, 1], ground: false });
+    }
   }
 
   makeItem(i) {
@@ -110,6 +192,11 @@ export default class Horseshoes extends Booth {
       { geom: new THREE.SphereGeometry(TUBE * 1.15, 8, 6), color: col, pos: shoePt(-ARC).toArray() },
       { geom: new THREE.SphereGeometry(TUBE * 1.15, 8, 6), color: col, pos: shoePt(ARC).toArray() },
       { geom: new THREE.BoxGeometry(0.02, 0.006, 0.008), color: p.dark, pos: [0, -TUBE * 0.9, RC] },
+      // round six: heel calks, a fullered groove with nail holes on top, a brass maker's stamp at the toe
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.012, 0.007, 0.012), color: p.dark, pos: shoePt(s * ARC * 0.97).add(new V3(0, -TUBE * 0.9, 0)).toArray() })),
+      ...[-1, 1].map(s => ({ geom: new THREE.TorusGeometry(RC, TUBE * 0.28, 3, 14, ARC * 0.75), color: p.dark, pos: [0, TUBE * 0.82, 0], rot: [-Math.PI / 2, 0, (s > 0 ? ARC * 0.2 : -ARC * 0.95) - Math.PI / 2] })),
+      ...[-0.75, -0.55, -0.35, 0.35, 0.55, 0.75].map(f => ({ geom: new THREE.BoxGeometry(0.004, 0.004, 0.004), color: p.white, pos: shoePt(f * ARC).add(new V3(0, TUBE * 0.95, 0)).toArray() })),
+      { geom: new THREE.BoxGeometry(0.016, 0.003, 0.006), color: p.gold, pos: [0, TUBE * 0.95, RC] },
     ]);
     // colliders: capsules along the bend (like the ring), so it really wraps a stake
     const shapes = [];

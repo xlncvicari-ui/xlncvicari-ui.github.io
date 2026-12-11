@@ -26,6 +26,7 @@ import { merged, Kit } from '../core/kit.js';
 import { GROUP_HELD, GROUP_ITEM } from '../core/phys.js';
 import { Booth } from './base.js';
 import { assist } from '../core/throw.js';
+import * as TD from './titan-canal-deco.js';
 
 const V_BOLT = 30, DRAG = 0.004, G = 9.81;                 // m/s, air drag (1/m), gravity
 const BOLT_HL = 0.13, BOLT_R = 0.01, BOLT_M = 0.03;        // half length, shaft radius (collider), mass (kg)
@@ -150,6 +151,29 @@ export default class CarnevaleCrossbow extends Booth {
     }
     // a little curtain on the counter
     k.stripes(3.2, 0.12, 0.012, 12, [0, 0.9, -0.44], [p.gold, p.cloth1]);
+    this.buildDecor();
+  }
+
+  // ---- round six: the gallery as a Venetian loggia. An arched gate with a mask over the counter, palazzi and Saturn
+  // rising behind the wall, gilt capitals, rosettes and a balustrade on the wall, gilt trim on the counter, lanterns on
+  // the poles. Static, no colliders. (No extra masks in the scenery: masks are the targets.)
+  buildDecor() {
+    const k = this.kit, p = this.pal, T = TD.tones(p), z = this.L.wall;
+    TD.gate(k, p, { w: 3.1, z: -1.02, h: 2.4, style: 'arch', crest: 'saturn', r: 0.07, seed: 51 });
+    TD.palazzi(k, p, { x0: -1.75, x1: 1.75, z: z - 0.08, h: [2.9, 3.7], seed: 52, lit: 0.45 });
+    TD.saturnSky(k, p, [-0.7, 4.5, z - 0.8], 0.42);
+    TD.giltTrim(k, p, -1.55, 1.55, 0.765, -0.442, { step: 0.31, h: 0.07 });
+    // the wall: gilt capitals on its pilasters, rosettes between the arches, a balustrade on the cornice
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+      const x = -1.2 + i * 0.8 + s * 0.235;
+      k.box(0.07, 0.04, 0.06, [x, 1.715, z + 0.07], p.gold, { ground: false });
+      k.box(0.07, 0.05, 0.06, [x, 0.72, z + 0.07], T.istria, { ground: false });
+    }
+    for (const x of [-0.8, 0.8]) TD.saturn(k, p, [x, 1.98, z + 0.06], 0.07, { glow: false });   // none in the middle: the gold mask sways there
+    for (let i = 0; i < 19; i++) k.cyl(0.014, 0.018, 0.17, [-1.6 + i * 3.2 / 18, 2.335, z + 0.05], T.istria, { seg: 6, ground: false });
+    k.box(3.3, 0.035, 0.1, [0, 2.435, z + 0.05], T.istria, { ground: false });
+    // lanterns on the two striped poles
+    for (const s of [-1, 1]) TD.bracketLantern(k, p, s * 1.5, 1.1, z + 0.2, -s, 1.0);
   }
 
   buildGondola(C) {
@@ -283,6 +307,14 @@ export default class CarnevaleCrossbow extends Booth {
       { geom: new THREE.TorusGeometry(0.02, 0.004, 4, 12, Math.PI), color: p.gold, pos: [0, -0.003, -0.03], rot: [0, Math.PI / 2, Math.PI] },
       { geom: new THREE.BoxGeometry(0.008, 0.026, 0.01), color: p.dark, pos: [0, 0.0, -0.032], rot: [0.3, 0, 0] },
       { geom: new THREE.CylinderGeometry(0.018, 0.018, 0.01, 12), color: p.gold, pos: [0.026, 0.035, 0.02], rot: [0, 0, Math.PI / 2] },
+      // round six (visual only): gilt scrolls on both sides of the stock, a velvet cheek pad, a gold butt plate, a Saturn
+      // badge on the prod and studs along the rail
+      ...[-1, 1].flatMap(s => [0.14, 0.2, 0.26].map((z, i) => ({ geom: new THREE.TorusGeometry(0.014, 0.0025, 4, 12, Math.PI * 1.5), color: p.gold, pos: [s * 0.0185, 0.01, z], rot: [0, s * Math.PI / 2, i * 1.3] }))),
+      { geom: new THREE.BoxGeometry(0.042, 0.03, 0.08), color: p.cloth1, pos: [0, 0.058, 0.2] },
+      { geom: new THREE.BoxGeometry(0.04, 0.08, 0.008), color: p.gold, pos: [0, 0.01, 0.272] },
+      { geom: new THREE.CylinderGeometry(0.014, 0.014, 0.006, 12), color: p.gold, pos: [0, 0.035, -0.306], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(0.021, 0.0025, 3, 14), color: p.gold, pos: [0, 0.035, -0.308], rot: [0.3, 0, -0.35] },
+      ...[0, 1, 2, 3].flatMap(i => [-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.004, 6, 4), color: p.gold, pos: [s * 0.0205, 0.045, -0.24 + i * 0.09] }))),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.4, 1.2, 0.5], [
       { type: 'box', hx: 0.018, hy: 0.05, hz: 0.022, pos: new V3(0, -0.035, 0.016) },

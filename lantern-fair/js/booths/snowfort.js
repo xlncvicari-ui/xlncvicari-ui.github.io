@@ -14,6 +14,7 @@
 // ice four times with a sprite riding it: lead it), Igloo Windows (two igloos; sprites peek out of round windows).
 import { THREE, V3, Q, clamp, rng } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import { ZenDecor } from './zen-decor.js';
 import { Booth, botNoise } from './base.js';
 import { velForTime } from '../core/throw.js';
 
@@ -112,6 +113,15 @@ export default class SnowballFort extends Booth {
       k.cyl(0.085, 0.085, 0.02, [x, 1.68, z], p.trim, { seg: 12 });
     }
 
+    // ---- round six: a timber gate over the field, a tall snowy bamboo fence with the Jupiter window closing the back,
+    // bamboo groves and a snow-capped stone lantern, a straw rope with paper zigzags along the counter
+    const zd = new ZenDecor(this, 4601 + this.variant);
+    zd.gate({ z: -1.15, x: 1.86, h: 2.4 });
+    zd.trim({ y: 0.9, z: -0.44, x0: -1.95, x1: 1.95, apron: false });
+    zd.fence({ z: -5.3, x0: -1.98, x1: 1.98, h: 2.0, my: 1.5, mr: 0.5, snowTop: true });
+    for (const s of [-1, 1]) zd.bamboo(s * 1.78, -5.05, { n: 4, h: 2.9 });
+    zd.toro(-1.45, -4.75, 1.0, true);
+    zd.crystals(1.35, -4.75, 1.1);
     // ---- the sprites' hiding places: snow forts and igloos; each gives spots (down and up positions, booth-local)
     this.spots = [];
     for (const F of L.forts || []) this._fort(F);

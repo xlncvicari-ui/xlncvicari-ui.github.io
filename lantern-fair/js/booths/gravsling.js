@@ -20,6 +20,7 @@
 import { THREE, RAPIER, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { GROUP_HELD, GROUP_STATIC, MATERIALS } from '../core/phys.js';
+import * as Deco from './mars-deco.js';
 import { Booth, botNoise } from './base.js';
 
 const G = 9.81, LIFT = 0.62;
@@ -102,6 +103,11 @@ export default class GravityWell extends Booth {
       const y = this.Hr(w.x, w.z);
       k.sphere(w.rb * 0.95, [w.x, y + w.rb * 0.75, w.z + CZ], p.red, { seg: 20, collide: true, mat: 'stone' });
       k.torus(w.rb * 1.35, 0.006, [w.x, y + w.rb * 0.8, w.z + CZ], p.teal, { rot: [Math.PI / 2 - 0.35, 0, 0.2], seg: 28 });
+      // round six: a gold outer ring, darker bands and craters on the planet, a glowing pole cap
+      k.torus(w.rb * 1.5, 0.003, [w.x, y + w.rb * 0.8, w.z + CZ], p.gold, { rot: [Math.PI / 2 - 0.35, 0, 0.2], seg: 28, tseg: 4, ground: false });
+      for (const [b, sc] of [[0.25, 0.97], [-0.2, 0.98]]) k.cyl(w.rb * 0.95 * Math.cos(Math.asin(b)) * sc + 0.002, w.rb * 0.95 * Math.cos(Math.asin(b)) * sc + 0.002, w.rb * 0.1, [w.x, y + w.rb * 0.75 + b * w.rb * 0.95, w.z + CZ], p.stone, { seg: 20, ground: false });
+      for (const [a, e] of [[0.6, 0.3], [2.2, -0.1], [3.9, 0.45], [5.1, 0.05]]) { const n = new V3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)); k.sphere(w.rb * 0.2, [w.x + n.x * w.rb * 0.9, y + w.rb * 0.75 + n.y * w.rb * 0.9, w.z + CZ + n.z * w.rb * 0.9], p.stone, { seg: 6, ground: false, scale: [1, 0.5, 1] }); }
+      k.sphere(w.rb * 0.18, [w.x, y + w.rb * 1.68, w.z + CZ], p.bulb2, { glow: true, seg: 8, ground: false });
     }
     // ---- the slot rings: a ring of coloured tiles round each planet, the gold slot glowing, brass dividers between slots
     for (const w of L.wells) for (let i = 0; i < 72; i++) {
@@ -176,6 +182,23 @@ export default class GravityWell extends Booth {
     k.box(1.1, 0.26, 0.04, [0, Y0 + 0.75, CZ - RL - 0.12], p.trim, {});
     for (let i = 0; i < 11; i++) { const a = (i - 5) * 0.26; k.box(0.022, 0.34, 0.01, [Math.sin(a) * 0.3, Y0 + 0.9 + Math.cos(a) * 0.17, CZ - RL - 0.09], i % 2 ? p.gold : p.teal, { rot: [0, 0, -a] }); }
     k.cyl(0.04, 0.05, Y0 + 0.62, [0, (Y0 + 0.62) / 2, CZ - RL - 0.14], p.post, { seg: 10 });
+    this._decor();
+  }
+  // ---- round six (all visual, no colliders): lamps and a stepped base round the drum, a planetarium gate with a
+  // sunburst behind the table, orbit rings and stepped towers over the back wall, the red canyon behind it
+  _decor() {
+    const k = this.kit, p = this.pal;
+    for (let j = 0; j < 2; j++) k.cyl(RL + 0.1 + j * 0.06, RL + 0.12 + j * 0.06, 0.04, [0, 0.1 - j * 0.04, CZ], j ? p.gold : p.trim, { seg: 40 });
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + 0.13; k.sphere(0.015, [Math.cos(a) * (RL - 0.01), 0.72, CZ + Math.sin(a) * (RL - 0.01)], i % 3 ? p.bulb : p.accent, { glow: true, seg: 6 }); }
+    k.torus(RL - 0.02, 0.006, [0, 0.66, CZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 40, tseg: 4 });
+    k.torus(RL - 0.03, 0.006, [0, 0.28, CZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 40, tseg: 4 });
+    Deco.gate(k, p, { hx: 1.2, z: -1.75, h: 2.25, r: 0.5 });
+    for (const s of [-1, 1]) Deco.sconce(k, p, [s * 1.2, 1.4, -1.67]);
+    // a tilted orbit ring with two little worlds, hung in the gate (well above the table)
+    k.torus(0.62, 0.01, [0, 2.0, -1.8], p.metal, { rot: [Math.PI / 2 - 0.25, 0, 0.15], seg: 40, tseg: 4, ground: false });
+    k.sphere(0.06, [0.6, 2.05, -1.75], p.red, { seg: 12, ground: false }); k.sphere(0.04, [-0.55, 1.95, -1.9], p.cream, { seg: 10, ground: false });
+    for (const [x, z, h, sd] of [[-1.15, -2.7, 2.0, 1], [1.2, -2.75, 1.7, 2], [-0.4, -2.95, 1.5, 3], [0.5, -3.0, 1.3, 4]]) Deco.stepTower(k, p, [x, z], h, 0.32, sd);
+    Deco.canyonWall(k, p, { x0: -1.65, x1: 1.65, z: -3.2, h: 2.8, seed: 9 });
   }
   rack(i) { return new V3(-RL - 0.2, Y0 - 0.06, CZ + 0.12 + i * (2 * R + 0.012)); }
 

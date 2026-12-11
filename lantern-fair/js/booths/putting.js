@@ -111,6 +111,72 @@ export default class PuttingGreen extends Booth {
     this.prevHead = null; this.phase = 'ready'; this.i = 0;
     this._drawBall();
     this.onStep((dt, t) => this._step(dt, t));
+    this.buildClubhouse();
+  }
+
+  // ---- round six (looks only, no colliders): a seaside clubhouse past the green (a porch with columns, striped
+  // awnings, lit windows, a flag on the roof), a sand bunker with a rake, palms, the sea; a white bulb arch over the
+  // green with a pennant sign; brass studs on the rails and little tee-marker balls
+  buildClubhouse() {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const z0 = Z_FAR - 0.45;
+    k.box(4.0, 0.03, 3.4, [0, 0.085, z0 - 1.5], C(p.green).multiplyScalar(0.86), { shade: 0.04 });
+    // a sand bunker with a lip and a rake, off to the left
+    k.sphere(0.6, [-1.2, 0.05, z0 - 0.4], p.sand, { scale: [1.4, 0.1, 0.9], seg: 18, shade: 0 });
+    k.torus(0.6, 0.04, [-1.2, 0.1, z0 - 0.4], C(p.green).multiplyScalar(0.8), { rot: [Math.PI / 2, 0, 0], scale: [1.4, 0.9, 1], seg: 28, tseg: 4 });
+    for (let i = -3; i <= 3; i++) k.box(1.2 - Math.abs(i) * 0.12, 0.004, 0.008, [-1.2, 0.112, z0 - 0.4 + i * 0.09], C(p.sand).multiplyScalar(0.9), { ground: false });
+    k.box(0.02, 0.02, 0.9, [-0.85, 0.13, z0 - 0.15], p.wood, { rot: [0.05, 0.6, 0] });
+    k.box(0.3, 0.03, 0.03, [-1.1, 0.14, z0 + 0.2], p.dark, { rot: [0, 0.6, 0] });
+    // the clubhouse: a raised porch, white columns, a blue-trimmed facade with glowing windows, striped awnings, a roof
+    const cz = z0 - 1.6, cw = 3.0, ch = 1.5, py = 0.3;
+    k.box(cw + 0.4, py, 1.0, [0, py / 2, cz + 0.3], p.deck);
+    for (let i = 0; i < 3; i++) k.box(0.9, 0.08, 0.18, [0, py - 0.04 - i * 0.09, cz + 0.85 + i * 0.16], tint(p.wood, i));
+    k.box(cw, ch, 0.12, [0, py + ch / 2, cz - 0.15], p.white, { shade: 0.12 });
+    for (let i = 0; i < 6; i++) k.box(cw, 0.015, 0.01, [0, py + 0.15 + i * 0.24, cz - 0.085], C(p.white).multiplyScalar(0.9));
+    for (const x of [-1.05, -0.35, 0.35, 1.05]) {
+      const door = Math.abs(x) < 0.5 && x < 0;
+      k.box(0.42, door ? 0.9 : 0.55, 0.02, [x, py + (door ? 0.45 : 0.75), cz - 0.08], door ? C(p.trim).multiplyScalar(0.8) : p.bulb2, { glow: !door });
+      k.box(0.5, 0.05, 0.04, [x, py + (door ? 0.93 : 1.06), cz - 0.07], p.trim);
+      if (!door) { k.box(0.02, 0.55, 0.03, [x, py + 0.75, cz - 0.06], p.trim); k.box(0.42, 0.02, 0.03, [x, py + 0.75, cz - 0.06], p.trim); }
+      for (let j = 0; j < 4; j++) k.box(0.13, 0.015, 0.2, [x - 0.18 + j * 0.12, py + 1.2, cz + 0.02], j % 2 ? p.cloth1 : p.cloth2, { rot: [0.5, 0, 0], ground: false });
+    }
+    for (let i = 0; i < 6; i++) { const x = -cw / 2 + 0.1 + i * (cw - 0.2) / 5; k.lathe([[0.06, 0], [0.05, 0.06], [0.04, 0.1], [0.038, ch - 0.1], [0.055, ch - 0.04], [0.06, ch]], [x, py, cz + 0.72], p.white, { seg: 10 }); }
+    k.box(cw + 0.2, 0.1, 1.15, [0, py + ch + 0.05, cz + 0.25], p.trim);
+    k.box(cw + 0.24, 0.03, 1.19, [0, py + ch + 0.11, cz + 0.25], p.gold);
+    for (let j = 0; j < 4; j++) k.box(cw + 0.1 - j * 0.5, 0.14, 0.9 - j * 0.15, [0, py + ch + 0.19 + j * 0.13, cz - 0.1], tint(p.dark, j), {});
+    k.box(0.5, 0.4, 0.4, [0, py + ch + 0.75, cz - 0.1], p.white);
+    k.cone(0.4, 0.3, [0, py + ch + 1.1, cz - 0.1], p.red, { seg: 4, rot: [0, Math.PI / 4, 0] });
+    k.cyl(0.012, 0.012, 0.7, [0, py + ch + 1.55, cz - 0.1], p.white, { seg: 6 });
+    k.cone(0.12, 0.26, [0.13, py + ch + 1.78, cz - 0.1], p.red, { seg: 3, rot: [0, 0, -Math.PI / 2], scale: [1, 1, 0.12] });
+    k.sphere(0.05, [-0.05, py + 0.75, cz + 0.6], p.bulb, { glow: true, seg: 8 });
+    // palms either side of the clubhouse, the sea behind
+    for (const s of [-1, 1]) {
+      let x = s * 1.85, y = 0.1, lean = s * 0.12;
+      for (let i = 0; i < 10; i++) { k.cyl(0.065 - i * 0.003, 0.075 - i * 0.003, 0.23, [x, y + 0.115, cz + 0.2], tint(p.wood, i + s), { rot: [0, 0, lean], seg: 7 }); x -= Math.sin(lean) * 0.21; y += Math.cos(lean) * 0.21; lean += s * 0.02; }
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + s; k.box(0.12, 0.012, 0.7, [x + Math.sin(a) * 0.3, y - 0.06, cz + 0.2 + Math.cos(a) * 0.3], tint(p.green, i), { rot: [0.45, a, 0], ground: false }); }
+    }
+    k.box(4.0, 0.02, 2.5, [0, 0.03, cz - 2.4], p.blue, { ground: false, shade: 0 });
+    for (let i = 0; i < 6; i++) k.box(0.3 + (i % 3) * 0.12, 0.012, 0.03, [-1.7 + i * 0.68, 0.05, cz - 1.6 - (i % 3) * 0.6], p.white, { ground: false });
+    // ---- a white bulb arch over the green, with a pennant sign: a flag in a cup
+    const az = -1.7, ax = HW + 0.32, ah = 2.0;
+    for (const s of [-1, 1]) {
+      k.cyl(0.04, 0.05, ah, [s * ax, ah / 2, az], p.white, { seg: 10 });
+      k.cyl(0.08, 0.09, 0.1, [s * ax, 0.05, az], p.trim, { seg: 10 });
+      for (const y of [0.5, 1.2]) k.cyl(0.055, 0.055, 0.03, [s * ax, y, az], p.gold, { seg: 10 });
+    }
+    k.torus(ax, 0.035, [0, ah, az], p.white, { arc: Math.PI, seg: 28, tseg: 6 });
+    k.torus(ax, 0.012, [0, ah, az + 0.035], p.trim, { arc: Math.PI, seg: 28, tseg: 4 });
+    for (let i = 0; i <= 14; i++) { const a = Math.PI * i / 14; k.sphere(0.018, [Math.cos(a) * ax, ah + Math.sin(a) * ax, az + 0.05], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    const sy = ah + ax * 0.5;
+    k.cyl(0.28, 0.28, 0.04, [0, sy, az], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 24, ground: false });
+    k.torus(0.28, 0.02, [0, sy, az], p.gold, { seg: 24, tseg: 4, ground: false });
+    k.cyl(0.2, 0.2, 0.045, [0, sy, az + 0.003], p.green, { rot: [Math.PI / 2, 0, 0], seg: 24, ground: false });
+    k.cyl(0.035, 0.035, 0.05, [0, sy - 0.12, az + 0.004], p.dark, { rot: [Math.PI / 2, 0, 0], seg: 12, ground: false });
+    k.box(0.012, 0.26, 0.012, [0, sy, az + 0.03], p.white);
+    k.box(0.12, 0.07, 0.012, [0.065, sy + 0.09, az + 0.03], p.red);
+    // ---- brass studs along the rail caps, and little tee-marker balls by the ball spot
+    for (const s of [-1, 1]) for (let i = 0; i < 18; i++) k.sphere(0.007, [s * (HW + 0.035), G0 + 0.075 + 0.03, Z_NEAR - (i + 0.5) * (Z_NEAR - Z_FAR) / 18], p.gold, { seg: 4, ground: false });
+    for (const s of [-1, 1]) { const y = this.green.y(s * 0.3, SPOT[1]); k.sphere(0.03, [s * 0.3, y + 0.03, SPOT[1]], s < 0 ? p.red : p.blue, { seg: 10, ground: false }); k.cyl(0.004, 0.004, 0.03, [s * 0.3, y + 0.008, SPOT[1]], p.white, { seg: 4 }); }
   }
   _lowest(area) {
     let lo = Infinity;
@@ -139,6 +205,12 @@ export default class PuttingGreen extends Booth {
       { geom: new THREE.BoxGeometry(2 * HN, 2 * HU, 2 * HS), color: p.metal, pos: [0, 0, -L0] },
       { geom: new THREE.BoxGeometry(2 * HN + 0.002, 2 * HU - 0.02, 0.008), color: p.gold, pos: [0, 0, -L0] },
       { geom: new THREE.SphereGeometry(0.017, 8, 6), color: p.cloth1, pos: [0, 0, 0.05] },
+      // round six: a wrapped leather grip, a brass ferrule, a hosel bend, a sight line and brass toe weights on the head
+      ...[0, 1, 2, 3, 4, 5].map(j => ({ geom: new THREE.TorusGeometry(0.0158 - j * 0.0002, 0.0018, 3, 12), color: p.cream, pos: [0, 0, 0.03 - j * 0.038] })),
+      { geom: new THREE.CylinderGeometry(0.009, 0.007, 0.03, 10), color: p.gold, pos: [0, 0, -0.225], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.0075, 0.009, 0.035, 8), color: p.metal, pos: [0, 0, -L0 + HS + 0.016], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.BoxGeometry(2 * HN + 0.001, 0.003, 0.003), color: p.white, pos: [0, HU * 0.35, -L0 + HS] },
+      ...[-1, 1].map(s => ({ geom: new THREE.CylinderGeometry(0.007, 0.007, 2 * HN + 0.003, 10), color: p.gold, pos: [0, s * (HU - 0.009), -L0], rot: [0, 0, Math.PI / 2] })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.48, 1.0, STAND], [
       { type: 'capsule', r: 0.012, hh: (L0 - 0.1) / 2, pos: new V3(0, 0, -(L0 - 0.1) / 2) },

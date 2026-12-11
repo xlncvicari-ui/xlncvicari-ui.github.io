@@ -18,6 +18,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as TD from './titan-canal-deco.js';
 
 const STAND = 0.3;
 const WATER_Y = 0.72, QUAY_Y = 0.8;
@@ -106,8 +107,49 @@ export default class LanternBoats extends Booth {
       k.cyl(0.025, 0.03, 1.1, [s * 0.95, QUAY_Y + 0.55, Z0 + 0.05], p.dark, { seg: 8 });
       k.sphere(0.06, [s * 0.95, QUAY_Y + 1.12, Z0 + 0.05], p.bulb, { glow: true, seg: 10 });
     }
+    this._decor();
     this.boats = [];
     this.onStep(dt => this._water(dt));
+  }
+
+  // ---- round six: a lantern basin off a Venetian rio. A gate with a mask over the quay, the back wall dressed as a
+  // palazzo front (arched hoods over its windows, a gilt band, a balustrade), palazzi and Saturn beyond it, Istrian
+  // coping on the side walls, mooring poles with lanterns at the far corners, light glinting on the water.
+  // Static, no colliders.
+  _decor() {
+    const k = this.kit, p = this.pal, T = TD.tones(p), W = X1 - X0, D = Z0 - Z1, mz = (Z0 + Z1) / 2;
+    TD.gate(k, p, { w: 2.36, z: Z0 - 0.2, h: 2.3, style: 'arch', crest: 'mask', r: 0.065, seed: 41 });
+    TD.palazzi(k, p, { x0: -1.6, x1: 1.6, z: Z1 - 0.24, h: [2.0, 3.0], seed: 42, lit: 0.45 });
+    TD.saturnSky(k, p, [0.9, 3.8, Z1 - 0.9], 0.38);
+    // the back wall as a palazzo front
+    for (let i = 0; i < 4; i++) {
+      const x = -0.6 + i * 0.4;
+      k.torus(0.11, 0.02, [x, 1.33, Z1 + 0.012], T.istria, { arc: Math.PI, seg: 12, tseg: 4, ground: false });
+      k.cyl(0.11, 0.11, 0.008, [x, 1.33, Z1 + 0.006], p.dark, { rot: [Math.PI / 2, 0, 0], seg: 12, ground: false });
+      k.box(0.28, 0.025, 0.04, [x, 0.9, Z1 + 0.02], T.istria, { ground: false });
+    }
+    TD.giltTrim(k, p, -W / 2 - 0.2, W / 2 + 0.2, 1.47, Z1 + 0.005, { step: 0.25, h: 0.06 });
+    for (let i = 0; i < 15; i++) k.cyl(0.012, 0.016, 0.16, [-W / 2 - 0.15 + i * (W + 0.3) / 14, 1.64, Z1 - 0.05], T.istria, { seg: 6, ground: false });
+    k.box(W + 0.5, 0.03, 0.08, [0, 1.735, Z1 - 0.05], T.istria, { ground: false });
+    // coping on the side walls, a dentil course under it
+    for (const s of [-1, 1]) {
+      k.box(0.26, 0.035, D, [s * (W / 2 + 0.11), WATER_Y + 0.137, mz], T.istria, { ground: false });
+      for (let i = 0; i < 12; i++) k.box(0.02, 0.02, 0.05, [s * (W / 2 + 0.225), WATER_Y + 0.1, Z0 - 0.1 - i * (D - 0.2) / 11], T.istria, { ground: false });
+      TD.pole(k, p, s * (W / 2 + 0.11), Z1 + 0.25, 1.45, { y0: WATER_Y + 0.12, seed: s + 40, c2: s > 0 ? p.cloth1 : p.blue, r: 0.035 });
+      TD.lantern(k, p, [s * (W / 2 + 0.11), WATER_Y + 1.72, Z1 + 0.25], 0.8);
+    }
+    // lantern light on the water, kept clear of the berths
+    for (let i = 0; i < 8; i++) {
+      const x = X0 + 0.15 + ((i * 0.61) % 1) * (W - 0.3), z = Z0 - 0.3 - ((i * 0.37) % 1) * (Z0 - BERTH_Z - 0.6);
+      k.box(0.06 + (i % 3) * 0.03, 0.002, 0.01, [x, WATER_Y + 0.002, z], TD.C(p.bulb).multiplyScalar(0.45), { glow: true, ground: false });
+    }
+    // the island (Gondola Island): a little shrine lantern and gilt railing
+    if (this.L.island) {
+      const I = this.L.island;
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; k.cyl(0.004, 0.004, 0.05, [I.x + Math.cos(a) * (I.r - 0.02), WATER_Y + 0.14, I.z + Math.sin(a) * (I.r - 0.02)], p.gold, { seg: 4, ground: false }); }
+      k.torus(I.r - 0.02, 0.003, [I.x, WATER_Y + 0.165, I.z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, tseg: 3, ground: false });
+      k.cone(0.05, 0.05, [I.x, WATER_Y + 0.64, I.z], p.cloth1, { seg: 8, ground: false });
+    }
   }
 
   makeItem(i) {
@@ -119,6 +161,13 @@ export default class LanternBoats extends Booth {
       { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.07, 5), color: p.wood, pos: [0, 0.035, 0] },
       { geom: new THREE.SphereGeometry(0.016, 10, 8), color: i === 4 ? p.gold : p.bulb, pos: [0, 0.075, 0], glow: true },
       { geom: new THREE.ConeGeometry(0.018, 0.014, 8), color: p.cloth1, pos: [0, 0.095, 0] },
+      // round six (visual only): folded paper ridges, a gilt rim round the deck, a lantern cage and a little hanging ring
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.002, 0.024, 0.1), color: p.white, pos: [s * 0.031, 0.006, 0], rot: [0, 0, s * 0.25] })),
+      { geom: new THREE.BoxGeometry(0.064, 0.003, 0.004), color: p.gold, pos: [0, 0.003, 0.055] },
+      { geom: new THREE.BoxGeometry(0.064, 0.003, 0.004), color: p.gold, pos: [0, 0.003, -0.055] },
+      ...[0, 1, 2, 3].map(j => ({ geom: new THREE.BoxGeometry(0.002, 0.03, 0.002), color: p.gold, pos: [Math.cos(j * 1.571 + 0.785) * 0.016, 0.075, Math.sin(j * 1.571 + 0.785) * 0.016] })),
+      { geom: new THREE.TorusGeometry(0.006, 0.0015, 4, 8), color: p.gold, pos: [0, 0.108, 0] },
+      { geom: new THREE.CylinderGeometry(0.012, 0.012, 0.004, 8), color: p.gold, pos: [0, 0.058, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], [{ type: 'box', hx: 0.032, hy: 0.018, hz: 0.06, pos: new V3(0, -0.005, 0) }], { mat: 'wood', mass: 0.08, ccd: true });
     const it = this.item(t, { kind: 'boat', holdOffset: new V3(0, -0.04, -0.06), holdRot: [0, 0, 0], radius: 0.06, dropSpeed: 0.25 });

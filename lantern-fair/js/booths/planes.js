@@ -65,6 +65,75 @@ function airStep(v, q, dt) {
   return alpha;
 }
 
+// ------------------------------------------------------------------ boardwalk dressing (round six detail pass)
+// Static only, merged by the kit, never a collider: a carved marquee gate, rope and brass on the counter, a seaside
+// diorama behind the targets. Copied per booth on purpose (one file per booth); each booth composes its own scene.
+const fr = x => x - Math.floor(x);
+const tint = (c, i, a = 0.07) => new THREE.Color(c).multiplyScalar(1 - a + 2 * a * fr(Math.sin(i * 12.9898 + 4.1) * 43758.5453));
+// a carved, painted post: a plinth, brass bands, a turned capital and a gold finial
+function carvedPost(k, p, x, z, h, i = 0) {
+  k.box(0.2, 0.14, 0.2, [x, 0.07, z], tint(p.trim, i));
+  k.box(0.16, 0.04, 0.16, [x, 0.16, z], p.gold);
+  k.cyl(0.048, 0.06, h - 0.32, [x, 0.18 + (h - 0.32) / 2, z], tint(p.post, i), { seg: 10 });
+  for (let j = 0; j < 4; j++) k.cyl(0.066, 0.066, 0.028, [x, 0.42 + j * (h - 0.75) / 3, z], j % 2 ? p.cloth1 : p.gold, { seg: 12 });
+  k.lathe([[0.05, 0], [0.085, 0.04], [0.068, 0.08], [0.1, 0.12], [0.1, 0.15], [0.03, 0.17]], [x, h - 0.15, z], tint(p.trim, i + 3), { seg: 12 });
+  k.sphere(0.045, [x, h + 0.06, z], p.gold, { seg: 10 });
+  k.cone(0.016, 0.08, [x, h + 0.13, z], p.gold, { seg: 6 });
+}
+// a marquee gate: two carved posts, an arched sign board lined with bulbs, a striped valance and a brass star crest
+function marqueeGate(k, p, { w, z, h = 2.35, rise = 0.24, seed = 0, valance = true }) {
+  const hw = w / 2, n = 14, arc = x => h + rise * (1 - (x / hw) ** 2);
+  for (const s of [-1, 1]) carvedPost(k, p, s * hw, z, h, seed + (s > 0 ? 1 : 0));
+  for (let i = 0; i < n; i++) {
+    const x0 = -hw + w * i / n, x1 = -hw + w * (i + 1) / n, y0 = arc(x0), y1 = arc(x1);
+    const len = Math.hypot(x1 - x0, y1 - y0) * 1.02, a = Math.atan2(y1 - y0, x1 - x0), xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+    const nx = -Math.sin(a), ny = Math.cos(a);
+    k.box(len, 0.15, 0.05, [xm, ym, z], tint(p.wall, i + seed), { rot: [0, 0, a], ground: false });
+    k.box(len, 0.028, 0.065, [xm + nx * 0.085, ym + ny * 0.085, z], p.cloth1, { rot: [0, 0, a], ground: false });
+    k.box(len, 0.028, 0.065, [xm - nx * 0.085, ym - ny * 0.085, z], p.trim, { rot: [0, 0, a], ground: false });
+    k.sphere(0.022, [xm, ym, z + 0.035], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    if (valance) {
+      k.box(len * 0.99, 0.15, 0.012, [xm - nx * 0.17, ym - ny * 0.17, z + 0.012], i % 2 ? p.cloth1 : p.cloth2, { rot: [0, 0, a], ground: false });
+      k.cyl(len / 2, len / 2, 0.012, [xm - nx * 0.245, ym - ny * 0.245, z + 0.012], i % 2 ? p.cloth1 : p.cloth2, { rot: [Math.PI / 2, 0, 0], seg: 10, ground: false });
+    }
+  }
+  // the crest: a brass medallion with a painted ring and a star of rays, a warm bulb in the middle
+  const cy = arc(0) + 0.16;
+  k.cyl(0.17, 0.17, 0.035, [0, cy, z + 0.01], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+  k.cyl(0.13, 0.13, 0.04, [0, cy, z + 0.012], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, l = i % 2 ? 0.07 : 0.11; k.box(0.022, l, 0.012, [Math.sin(a) * l / 2, cy + Math.cos(a) * l / 2, z + 0.036], i % 2 ? p.cream : p.gold, { rot: [0, 0, -a], ground: false }); }
+  k.sphere(0.03, [0, cy, z + 0.04], p.bulb2, { glow: true, seg: 8 });
+  return cy;
+}
+// rope and brass along the counter: a rope rail on the front edge, brass corners, gold diamonds, marquee bulbs below
+function counterTrim(k, p, W, seed = 0) {
+  k.cyl(0.014, 0.014, W - 0.1, [0, 0.905, -0.435], tint(p.sand ?? p.cream, seed), { rot: [0, 0, Math.PI / 2], seg: 6 });
+  for (let i = 0; i < Math.floor((W - 0.1) / 0.08); i++) k.box(0.006, 0.03, 0.03, [-(W - 0.1) / 2 + 0.04 + i * 0.08, 0.905, -0.435], tint(p.wood, i), { rot: [0.6, 0, 0], ground: false });
+  for (const s of [-1, 1]) { k.box(0.07, 0.075, 0.07, [s * (W / 2 - 0.01), 0.96, -0.44], p.gold); k.sphere(0.022, [s * (W / 2 - 0.01), 1.015, -0.44], p.gold, { seg: 8 }); }
+  const sw = (W - 0.3) / 6;
+  for (let i = 1; i < 6; i++) k.box(0.07, 0.07, 0.012, [-(W - 0.3) / 2 + sw * i, 0.45, -0.442], p.gold, { rot: [0, 0, Math.PI / 4] });
+  for (let i = 0; i <= Math.round((W - 0.3) / 0.32); i++) k.sphere(0.016, [-(W - 0.3) / 2 + i * (W - 0.3) / Math.round((W - 0.3) / 0.32), 0.78, -0.438], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 5 });
+}
+// a lighthouse: banded tower, gallery, glowing lamp, red cap
+function lighthouse(k, p, x, z, h = 2.6, s = 1) {
+  k.cyl(0.26 * s, 0.3 * s, 0.14, [x, 0.07, z], p.stone ?? p.metal, { seg: 12 });
+  const bands = 5;
+  for (let i = 0; i < bands; i++) { const r0 = (0.22 - i * 0.022) * s, r1 = (0.22 - (i + 1) * 0.022) * s, bh = (h - 0.6) / bands; k.cyl(r1, r0, bh, [x, 0.14 + bh * (i + 0.5), z], i % 2 ? p.cloth1 : p.white, { seg: 14 }); }
+  const top = 0.14 + h - 0.6;
+  k.cyl(0.17 * s, 0.17 * s, 0.03, [x, top + 0.015, z], p.dark, { seg: 14 });
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; k.box(0.008, 0.09, 0.008, [x + Math.cos(a) * 0.16 * s, top + 0.07, z + Math.sin(a) * 0.16 * s], p.dark); }
+  k.cyl(0.165 * s, 0.165 * s, 0.01, [x, top + 0.115, z], p.dark, { seg: 14 });
+  k.cyl(0.09 * s, 0.09 * s, 0.22, [x, top + 0.14, z], p.bulb2, { glow: true, seg: 10 });
+  k.cone(0.13 * s, 0.2, [x, top + 0.35, z], p.cloth1, { seg: 12 });
+  k.sphere(0.025, [x, top + 0.47, z], p.gold, { seg: 6 });
+}
+// a flat painted cloud of overlapping puffs
+function cloud(k, p, x, y, z, s = 1, seed = 0) {
+  for (let i = 0; i < 4; i++) k.sphere((0.22 - Math.abs(i - 1.5) * 0.05) * s, [x + (i - 1.5) * 0.2 * s, y + (i % 2) * 0.05 * s, z], tint(p.white, i + seed, 0.03), { scale: [1, 0.72, 0.35], seg: 10, ground: false, shade: 0 });
+}
+// any hit: a little sparkle where it happened (on top of the base's popup, chime and buzz)
+function hitSpark(booth, pos, color) { if (pos) booth.game.fx?.burst?.('sparkle', pos, color ?? booth.pal.bulb2, 0.6); }
+
 export default class PaperPlanes extends Booth {
   static info = {
     id: 'planes', name: 'Paper Plane Rings', icon: 'plane',
@@ -112,6 +181,64 @@ export default class PaperPlanes extends Booth {
 
     this.planes = [];
     this.onStep(dt => this.flight(dt));
+    this.dress();
+  }
+
+  // ---- the look (static, no colliders): a marquee gate, the hoop beams as carved arches with bulbs, the mat's rope
+  // border, and the far end as a little beach airfield: a painted biplane flying over the sea, a hangar, a windsock,
+  // a lighthouse and clouds rising past the backdrop
+  dress() {
+    const k = this.kit, p = this.pal;
+    marqueeGate(k, p, { w: 2.9, z: -1.0, h: 2.38, rise: 0.2, seed: 13 });
+    counterTrim(k, p, 3.2, 13);
+    for (const [j, h] of this.hoops.entries()) {
+      const z = h.c.z;
+      for (const s of [-1, 1]) {
+        k.box(0.12, 0.05, 0.12, [s * 1.58, BEAM_Y + 0.065, z], p.gold);
+        k.sphere(0.04, [s * 1.58, BEAM_Y + 0.13, z], p.gold, { seg: 8 });
+        for (let i = 0; i < 3; i++) k.cyl(0.05, 0.05, 0.025, [s * 1.58, 0.45 + i * 0.6, z], i % 2 ? p.cloth1 : p.gold, { seg: 8 });
+        k.box(0.07, 0.07, 0.07, [s * 1.58, 0.035, z], p.trim);
+      }
+      for (let i = 0; i < 9; i++) k.sphere(0.018, [-1.4 + i * 0.35, BEAM_Y + 0.05, z + 0.045], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+      // a numbered plaque on the beam: 1, 2 or 3 brass studs
+      k.box(0.26, 0.12, 0.02, [0, BEAM_Y + 0.11, z + 0.03], tint(p.wall, j));
+      for (let i = 0; i <= j; i++) k.sphere(0.018, [(i - j / 2) * 0.06, BEAM_Y + 0.11, z + 0.045], p.gold, { seg: 8 });
+    }
+    // the mat: a rope border and brass corner pegs
+    const mz = (MAT.z0 + MAT.z1) / 2, ml = MAT.z0 - MAT.z1;
+    for (const s of [-1, 1]) {
+      k.cyl(0.012, 0.012, ml, [s * MAT.w / 2, FLOOR_Y + 0.03, mz], tint(p.sand, s), { rot: [Math.PI / 2, 0, 0], seg: 5 });
+      k.cyl(0.012, 0.012, MAT.w, [0, FLOOR_Y + 0.03, s > 0 ? MAT.z0 : MAT.z1], tint(p.sand, s + 2), { rot: [0, 0, Math.PI / 2], seg: 5 });
+      for (const z of [MAT.z0, MAT.z1]) k.cyl(0.022, 0.022, 0.05, [s * MAT.w / 2, FLOOR_Y + 0.03, z], p.gold, { seg: 8 });
+    }
+    // the backdrop: a painted biplane crossing the sky, a sun, a sea line along its foot, a framed top with bulbs
+    const bz = -7.31;
+    k.box(2.9, 0.4, 0.012, [0, 0.95, bz], new THREE.Color(p.blue).lerp(new THREE.Color(p.teal), 0.5), { ground: false, shade: 0 });
+    for (let i = 0; i < 7; i++) k.box(0.28, 0.014, 0.014, [-1.2 + i * 0.4 + (i % 2) * 0.1, 0.9 + (i % 3) * 0.1, bz + 0.005], p.white, { ground: false, shade: 0 });
+    k.cyl(0.2, 0.2, 0.012, [0.95, 2.05, bz], p.yellow, { rot: [Math.PI / 2, 0, 0], seg: 24, ground: false, shade: 0 });
+    const bp = (x, y, sc) => {
+      k.box(0.42 * sc, 0.07 * sc, 0.02, [x, y, bz + 0.01], p.cloth1, { ground: false });
+      for (const dy of [-0.07, 0.07]) k.box(0.1 * sc, 0.016 * sc, 0.02, [x + 0.02 * sc, y + dy * sc, bz + 0.012], p.cream, { ground: false, scale: [1, 1, 1] });
+      k.box(0.03 * sc, 0.4 * sc, 0.022, [x + 0.04 * sc, y, bz + 0.013], p.cream, { ground: false });
+      k.box(0.024 * sc, 0.12 * sc, 0.022, [x - 0.2 * sc, y + 0.05 * sc, bz + 0.013], p.cloth1, { ground: false });
+      k.box(0.01 * sc, 0.16 * sc, 0.024, [x + 0.22 * sc, y, bz + 0.014], p.dark, { ground: false });
+      k.sphere(0.02 * sc, [x - 0.02 * sc, y + 0.05 * sc, bz + 0.015], p.dark, { seg: 6, ground: false });
+      for (let i = 0; i < 4; i++) k.box(0.05 * sc, 0.008, 0.012, [x - 0.3 * sc - i * 0.09 * sc, y - 0.01 + (i % 2) * 0.012, bz + 0.008], p.white, { ground: false });
+    };
+    bp(-0.35, 1.75, 1.3);
+    k.box(3.0, 0.06, 0.1, [0, 2.63, -7.36], p.trim);
+    for (let i = 0; i < 11; i++) k.sphere(0.02, [-1.4 + i * 0.28, 2.67, -7.3], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    for (const s of [-1, 1]) { k.sphere(0.05, [s * 1.52, 2.75, -7.36], p.gold, { seg: 8 }); k.cone(0.018, 0.1, [s * 1.52, 2.84, -7.36], p.gold, { seg: 6 }); }
+    // past the backdrop: a hangar roof, a windsock, a lighthouse, clouds
+    const hz = -8.2;
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (i + 0.5) / 9; k.box(0.27, 0.05, 1.5, [-0.4 + Math.cos(a) * 0.75, 2.4 + Math.sin(a) * 0.75, hz], tint(i % 2 ? p.cloth1 : p.cloth2, i), { rot: [0, 0, a + Math.PI / 2], ground: false }); }
+    k.box(1.5, 2.4, 1.4, [-0.4, 1.2, hz], tint(p.wall, 3), { shade: 0.2 });
+    k.cyl(0.02, 0.03, 3.4, [1.25, 1.7, -7.9], p.post, { seg: 6 });
+    k.cyl(0.07, 0.035, 0.42, [1.47, 3.3, -7.9], p.accent, { rot: [0, 0, Math.PI / 2 + 0.25], seg: 10, open: true });
+    k.cyl(0.05, 0.05, 0.06, [1.33, 3.32, -7.9], p.white, { rot: [0, 0, Math.PI / 2 + 0.25], seg: 10 });
+    lighthouse(k, p, -1.45, -8.0, 3.3, 0.9);
+    cloud(k, p, 0.4, 3.35, -8.6, 1.3, 2);
+    cloud(k, p, -1.0, 3.05, -8.7, 0.8, 7);
   }
 
   // Swoop: hang each hoop where a good throw's path crosses it (the reference throw from the regular line)
@@ -162,6 +289,10 @@ export default class PaperPlanes extends Booth {
       { geom: tri(N, [0, 0, T], [0, -0.028, T - 0.01]), color: p.cream },
       { geom: tri([-0.04, 0.008, 0.035], [-0.065, 0.012, T], [-0.03, 0.0065, T]), color: stripe },
       { geom: tri([0.04, 0.008, 0.035], [0.03, 0.0065, T], [0.065, 0.012, T]), color: stripe },
+      // looks only: the centre fold, a gold star sticker on each wing, a stripe along the keel
+      { geom: new THREE.BoxGeometry(0.0016, 0.0016, 0.19), color: p.cream, pos: [0, 0.0012, -0.012] },
+      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.0055, 6, 4), color: p.gold, pos: [s * 0.03, 0.0072, 0.045], scale: [1, 0.25, 1] })),
+      { geom: tri([0, -0.006, 0.02], [0, -0.004, T - 0.004], [0, -0.022, T - 0.012]), color: stripe },
     ]);
     // the body is a little narrower than the wings: a paper wingtip brushing a rope just bends
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], [{ type: 'box', hx: 0.035, hy: 0.01, hz: 0.095 }], { mat: 'cloth', mass: 0.006, ccd: true, linDamp: 0, angDamp: 3 });
@@ -231,6 +362,7 @@ export default class PaperPlanes extends Booth {
       const eye = Math.hypot(l.x - MAT.eye.x, l.z - MAT.eye.z) < MAT.eyeR;
       landing = eye ? 'bullseye' : 'mat';
       this.award(eye ? 6 : 3, eye ? 'bullseye landing!' : 'on the mat', pl.position.clone().add(new V3(0, 0.4, 0)));
+      hitSpark(this, pl.position, eye ? this.pal.gold : this.pal.cream);
     }
     this.flights.push(pl.passed.size + (landing ? ` + ${landing}` : ''));
     this.detail = 'hoops ' + this.flights.join(', ');

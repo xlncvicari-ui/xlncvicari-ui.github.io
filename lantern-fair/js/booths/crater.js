@@ -22,6 +22,7 @@ import { THREE, RAPIER, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { GROUP_HELD, GROUP_STATIC, MATERIALS } from '../core/phys.js';
 import { Booth, botNoise } from './base.js';
+import * as D from './mars-deco.js';
 
 const G = 9.81, LIFT = 0.62, GL = G * (1 - LIFT);
 const Y0 = 0.8;                                   // table top (the crater's rim level)
@@ -273,6 +274,29 @@ export default class CraterRoll extends Booth {
     k.sphere(0.07, [-0.95, Y0 + 0.75, ZB - 0.05], p.stone, { seg: 10, scale: [1.2, 0.9, 1] });
     k.sphere(0.045, [0.95, Y0 + 0.65, ZB - 0.05], p.sand, { seg: 10 });
     for (const [x, h] of [[-0.95, 0.68], [0.95, 0.6]]) k.cyl(0.006, 0.006, h, [x, Y0 + h / 2, ZB - 0.05], p.gold, { seg: 5 });
+    this._decor();
+  }
+  // ---- round six (all visual, no colliders): stepped feet and gold corner caps on the table, beacons on the brass rail,
+  // an observatory gate with a sunburst behind the table, stepped towers with teal glass and the red canyon behind the
+  // back wall, so you look over the model crater into the real one
+  _decor() {
+    const k = this.kit, p = this.pal, W = TW, Dz = Z0 - ZB, zc = (Z0 + ZB) / 2;
+    for (const sx of [-1, 1]) for (const z of [Z0 + 0.03, ZB - 0.03]) {
+      for (let j = 0; j < 3; j++) k.box(0.16 - j * 0.04, 0.05, 0.16 - j * 0.04, [sx * (W / 2 + 0.02), 0.105 + j * 0.05, z], j % 2 ? p.gold : p.trim, {});
+      k.box(0.07, Y0 - 0.32, 0.07, [sx * (W / 2 + 0.03), (Y0 + 0.2) / 2 + 0.04, z], p.white, { shade: 0.1 });
+      k.box(0.09, 0.03, 0.09, [sx * (W / 2 + 0.03), Y0 - 0.075, z], p.gold, {});
+    }
+    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const z = ZB + 0.25 + i * (Dz - 0.5) / 3;
+      k.cyl(0.012, 0.016, 0.05, [sx * (W / 2 + 0.02), Y0 + 0.085, z], p.gold, { seg: 8 });
+      k.sphere(0.016, [sx * (W / 2 + 0.02), Y0 + 0.12, z], i % 2 ? p.bulb : p.accent, { glow: true, seg: 8 });
+    }
+    for (let i = 0; i < 6; i++) { const x = -W / 2 + 0.25 + i * (W - 0.5) / 5; k.cyl(0.012, 0.016, 0.05, [x, Y0 + 0.085, ZB - 0.02], p.gold, { seg: 8 }); k.sphere(0.016, [x, Y0 + 0.12, ZB - 0.02], i % 2 ? p.accent : p.bulb, { glow: true, seg: 8 }); }
+    D.gate(k, p, { hx: 1.4, z: ZB - 0.45, h: 2.25, r: 0.5 });
+    for (const s of [-1, 1]) D.sconce(k, p, [s * 1.4, 1.45, ZB - 0.37]);
+    for (const [x, z, h, sd] of [[-1.25, -3.3, 2.0, 1], [1.3, -3.35, 1.7, 2], [-0.45, -3.55, 1.55, 3], [0.55, -3.6, 1.35, 4]]) D.stepTower(k, p, [x, z], h, 0.34, sd);
+    D.canyonWall(k, p, { x0: -1.85, x1: 1.85, z: -3.75, h: 2.9, seed: 6 });
+    D.dunes(k, p, [[-1.0, -3.45, 0.4], [0.9, -3.5, 0.45]]);
   }
   rack(i) { return new V3(-TW / 2 - 0.14, Y0 - 0.02, -0.05 - i * (2 * R + 0.012)); }
 

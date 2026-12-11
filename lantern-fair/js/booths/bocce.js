@@ -138,6 +138,92 @@ export default class BocceGreen extends Booth {
     this.balls = [];
     this.onStep(dt => this.grass(dt));
     this.placeRings();
+    this.buildGarden();
+  }
+
+  // ---- round six (looks only, no colliders): a seaside garden past the end board (picket fence, a vine pergola with a
+  // striped bench, potted lemon trees, a tiered fountain, the sea), a flowering trellis arch over the court, brass on the boards
+  buildGarden() {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const fz = ZB - 0.45, len = Z0 - ZB;
+    // garden lawn and a gravel path, then a white picket fence with a gate gap in the middle
+    k.box(3.2, 0.03, 2.6, [0, 0.115, fz - 1.1], C(p.green).multiplyScalar(0.92), { shade: 0.05 });
+    k.box(0.7, 0.012, 2.4, [0, 0.135, fz - 1.1], p.cream, { shade: 0 });
+    for (let i = 0; i < 9; i++) k.cyl(0.08 + (i % 3) * 0.02, 0.09 + (i % 3) * 0.02, 0.012, [(i % 2 ? 0.17 : -0.17) + ((i * 0.13) % 0.1), 0.145, fz - 0.2 - i * 0.26], tint(p.stone, i), { seg: 9 });
+    for (let i = 0; i < 30; i++) {
+      const x = -1.5 + i * 3.0 / 29; if (Math.abs(x) < 0.38) continue;
+      k.box(0.06, 0.5 + (i % 2) * 0.04, 0.02, [x, 0.36, fz], tint(p.white, i));
+      k.cone(0.042, 0.06, [x, 0.64 + (i % 2) * 0.02, fz], tint(p.white, i), { seg: 4, rot: [0, Math.PI / 4, 0] });
+    }
+    for (const y of [0.25, 0.48]) for (const s of [-1, 1]) k.box(1.1, 0.04, 0.025, [s * 0.95, y, fz - 0.02], p.white);
+    for (const s of [-1, 1]) { k.box(0.09, 0.75, 0.09, [s * 0.4, 0.47, fz], p.trim); k.sphere(0.055, [s * 0.4, 0.88, fz], p.gold, { seg: 10 }); }
+    // the pergola: four posts, cross beams with notched ends, rafters, vines with flowers, a lantern hanging under it
+    const pz = fz - 1.25, pw = 2.0, pd = 1.1, ph = 2.05;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      k.box(0.1, ph, 0.1, [sx * pw / 2, ph / 2 + 0.1, pz + sz * pd / 2], p.white);
+      k.box(0.14, 0.12, 0.14, [sx * pw / 2, 0.16, pz + sz * pd / 2], p.trim);
+    }
+    for (const sz of [-1, 1]) k.box(pw + 0.4, 0.12, 0.06, [0, ph + 0.12, pz + sz * pd / 2], p.white);
+    for (let i = 0; i < 9; i++) k.box(0.05, 0.08, pd + 0.4, [-pw / 2 - 0.1 + i * (pw + 0.2) / 8, ph + 0.22, pz], tint(p.white, i));
+    for (let i = 0; i < 36; i++) {
+      const x = -pw / 2 + ((i * 0.618) % 1) * pw, z = pz + (((i * 0.37) % 1) - 0.5) * pd;
+      k.sphere(0.07 + (i % 3) * 0.02, [x, ph + 0.28, z], tint(p.green, i), { seg: 6, scale: [1.3, 0.6, 1.3] });
+      if (i % 3 === 0) k.sphere(0.025, [x + 0.04, ph + 0.31, z], i % 2 ? p.purple : p.pink, { seg: 5 });
+    }
+    for (const sx of [-1, 1]) for (let j = 0; j < 7; j++) k.sphere(0.05, [sx * pw / 2 + Math.sin(j * 1.7) * 0.05, 0.4 + j * 0.27, pz + pd / 2 + 0.05], tint(p.green, j + sx), { seg: 6 });
+    k.cyl(0.006, 0.006, 0.3, [0, ph - 0.05, pz], p.dark, { seg: 4 });
+    k.cyl(0.06, 0.06, 0.14, [0, ph - 0.27, pz], p.bulb, { glow: true, seg: 8 });
+    k.cone(0.08, 0.07, [0, ph - 0.16, pz], p.dark, { seg: 8 });
+    // a bench with a striped cushion under the pergola
+    k.box(1.2, 0.05, 0.4, [0, 0.52, pz - 0.25], p.wood);
+    k.stripes(1.16, 0.05, 0.36, 8, [0, 0.57, pz - 0.25], [p.cloth1, p.cloth2]);
+    k.box(1.2, 0.36, 0.05, [0, 0.8, pz - 0.44], p.wood, { rot: [-0.12, 0, 0] });
+    for (const s of [-1, 1]) k.box(0.05, 0.42, 0.36, [s * 0.58, 0.32, pz - 0.25], p.trim);
+    // potted lemon trees either side of the fence gate
+    for (const s of [-1, 1]) {
+      const x = s * 0.75, z = fz - 0.35;
+      k.lathe([[0.13, 0], [0.16, 0.28], [0.18, 0.3]], [x, 0.1, z], p.accent, { seg: 12 });
+      k.cyl(0.02, 0.025, 0.55, [x, 0.65, z], p.wood, { seg: 6 });
+      k.sphere(0.24, [x, 1.05, z], tint(p.green, s + 2), { seg: 10 });
+      for (let j = 0; j < 7; j++) { const a = j * 2.3; k.sphere(0.03, [x + Math.cos(a) * 0.2, 1.0 + Math.sin(j) * 0.14, z + Math.sin(a) * 0.2], p.yellow, { seg: 6 }); }
+    }
+    // a tiered fountain off to one side, its pools glowing softly
+    const fx = 1.3, fzz = fz - 0.75;
+    k.lathe([[0.42, 0], [0.44, 0.18], [0.4, 0.2]], [fx, 0.1, fzz], p.cream, { seg: 20 });
+    k.cyl(0.39, 0.39, 0.02, [fx, 0.27, fzz], p.glass, { seg: 20, glow: true });
+    k.lathe([[0.06, 0], [0.05, 0.4], [0.24, 0.48], [0.22, 0.52]], [fx, 0.28, fzz], p.cream, { seg: 16 });
+    k.cyl(0.2, 0.2, 0.015, [fx, 0.79, fzz], p.glass, { seg: 16, glow: true });
+    k.lathe([[0.03, 0], [0.025, 0.25], [0.1, 0.3], [0.02, 0.38]], [fx, 0.8, fzz], p.cream, { seg: 12 });
+    k.sphere(0.03, [fx, 1.2, fzz], p.gold, { seg: 8 });
+    // the sea beyond, with a far lighthouse
+    k.box(3.2, 0.02, 2.5, [0, 0.03, fz - 3.6], p.blue, { ground: false, shade: 0 });
+    for (let i = 0; i < 5; i++) k.box(0.3 + (i % 3) * 0.1, 0.012, 0.03, [-1.25 + i * 0.62, 0.05, fz - 2.8 - (i % 3) * 0.6], p.white, { ground: false });
+    k.lathe([[0.16, 0], [0.11, 1.1]], [-1.2, 0.05, fz - 4.0], p.white, { seg: 10 });
+    for (let j = 0; j < 3; j++) k.cyl(0.155 - j * 0.017, 0.16 - j * 0.017, 0.12, [-1.2, 0.25 + j * 0.34, fz - 4.0], p.red, { seg: 10 });
+    k.cyl(0.08, 0.08, 0.12, [-1.2, 1.22, fz - 4.0], p.bulb, { glow: true, seg: 8 });
+    k.cone(0.12, 0.12, [-1.2, 1.34, fz - 4.0], p.red, { seg: 10 });
+    // ---- a flowering trellis arch over the court
+    const az = -1.65, ax = HCW + 0.32, ah = 2.0;
+    for (const s of [-1, 1]) {
+      for (const dz of [-0.12, 0.12]) k.box(0.05, ah, 0.05, [s * ax, ah / 2 + 0.1, az + dz], p.white);
+      for (let j = 0; j < 7; j++) k.box(0.03, 0.02, 0.28, [s * ax, 0.35 + j * 0.25, az], p.white);
+      for (let j = 0; j < 9; j++) k.sphere(0.045, [s * ax + Math.sin(j * 2.1) * 0.04, 0.3 + j * 0.2, az + Math.cos(j * 1.3) * 0.1], tint(p.green, j), { seg: 6 });
+    }
+    for (const dz of [-0.12, 0.12]) k.torus(ax, 0.025, [0, ah + 0.1, az + dz], p.white, { arc: Math.PI, seg: 28, tseg: 5 });
+    for (let i = 0; i <= 14; i++) {
+      const a = Math.PI * i / 14, x = Math.cos(a) * ax, y = ah + 0.1 + Math.sin(a) * ax;
+      k.box(0.03, 0.03, 0.28, [x, y, az], p.white, { rot: [0, 0, a] });
+      k.sphere(0.05, [x * 1.02, y + 0.03, az + ((i % 2) - 0.5) * 0.12], tint(p.green, i), { seg: 6 });
+      k.sphere(0.03, [x * 1.04, y + 0.05, az + 0.15], [p.pink, p.white, p.yellow, p.purple][i % 4], { seg: 6 });
+      if (i % 2 === 0) k.sphere(0.018, [x * 0.97, y - 0.04, az + 0.16], i % 4 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    }
+    k.box(0.6, 0.18, 0.04, [0, ah + 0.1 + ax + 0.05, az + 0.15], p.trim);
+    k.box(0.64, 0.025, 0.05, [0, ah + 0.1 + ax - 0.05, az + 0.15], p.gold);
+    k.box(0.64, 0.025, 0.05, [0, ah + 0.1 + ax + 0.15, az + 0.15], p.gold);
+    for (let i = 0; i < 5; i++) k.sphere(0.03, [-0.2 + i * 0.1, ah + 0.1 + ax + 0.05, az + 0.18], i === 2 ? p.gold : p.red, { seg: 8, ground: false });
+    // ---- brass on the boards: studs along the caps, a gold cap on each corner
+    for (const s of [-1, 1]) for (let i = 0; i < 16; i++) k.sphere(0.007, [s * (HCW + 0.03), G + BOARD_H + 0.016, Z0 - (i + 0.5) * len / 16], p.gold, { seg: 4, ground: false });
+    for (const z of [Z0 + 0.02, ZB - 0.04]) for (const s of [-1, 1]) k.box(0.09, 0.03, 0.09, [s * (HCW + 0.03), G + BOARD_H + 0.02, z], p.gold);
   }
 
   // the turf's height and normal at booth-local (x, z): flat, or the mound
@@ -162,6 +248,9 @@ export default class BocceGreen extends Booth {
       { geom: new THREE.SphereGeometry(RB, 22, 16), color: col },
       { geom: new THREE.TorusGeometry(RB * 1.001, 0.004, 4, 26), color: band, rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.TorusGeometry(RB * 1.001, 0.004, 4, 26), color: band, rot: [0, 0, 0] },
+      // round six: thin engraved rings either side of a band, and a brass medallion at each pole
+      ...[-1, 1].map(s => ({ geom: new THREE.TorusGeometry(RB * Math.cos(0.32), 0.0018, 3, 24), color: p.dark, pos: [0, s * RB * Math.sin(0.32), 0], rot: [Math.PI / 2, 0, 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.CylinderGeometry(0.011, 0.011, 0.004, 12), color: p.gold, pos: [s * RB * 0.985, 0, 0], rot: [0, 0, Math.PI / 2] })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'ball', r: RB }, { mat: 'wood', mass: MB, ccd: true, linDamp: 0, angDamp: 0 });
     this._ballMat(t.body);

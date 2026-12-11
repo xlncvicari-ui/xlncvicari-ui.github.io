@@ -17,6 +17,7 @@
 // (the biggest pizza, a faster sweet spot and a narrower one, and it tears more easily).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { Booth } from './base.js';
+import { palazzi, lagoon, lantern, mask, mix, tint, terracotta, gild } from './titan-deco.js';
 
 const STAND = 0.35, G = 9.81;
 const REST = new V3(0, 0.93, STAND - 0.48);            // where the dough lies on the counter
@@ -72,7 +73,67 @@ export default class PizzaTwirl extends Booth {
     this.whirl = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 6, 32).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: p.gold, transparent: true, opacity: 0 }));
     this.whirl.position.copy(REST).setY(REST.y + 0.006); this.root.add(this.whirl);
     this.prev = [null, null]; this.prevQ = [null, null];
+    this.dress();
   }
+
+  // round six: a pizzeria on a canal. The oven gets brick courses, a stone arch with voussoirs, a mosaic band and a
+  // copper flue cap, a fire of logs inside; a peel and a wood pile beside it, a pergola beam with garlic and tomato
+  // strings, the shop's sign with a gilt pie, flour, basil, tomatoes and oil at the back of the marble; palazzi behind
+  dress() {
+    const k = this.kit, p = this.pal, oz = STAND - 1.45, cz = REST.z - 0.05, brick = mix(p.red, p.deck, 0.25);
+    palazzi(k, p, { x0: -1.25, x1: 1.25, z: -2.2, hMin: 2.3, hMax: 2.9, seed: 25, tower: -0.95 });
+    lagoon(k, p, this.game, { x0: -1.2, x1: 1.2, z0: -1.8, z1: -2.2 });
+    // brick courses on the oven's base and a stone plinth
+    for (let r = 0; r < 6; r++) for (let i = 0; i < 5; i++) {
+      const x = -0.5 + i * 0.25 + (r % 2) * 0.125;
+      if (Math.abs(x) > 0.55) continue;
+      k.box(0.23, 0.11, 0.012, [x, 0.08 + r * 0.13, oz + 0.355], tint(brick, r * 5 + i, 0.16), { ground: false });
+    }
+    k.box(1.26, 0.08, 0.76, [0, 0.14, oz], mix(p.cream, p.wall, 0.3), {});
+    // the mouth: a stone arch of voussoirs, a keystone, the fire inside
+    for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8; k.box(0.06, 0.08, 0.04, [Math.cos(a) * 0.27, 0.72 + Math.sin(a) * 0.27 - 0.0, oz + 0.37], i % 2 ? p.cream : mix(p.cream, p.wall, 0.4), { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    k.box(0.07, 0.11, 0.05, [0, 1.0, oz + 0.38], p.gold, { ground: false });
+    for (const [x, r] of [[-0.06, 0.4], [0.06, -0.4], [0, 0]]) k.cyl(0.025, 0.025, 0.22, [x, 0.62, oz + 0.2], p.wood, { rot: [Math.PI / 2, r, 0], seg: 6, ground: false });
+    for (const [x, h] of [[-0.06, 0.12], [0.03, 0.16], [0.09, 0.1]]) k.cone(0.03, h, [x, 0.66 + h / 2, oz + 0.22], x > 0 ? p.bulb2 : p.yellow, { glow: true, seg: 6, ground: false });
+    // a mosaic band round the dome, a gilt finial, the flue's copper cap
+    k.torus(0.6, 0.025, [0, 1.05, oz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 36, tseg: 4, ground: false });
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; k.box(0.06, 0.05, 0.015, [Math.cos(a) * 0.56, 1.13, oz + Math.sin(a) * 0.56], i % 2 ? p.teal : p.cream, { rot: [0, -a + Math.PI / 2, 0], ground: false }); }
+    k.cyl(0.13, 0.1, 0.08, [0.25, 1.98, oz - 0.1], terracotta(p), { seg: 10, ground: false });
+    k.cone(0.16, 0.12, [0.25, 2.08, oz - 0.1], p.metal, { seg: 10, ground: false });
+    // the shop's sign over the oven: velvet board, gilt frame, a gold pie with slices
+    k.box(0.7, 0.26, 0.03, [-0.1, 1.56, oz + 0.37], p.trim, { ground: false });
+    k.box(0.74, 0.03, 0.035, [-0.1, 1.7, oz + 0.37], p.gold, { ground: false });
+    k.box(0.74, 0.03, 0.035, [-0.1, 1.42, oz + 0.37], p.gold, { ground: false });
+    k.cyl(0.09, 0.09, 0.012, [-0.1, 1.56, oz + 0.39], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, ground: false });
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; k.sphere(0.014, [-0.1 + Math.cos(a) * 0.05, 1.56 + Math.sin(a) * 0.05, oz + 0.4], p.red, { seg: 6, scale: [1, 1, 0.4], ground: false }); }
+    for (const sd of [-1, 1]) k.cyl(0.005, 0.005, 0.05, [-0.1 + sd * 0.3, 1.725, oz + 0.38], p.dark, { seg: 4, ground: false });
+    // a pergola beam between the lamp posts with garlic and tomato strings at its ends
+    k.box(1.56, 0.05, 0.06, [0, 1.76, oz + 0.4], p.wood, { ground: false });
+    for (const sd of [-1, 1]) for (let j = 0; j < 2; j++) {
+      const x = sd * (0.62 - j * 0.12), n = 5;
+      k.cyl(0.004, 0.004, 0.5, [x, 1.5, oz + 0.4], p.cream, { seg: 4, ground: false });
+      for (let i = 0; i < n; i++) k.sphere(j ? 0.03 : 0.035, [x + (i % 2 - 0.5) * 0.03, 1.7 - i * 0.09, oz + 0.4], j ? p.red : p.cream, { seg: 8, scale: j ? [1, 0.9, 1] : [1, 1.15, 1], ground: false });
+    }
+    // the peel leaning on the oven and a pile of logs
+    k.cyl(0.012, 0.012, 1.2, [0.68, 0.7, oz + 0.25], p.wood, { rot: [0, 0, 0.22], seg: 6, ground: false });
+    k.cyl(0.14, 0.14, 0.008, [0.8, 0.2, oz + 0.25], tint(p.wood, 4), { rot: [0, 0, 0.22 + Math.PI / 2], seg: 16, ground: false, scale: [1, 1, 1] });
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) k.cyl(0.04, 0.04, 0.4, [-0.82 + i * 0.085 + r * 0.042, 0.15 + r * 0.07, oz + 0.1], tint(p.wood, r * 4 + i, 0.2), { rot: [Math.PI / 2, 0, 0], seg: 7, ground: false });
+    // at the back of the marble: a flour sack, a basil pot, tomatoes, a bottle of oil
+    const bz = cz - 0.24, ty = REST.y;
+    k.cyl(0.06, 0.075, 0.14, [-0.3, ty + 0.07, bz], p.cream, { seg: 10, ground: false });
+    k.sphere(0.05, [-0.3, ty + 0.15, bz], p.white, { seg: 8, scale: [1, 0.5, 1], ground: false });
+    k.cyl(0.05, 0.04, 0.07, [0.3, ty + 0.035, bz], terracotta(p), { seg: 10, ground: false });
+    for (let i = 0; i < 6; i++) k.sphere(0.03, [0.3 + Math.cos(i) * 0.03, ty + 0.09 + (i % 2) * 0.02, bz + Math.sin(i) * 0.03], tint(p.green, i, 0.2), { seg: 6, scale: [1, 0.6, 1], ground: false });
+    for (let i = 0; i < 3; i++) k.sphere(0.025, [0.16 + i * 0.045, ty + 0.025, bz + 0.02], p.red, { seg: 8, ground: false });
+    k.cyl(0.022, 0.025, 0.12, [-0.18, ty + 0.06, bz], mix(p.green, p.yellow, 0.4), { seg: 8, ground: false });
+    k.cyl(0.008, 0.01, 0.04, [-0.18, ty + 0.14, bz], mix(p.green, p.yellow, 0.4), { seg: 6, ground: false });
+    // a scalloped velvet apron on the marble's front and gilt feet on the legs
+    for (let i = 0; i < 6; i++) k.sphere(0.068, [-0.34 + i * 0.136, REST.y - 0.1, cz + 0.305], i % 2 ? p.cloth1 : p.cloth2, { seg: 10, scale: [1, 0.5, 0.15], ground: false });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.sphere(0.045, [sx * 0.35, 0.14, cz + sz * 0.25], p.gold, { seg: 8, scale: [1, 0.6, 1], ground: false });
+    for (const sd of [-1, 1]) lantern(k, p, [sd * 1.05, 0.1, STAND - 0.6], 1.5);
+    mask(k, p, [0.42, 1.25, oz + 0.36], 0.6, p.white, { plume: true });
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.5); }
 
   setup() {
     this.turnId = (this.turnId || 0) + 1;

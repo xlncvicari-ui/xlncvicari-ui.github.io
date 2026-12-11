@@ -23,7 +23,8 @@ import { buildShell, trayPos, COUNTER_Z, COUNTER_H } from './shell.js';
 export const LINES = { junior: 0.0, regular: 0.6, pro: 1.1 };   // where you stand (booth-local z); the counter is at -0.45
 export const FOUL_REACH = 1.0;      // a release more than this far in front of your line is over the line
 export const GRAB_R = 0.16;         // reach-and-squeeze distance (m)
-export const POINT_R = 0.14, POINT_MAX = 4;   // point-and-squeeze: how close the ray must pass, how far away
+export const POINT_R = 0.14, POINT_MAX = 4;
+export const LUCKY = { NEAR: 0.45, ANY: 0.12, NEAR_R: 0.4 };   // chances of a lucky extra shot (see _lucky)   // point-and-squeeze: how close the ray must pass, how far away
 
 export class Booth {
   static info = { id: 'base', name: 'Booth', how: '', ace: '', items: 3 };
@@ -148,7 +149,7 @@ export class Booth {
     this.eye = this.game.rig?.head ? Math.max(1.0, Math.min(2.1, this.game.rig.head().y - ((this.game.rig.group?.position.y ?? 0) - (this.game.rig.boost ?? 0)))) : 1.6;
     if (!(this.eye > 0)) this.eye = 1.6;
     this.fitY = Math.max(-0.18, Math.min(0.15, (this.eye - 1.6) * 0.5));
-    this.points = 0; this.ace = false; this.detail = ''; this.used = 0; this.cleared = false; this.fouls = 0;
+    this.points = 0; this.ace = false; this.detail = ''; this.used = 0; this.cleared = false; this.fouls = 0; this.luckyUsed = false;
     this.turnTime = 0; this.timers = []; this.log = []; this.pending = [];
     this._placeTray(this.line, this.side);
     this.tray.position.y = this.fitY;   // the tray sits at a comfortable reach for this player
@@ -194,7 +195,7 @@ export class Booth {
     }
     // judge a throw once its targets have stopped moving too (or after 3 s)
     if (this.pending.length && (!this.busy() || this.turnTime - this.pending[0].t > 3)) {
-      for (const p of this.pending.splice(0)) this.afterThrow(p.it, p.n);
+      for (const p of this.pending.splice(0)) { const before = this.points, wasAce = this.ace; this.afterThrow(p.it, p.n); this._lucky(p.it, before, wasAce); }
       this.signUpdate();
     }
     this.tick?.(dt);
@@ -209,6 +210,27 @@ export class Booth {
   }
 
   busy() { return this.targets.some(t => t.moving()); }
+
+  // Lucky bounces (2026-12-11, the owner: "probabilities, like if it hits the rim you can have an extra shot, in most
+  // games"). Once a turn, a throw that scored nothing may give the item back as an extra shot: likely when it ended up
+  // close to a target (off the rim, LUCKY.NEAR), now and then otherwise (LUCKY.ANY). Only in the real game (game.luckyOn),
+  // never in the tests or campaign stages, never for tools. A booth can opt out with info.noLucky.
+  _lucky(it, before, wasAce) {
+    if (!this.game.luckyOn || this.luckyUsed || this.state !== 'play' || it.tool || this.info.noLucky || (this.info.items ?? 3) < 2) return;
+    if (this.points !== before || this.ace !== wasAce || this.cleared || !it.counted) return;
+    const tg = this.aimTargets?.() || [], near = tg.some(t => t.distanceTo(it.position) < LUCKY.NEAR_R);
+    if (Math.random() >= (near ? LUCKY.NEAR : LUCKY.ANY)) return;
+    this.luckyUsed = true;
+    const at = it.position.clone().add(new V3(0, 0.35, 0));
+    this.used = Math.max(0, this.used - 1);
+    this.toTray(it);
+    this.game.fx?.say?.(near ? 'Off the rim! Have another go' : 'Lucky bounce! An extra shot', at);
+    this.game.fx?.burst?.('sparkle', at, '#ffe08a', 0.8);
+    this.game.audio?.play('ding', { pos: at });
+    for (const h of this.game.input.hands) h.pulse(0.4, 60);
+    this.log.push({ ev: 'lucky', t: this.turnTime });
+    this.signUpdate();
+  }
 
   _hands(now) {
     const ui = this.game.ui;

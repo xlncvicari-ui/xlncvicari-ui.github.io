@@ -37,6 +37,8 @@ export const DEFAULT_SETTINGS = {
   height: 'auto',                // 'auto' (short players and seated players are lifted to see over the counters) or an index into COMFORT.HEIGHT_BOOST
   move: 'walk',                  // 'walk' (left stick walks, right stick turns and teleports) or 'teleport' (teleport and snap turn only)
   snap: 45,
+  motion: 'off',                 // 'on': thrill rides that move you (bull riding...) can be drawn into rounds
+  wager: 'on',                   // the bet board beside your booth
 };
 
 export const GLOBAL_DEFAULTS = { music: 0.55, sfx: 0.9, theme: 'boardwalk', roundSize: 9 };

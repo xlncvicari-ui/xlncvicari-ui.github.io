@@ -19,6 +19,141 @@ import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged, Kit } from '../core/kit.js';
 import { Booth } from './base.js';
 
+// ------------------------------------------------------------------ Europa detail (round six)
+// The zen ice-resort pieces this booth's scene is built from: a torii-like timber gate (stone feet, a tie beam, a
+// curved top beam with upturned ends, a sagging straw rope with paper zigzags, paper lanterns, a plaque that glows
+// when you score), raked sand, a cliff of ice in tinted strata with a snow cap, bamboo, stone lanterns, ice crystals,
+// a steaming pool and mossy stones. All static (merged into the booth's one mesh) and none of it collides.
+const zH = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+function zen(k, p) {
+  const C = c => new THREE.Color(c), T = (c, i, a = 0.07) => C(c).multiplyScalar(1 - a + 2 * a * zH(i)).getHex();
+  const stone = p.stone ?? p.metal, sand = p.sand ?? p.cream, snow = p.snow ?? p.white, ice = p.ice ?? p.glass;
+  const timber = C(p.wood).multiplyScalar(0.7).getHex(), straw = C(sand).multiplyScalar(0.86).getHex();
+  let n = 1;
+  const Z = {
+    T, stone, sand, snow, ice, timber,
+    // the gate; returns the plaque's glowing face (one mesh: Z.glow() fades it, Z.flash() lights it)
+    gate({ x = 1.1, z, h = 2.3, lamps = true, rope = true }) {
+      for (const s of [-1, 1]) {
+        k.cyl(0.05, 0.062, h, [s * x, h / 2, z], T(timber, n++), { seg: 12 });
+        k.cyl(0.085, 0.1, 0.14, [s * x, 0.07, z], T(stone, n++), { seg: 12 });
+        k.cyl(0.067, 0.067, 0.07, [s * x, 0.175, z], p.dark, { seg: 12 });
+        k.cyl(0.058, 0.058, 0.025, [s * x, h - 0.5, z], p.dark, { seg: 12, ground: false });
+        k.box(0.035, 0.05, 0.13, [s * (x + 0.11), h - 0.42, z], p.dark, { ground: false });
+      }
+      k.box(2 * x + 0.36, 0.07, 0.06, [0, h - 0.42, z], timber, { ground: false });
+      k.box(0.06, 0.36, 0.05, [0, h - 0.2, z - 0.01], timber, { ground: false });
+      k.box(0.25, 0.31, 0.03, [0, h - 0.2, z + 0.028], p.dark, { ground: false });
+      k.box(2 * x + 0.44, 0.07, 0.11, [0, h + 0.02, z], T(timber, n++), { ground: false });
+      k.box(2 * x + 0.16, 0.075, 0.15, [0, h + 0.1, z], p.dark, { ground: false });
+      for (const s of [-1, 1]) {
+        k.box(0.36, 0.075, 0.15, [s * (x + 0.24), h + 0.125, z], p.dark, { rot: [0, 0, s * 0.17], ground: false });
+        k.box(0.04, 0.1, 0.16, [s * (x + 0.42), h + 0.165, z], p.cream, { rot: [0, 0, s * 0.17], ground: false });
+      }
+      if (rope) {
+        const y0 = h - 0.56, N = 8, xa = -x + 0.07, xb = x - 0.07, sag = 0.08;
+        const at = u => [xa + (xb - xa) * u, y0 - sag * 4 * u * (1 - u)];
+        for (let i = 0; i < N; i++) {
+          const [x0, ya] = at(i / N), [x1, yb] = at((i + 1) / N);
+          k.cyl(0.02, 0.02, Math.hypot(x1 - x0, yb - ya) + 0.01, [(x0 + x1) / 2, (ya + yb) / 2, z + 0.01], straw, { rot: [0, 0, Math.PI / 2 + Math.atan2(yb - ya, x1 - x0)], seg: 7, ground: false });
+        }
+        for (const u of [0.22, 0.5, 0.78]) {
+          const [sx, sy] = at(u);
+          for (let j = 0; j < 3; j++) k.box(0.05, 0.06, 0.004, [sx + (j % 2 ? 0.018 : -0.006), sy - 0.06 - j * 0.055, z + 0.03], p.white, { ground: false });
+        }
+      }
+      if (lamps) for (const s of [-1, 1]) {
+        const lx = s * (x + 0.3), ly = h - 0.1;
+        k.cyl(0.003, 0.003, 0.2, [lx, h + 0.03, z], p.dark, { seg: 4, ground: false });
+        k.cyl(0.07, 0.07, 0.19, [lx, ly - 0.1, z], p.bulb2, { seg: 12, glow: true, ground: false });
+        for (const dy of [0, -0.2]) k.cyl(0.052, 0.052, 0.022, [lx, ly + dy, z], p.dark, { seg: 12, ground: false });
+        for (const dy of [-0.05, -0.1, -0.15]) k.torus(0.071, 0.003, [lx, ly + dy, z], C(p.bulb2).multiplyScalar(0.8).getHex(), { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 3, ground: false });
+        k.cone(0.012, 0.06, [lx, ly - 0.26, z], p.trim, { seg: 6, ground: false });
+      }
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.25), new THREE.MeshBasicMaterial({ color: p.bulb2 }));
+      m.position.set(0, h - 0.2, z + 0.045);
+      k.root.add(m);
+      Z.plaque = m; Z.lit = 0;
+      Z.glow(0);
+      return m;
+    },
+    glow(dt) {
+      if (!Z.plaque) return;
+      Z.lit = Math.max(0, Z.lit - dt * 0.8); if (!Z.lit) Z.gold = false;
+      const base = C(p.bulb2).multiplyScalar(0.55);
+      Z.plaque.material.color.copy(base).lerp(C(Z.gold ? p.gold : p.bulb2).multiplyScalar(1.1), Math.min(1, Z.lit));
+    },
+    flash(ace = false) { Z.lit = ace ? 2.5 : 1; if (ace) Z.gold = true; },
+    // raked sand: a bed with long lines, or rings round a point
+    rake(x0, x1, z0, z1, { y = 0.112, step = 0.13, rings = null } = {}) {
+      k.box(x1 - x0, 0.02, z0 - z1, [(x0 + x1) / 2, y, (z0 + z1) / 2], sand, { ground: false, shade: 0.06 });
+      const line = C(sand).multiplyScalar(0.88).getHex();
+      if (rings) for (let i = 0; i < rings.n; i++) k.torus(rings.r + i * 0.09, 0.005, [rings.x, y + 0.012, rings.z], line, { rot: [Math.PI / 2, 0, 0], seg: 36, tseg: 3, ground: false });
+      else for (let zz = z0 - step / 2; zz > z1; zz -= step) k.box(x1 - x0 - 0.04, 0.005, 0.012, [(x0 + x1) / 2, y + 0.012, zz], line, { ground: false });
+    },
+    // a cliff of ice: columns in strata (ice, snow, glass, teal tints), stepped in depth, capped with snow
+    cliff(x0, x1, zb, { h = 1.3, d = 0.36, w = 0.3, y = 0 } = {}) {
+      const cols = [ice, snow, p.glass, C(ice).lerp(C(p.teal), 0.25).getHex(), ice];
+      const nc = Math.max(2, Math.round((x1 - x0) / w)), cw = (x1 - x0) / nc;
+      for (let i = 0; i < nc; i++) {
+        const x = x0 + cw * (i + 0.5), hh = h * (0.72 + 0.28 * zH(i * 3.1 + x0)) + (i % 3) * 0.06, nb = 4;
+        for (let j = 0; j < nb; j++) {
+          const dz = (j % 2) * 0.05 + zH(i + j * 7) * 0.04;
+          k.box(cw * 1.02, hh / nb, d + dz, [x, y + hh / nb * (j + 0.5), zb - dz / 2], T(cols[(i + j) % 5], i * 5 + j, 0.05), { shade: 0.06 });
+        }
+        k.box(cw * 1.08, 0.06, d + 0.08, [x, y + hh + 0.02, zb], snow, { shade: 0.04, rot: [0, 0, (zH(i * 9) - 0.5) * 0.12] });
+        if (i % 2) k.cone(0.03 + zH(i) * 0.02, 0.18 + zH(i * 2) * 0.12, [x + (zH(i * 4) - 0.5) * cw * 0.6, y + hh * 0.55, zb + d / 2 + 0.03], ice, { seg: 5, rot: [Math.PI, 0, 0] });
+      }
+    },
+    // a clump of bamboo: stalks with nodes and leaf sprays
+    bamboo(x, z, { n = 5, h = 2.3, r = 0.2 } = {}) {
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4 + x, rr = r * Math.sqrt((i + 0.5) / n), bx = x + Math.cos(a) * rr, bz = z + Math.sin(a) * rr, hh = h * (0.75 + 0.25 * zH(i + x * 9)), g = T(p.green, i + 31, 0.12);
+        k.cyl(0.022, 0.026, hh, [bx, hh / 2, bz], g, { seg: 7 });
+        for (let y = 0.35; y < hh - 0.1; y += 0.38) k.cyl(0.027, 0.027, 0.018, [bx, y, bz], C(g).multiplyScalar(0.8).getHex(), { seg: 7 });
+        for (let j = 0; j < 3; j++) {
+          const la = a + j * 2.1, ly = hh * (0.62 + j * 0.13);
+          k.cone(0.045, 0.26, [bx + Math.cos(la) * 0.11, ly, bz + Math.sin(la) * 0.11], T(p.green, i * 3 + j, 0.15), { seg: 4, rot: [Math.sin(la) * 1.2, 0, -Math.cos(la) * 1.2], scale: [1, 1, 0.25], ground: false });
+        }
+      }
+    },
+    // a stone lantern (toro): foot, post, firebox with a glowing window, a curved roof, a jewel on top
+    lantern(x, z, s = 1, y0 = 0.1) {
+      const st = T(stone, n++);
+      k.cyl(0.12 * s, 0.14 * s, 0.07 * s, [x, y0 + 0.035 * s, z], st, { seg: 6 });
+      k.cyl(0.045 * s, 0.055 * s, 0.38 * s, [x, y0 + 0.26 * s, z], st, { seg: 8 });
+      k.cyl(0.1 * s, 0.08 * s, 0.05 * s, [x, y0 + 0.47 * s, z], st, { seg: 6 });
+      k.box(0.14 * s, 0.14 * s, 0.14 * s, [x, y0 + 0.565 * s, z], st);
+      k.box(0.08 * s, 0.08 * s, 0.145 * s, [x, y0 + 0.57 * s, z], p.bulb, { glow: true });
+      k.box(0.145 * s, 0.08 * s, 0.08 * s, [x, y0 + 0.57 * s, z], p.bulb, { glow: true });
+      k.cone(0.17 * s, 0.11 * s, [x, y0 + 0.69 * s, z], st, { seg: 6 });
+      k.cone(0.12 * s, 0.05 * s, [x, y0 + 0.66 * s, z], snow, { seg: 6, ground: false });
+      k.sphere(0.028 * s, [x, y0 + 0.76 * s, z], st, { seg: 8 });
+    },
+    // a cluster of ice crystals; the middle one glows softly
+    crystal(x, z, s = 1, { y = 0, glow = true } = {}) {
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.9 + x * 3, l = s * (i ? 0.16 + zH(i + z) * 0.1 : 0.3), tilt = i ? 0.35 : 0.05;
+        const g = new THREE.OctahedronGeometry(1, 0);
+        k.add(g, [x + Math.cos(a) * s * 0.06 * (i ? 1 : 0), y + l * 0.45, z + Math.sin(a) * s * 0.06 * (i ? 1 : 0)], i ? T(ice, i + 50, 0.06) : C(ice).lerp(C(p.teal), 0.3).getHex(),
+          { scale: [0.045 * s, l * 0.5, 0.045 * s], rot: [Math.sin(a) * tilt, 0, -Math.cos(a) * tilt], glow: glow && !i, ground: false });
+      }
+    },
+    // a little steaming hot pool with a stone rim and three rising wisps
+    pool(x, z, r = 0.3) {
+      k.cyl(r, r, 0.02, [x, 0.12, z], C(p.teal).lerp(C(ice), 0.4).getHex(), { seg: 24, ground: false, shade: 0 });
+      for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2 + 0.3; k.sphere(0.055 + zH(i + x) * 0.025, [x + Math.cos(a) * (r + 0.03), 0.13, z + Math.sin(a) * (r + 0.03)], T(stone, i + 70, 0.1), { seg: 7, scale: [1.3, 0.65, 1.1] }); }
+      for (let i = 0; i < 3; i++) k.sphere(0.06 - i * 0.012, [x + (i - 1) * 0.05, 0.25 + i * 0.13, z - i * 0.02], snow, { seg: 7, scale: [1.6, 0.5, 1], ground: false, shade: 0 });
+    },
+    // a mossy boulder
+    rock(x, z, s = 0.12) {
+      k.sphere(s, [x, 0.1 + s * 0.35, z], T(stone, n++, 0.1), { seg: 9, scale: [1.35, 0.65, 1.1] });
+      k.sphere(s * 0.7, [x - s * 0.2, 0.1 + s * 0.72, z + s * 0.1], T(p.green, n++, 0.1), { seg: 8, scale: [1.2, 0.28, 1], ground: false });
+    },
+  };
+  return Z;
+}
+
 const STAND = 0.3, ROUND = 22, SKY = 40;
 const PIVOT_Y = 1.3, PIVOT_Z = -0.62, BACK = 0.45, GRIP_W = 0.14, GRAB_R = 0.13;
 const FOV = 3 * Math.PI / 180, LENS_R = 0.095, SCALE = LENS_R / FOV, CENTER = 0.55 * Math.PI / 180, HOLD = 0.5;
@@ -67,6 +202,7 @@ export default class StarGazer extends Booth {
     this.yoke = new THREE.Group(); this.root.add(this.yoke);
     const yk = new Kit(this.game, this.yoke, this);
     yk.box(0.3, 0.04, 0.08, [0, -0.08, 0], p.dark); for (const s of [-1, 1]) yk.box(0.03, 0.12, 0.06, [s * 0.13, -0.03, 0], p.dark);
+    for (const s of [-1, 1]) yk.cyl(0.022, 0.022, 0.014, [s * 0.15, 0, 0], p.cream, { rot: [0, 0, Math.PI / 2], seg: 12 });
     yk.commit();
     this.tube = new THREE.Group(); this.yoke.add(this.tube);
     const tk = new Kit(this.game, this.tube, this);
@@ -80,7 +216,17 @@ export default class StarGazer extends Booth {
     for (const s of [-1, 1]) {
       tk.box(GRIP_W - 0.02, 0.02, 0.02, [s * (GRIP_W / 2 + 0.01), 0, BACK], p.dark);
       tk.cyl(0.02, 0.02, 0.11, [s * GRIP_W, 0, BACK], p.wood, { seg: 10 });
+      for (const dy of [-0.045, 0.045]) tk.cyl(0.023, 0.023, 0.01, [s * GRIP_W, dy, BACK], p.dark, { seg: 10 });
     }
+    // the telescope's own detail: a dew shield, the objective glass, a finder scope on two brackets, a focus knob, a
+    // counterweight under the yoke
+    tk.cyl(0.07, 0.07, 0.012, [0, 0, -0.68], p.dark, { rot: [Math.PI / 2, 0, 0], seg: 18 });
+    tk.cyl(0.058, 0.058, 0.006, [0, 0, -0.762], p.glass, { rot: [Math.PI / 2, 0, 0], seg: 18, glow: true });
+    tk.cyl(0.014, 0.014, 0.24, [0, 0.085, -0.12], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 10 });
+    tk.cyl(0.017, 0.017, 0.02, [0, 0.085, -0.245], p.dark, { rot: [Math.PI / 2, 0, 0], seg: 10 });
+    for (const z of [-0.2, -0.04]) tk.box(0.01, 0.035, 0.012, [0, 0.062, z], p.dark);
+    tk.cyl(0.016, 0.016, 0.03, [0.058, -0.02, 0.2], p.dark, { rot: [0, 0, Math.PI / 2], seg: 10 });
+    for (const z of [-0.55, -0.3, -0.05, 0.2]) tk.torus(0.051 + z * -0.006, 0.003, [0, 0, z], p.cream, { seg: 18, tseg: 3 });
     tk.commit();
     // the lens: a dark disc, a centre ring, and what it shows
     this.lens = new THREE.Group(); this.lens.position.set(0, 0, BACK + 0.031); this.tube.add(this.lens);
@@ -103,7 +249,36 @@ export default class StarGazer extends Booth {
     this.starPts.frustumCulled = false; this.starPts.position.z = 0.002; this.lens.add(this.starPts);
     this.yaw = this.tYaw = 0; this.pitch = this.tPitch = 0.35;
     this.holds = []; this.holdKey = ''; this.off = { y: 0, p: 0 };
+    this._decor();
   }
+
+  // ---- round six: an open sky, so the scene stays low in front (below your eye, nothing between you and any target):
+  // a timber gate over the way in, an ice ridge, stone lanterns, crystals and a hot pool along the far edge, bamboo
+  // behind you at the sides, and a stone star-chart table whose constellations glow. All static, nothing collides.
+  _decor() {
+    const k = this.kit, p = this.pal, Z = this.zen = zen(k, p);
+    Z.gate({ x: 1.42, z: 1.0, h: 2.4 });
+    Z.rake(-1.45, 1.45, -1.78, -2.2, { step: 0.1 });
+    Z.cliff(-1.5, 1.5, -2.35, { h: 0.55, d: 0.26, w: 0.33 });
+    Z.bamboo(-1.38, 0.55, { n: 5, h: 2.3 }); Z.bamboo(1.4, 0.6, { n: 5, h: 2.2 });
+    Z.lantern(-1.05, -1.95, 0.9); Z.lantern(1.1, -1.95, 0.9);
+    Z.pool(0.35, -2.0, 0.2);
+    Z.crystal(-0.35, -2.05, 0.8); Z.crystal(0.75, -2.08, 0.6, { glow: false });
+    // the star chart: a stone table at your left, its top painted with the night's targets as glowing dots
+    const tx = -1.0, tz = -0.35;
+    k.cyl(0.07, 0.1, 0.6, [tx, 0.42, tz], Z.T(Z.stone, 3), { seg: 8 });
+    k.cyl(0.26, 0.24, 0.05, [tx, 0.745, tz], Z.T(Z.stone, 4), { seg: 20 });
+    k.cyl(0.235, 0.235, 0.008, [tx, 0.772, tz], p.dark, { seg: 20, ground: false });
+    k.torus(0.235, 0.006, [tx, 0.776, tz], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 24, tseg: 3, ground: false });
+    for (let i = 0; i < 18; i++) { const a = zH(i) * Math.PI * 2, r = 0.2 * Math.sqrt(zH(i + 40)); k.sphere(0.005, [tx + Math.cos(a) * r, 0.778, tz + Math.sin(a) * r], p.white, { seg: 4, glow: true, ground: false }); }
+    for (const t of this.tg) { const r = 0.2 * (1 - t.el / (Math.PI / 2)), x = tx + Math.sin(t.az0) * r, z = tz - Math.cos(t.az0) * r; k.sphere(t.kind === 'saturn' ? 0.012 : 0.009, [x, 0.78, z], t.col, { seg: 6, glow: true, ground: false }); }
+    // the mount: carved bands and a cap of snow on the plinth
+    for (const y of [0.18, 0.5]) k.torus(0.224 - 0.16 * (y - 0.11), 0.012, [0, y, PIVOT_Z], Z.T(Z.stone, 7, 0.0), { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 4 });
+    k.cyl(0.15, 0.15, 0.025, [0, 0.62, PIVOT_Z], Z.snow, { seg: 12, ground: false });
+    this.onStep(dt => Z.glow(dt));
+  }
+  award(points, label, pos) { super.award(points, label, pos); this.zen?.flash(); }
+  makeAce(pos) { const was = this.ace; super.makeAce(pos); if (!was) this.zen?.flash(true); }
   _buildTray() { return new THREE.Group(); }
   busy() { return !this.cleared; }
 

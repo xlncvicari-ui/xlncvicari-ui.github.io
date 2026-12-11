@@ -179,6 +179,9 @@ export default class FrogBog extends Booth {
       { geom: new THREE.CylinderGeometry(0.008, 0.008, 0.13, 8), color: p.metal, pos: [0, AXLE, 0], rot: [0, 0, Math.PI / 2] },
       { geom: new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), color: p.metal, pos: [KNOB.x, KNOB.y - 0.025, KNOB.z] },
       { geom: new THREE.SphereGeometry(0.028, 12, 10), color: p.red, pos: [KNOB.x, KNOB.y, KNOB.z] },
+      { geom: new THREE.TorusGeometry(0.11, 0.006, 4, 28), color: p.gold, pos: [0, 0.02, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.012, 0.016, 0.012, 10), color: p.gold, pos: [KNOB.x, KNOB.y - 0.03, KNOB.z] },
+      ...[0, 1, 2, 3, 4, 5].map(j => { const a = j * Math.PI / 3; return { geom: new THREE.BoxGeometry(0.012, 0.006, 0.012), color: p.cream, pos: [Math.cos(a) * 0.085, 0.022, Math.sin(a) * 0.085], rot: [0, -a, 0] }; }),
     ]), mat, [P.x, P.y, P.z], { type: 'cyl', r: 0.11, hh: 0.01, pos: new V3(0, 0.01, 0) }, { kind: 'kinematic' });
     const bl = PAD_L - CUP_L + 0.06;
     this.beam = k.thing(merged([
@@ -188,11 +191,86 @@ export default class FrogBog extends Booth {
       { geom: new THREE.CylinderGeometry(PAD_R * 0.45, PAD_R * 0.45, 0.032, 16), color: p.cream, pos: [0, 0.026, PAD_L] },
       { geom: new THREE.CylinderGeometry(0.05, 0.035, 0.03, 16, 1, true), color: p.green, pos: [0, 0.026, CUP_L] },
       { geom: new THREE.CylinderGeometry(0.035, 0.035, 0.006, 16), color: p.green, pos: [0, 0.014, CUP_L] },
+      // round six: brass rivets along the beam, a brass rim round the pad, a leafy rim on the cup, a painted fly on the pad
+      ...[-0.18, -0.08, 0.02, 0.1].map(z => ({ geom: new THREE.SphereGeometry(0.006, 6, 4), color: p.gold, pos: [0.018, 0.012, z] })),
+      ...[-0.18, -0.08, 0.02, 0.1].map(z => ({ geom: new THREE.SphereGeometry(0.006, 6, 4), color: p.gold, pos: [-0.018, 0.012, z] })),
+      { geom: new THREE.TorusGeometry(PAD_R, 0.004, 4, 24), color: p.gold, pos: [0, 0.041, PAD_L], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(0.05, 0.006, 4, 16), color: p.teal, pos: [0, 0.041, CUP_L], rot: [Math.PI / 2, 0, 0] },
     ]), mat, [P.x, P.y + AXLE, P.z], { type: 'box', hx: 0.025, hy: 0.011, hz: bl / 2, pos: new V3(0, 0, (PAD_L + CUP_L) / 2) }, { kind: 'kinematic' });
     this.yaw = 0; this.th = TH_REST; this.fireT = -1;
 
     this.prevHead = null; this.steer = null;
     this.onStep(dt => this._step(dt));
+    this.buildMarsh();
+  }
+
+  // ---- round six (looks only, no colliders): a boathouse on stilts past the back net, with a little dock, a rowboat,
+  // cattails and lantern poles over the marsh and the sea beyond; a bent-willow gate with rope, a carved frog sign and a
+  // hanging lantern over the pond; brass corners and stones on the tank
+  buildMarsh() {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const z0 = -4.05;
+    // marsh water and the sea behind it
+    k.box(4.0, 0.02, 3.2, [0, 0.12, z0 - 1.5], C(p.blue).lerp(C(p.green), 0.35), { ground: false, shade: 0 });
+    k.box(4.4, 0.02, 2.0, [0, 0.1, z0 - 4.0], p.blue, { ground: false, shade: 0 });
+    for (let i = 0; i < 6; i++) k.box(0.3 + (i % 3) * 0.12, 0.012, 0.03, [-1.9 + i * 0.75, 0.12, z0 - 3.4 - (i % 3) * 0.5], p.white, { ground: false });
+    // the boathouse on stilts: a planked deck, board walls, a lit window and door, a peaked roof, a weathervane fish
+    const hx = 0.55, hz = z0 - 1.6, hw = 1.5, hd = 1.0, fy = 0.55, wh = 1.0;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.cyl(0.04, 0.045, fy + 0.1, [hx + sx * (hw / 2 - 0.05), (fy + 0.1) / 2, hz + sz * (hd / 2 + 0.25)], p.wood, { seg: 6 });
+    for (let i = 0; i < 10; i++) k.box(hw / 10 * 0.95, 0.04, hd + 0.6, [hx - hw / 2 + hw / 10 * (i + 0.5), fy, hz], tint(p.deck, i));
+    for (let i = 0; i < 9; i++) k.box(hw / 9 * 0.97, wh, 0.04, [hx - hw / 2 + hw / 9 * (i + 0.5), fy + wh / 2, hz - hd / 2 + 0.1], tint(p.teal, i), { shade: 0.15 });
+    for (const s of [-1, 1]) k.box(0.04, wh, hd - 0.1, [hx + s * hw / 2, fy + wh / 2, hz - 0.05], tint(p.teal, s + 4));
+    k.box(0.38, 0.32, 0.02, [hx - 0.35, fy + 0.6, hz - hd / 2 + 0.13], p.bulb2, { glow: true });
+    k.box(0.42, 0.04, 0.03, [hx - 0.35, fy + 0.42, hz - hd / 2 + 0.14], p.white);
+    k.box(0.02, 0.32, 0.03, [hx - 0.35, fy + 0.6, hz - hd / 2 + 0.14], p.white);
+    k.box(0.36, 0.7, 0.02, [hx + 0.3, fy + 0.35, hz - hd / 2 + 0.13], C(p.wood).multiplyScalar(0.7));
+    for (const s of [-1, 1]) for (let j = 0; j < 6; j++) k.box(hw / 2 + 0.18, 0.025, 0.22, [hx + s * (hw / 4 + 0.04), fy + wh + 0.26 - j * 0.0, hz - hd / 2 + 0.05 + j * 0.2], tint(p.red, j + (s > 0 ? 7 : 0)), { rot: [0, 0, -s * 0.55], ground: false });
+    for (let j = 0; j < 4; j++) { const w = hw * (1 - j / 4); k.box(w, 0.11, 0.04, [hx, fy + wh + 0.055 + j * 0.11, hz - hd / 2 + 0.1], tint(p.teal, j + 2)); }
+    k.cyl(0.008, 0.008, 0.35, [hx, fy + wh + 0.62, hz], p.dark, { seg: 4 });
+    k.sphere(0.04, [hx, fy + wh + 0.78, hz], p.gold, { seg: 8, scale: [2.2, 0.8, 0.5] });
+    k.cone(0.04, 0.06, [hx + 0.11, fy + wh + 0.78, hz], p.gold, { rot: [0, 0, Math.PI / 2], seg: 3, scale: [1, 1, 0.4] });
+    // the dock out front, with a rope rail, and a rowboat tied to it
+    for (let i = 0; i < 9; i++) k.box(0.5, 0.03, 0.1, [hx - 0.45, fy - 0.12, hz + hd / 2 + 0.35 + i * 0.12], tint(p.wood, i));
+    for (const dz of [0.35, 1.3]) { k.cyl(0.035, 0.04, fy + 0.2, [hx - 0.72, (fy + 0.2) / 2, hz + hd / 2 + dz], p.wood, { seg: 6 }); k.sphere(0.04, [hx - 0.72, fy + 0.22, hz + hd / 2 + dz], p.gold, { seg: 6 }); }
+    k.torus(0.475, 0.008, [hx - 0.72, fy + 0.2, hz + hd / 2 + 0.825], p.cream, { rot: [0, Math.PI / 2, Math.PI], arc: Math.PI, scale: [1, 0.2, 1], seg: 12, tseg: 3, ground: false });
+    const bx = -0.75, bz = z0 - 0.9;
+    k.lathe([[0.02, 0], [0.18, 0.06], [0.22, 0.16], [0.21, 0.2]], [bx, 0.12, bz], p.white, { seg: 14, scale: [1, 1, 2.4] });
+    k.torus(0.21, 0.015, [bx, 0.32, bz], p.red, { rot: [Math.PI / 2, 0, 0], scale: [1, 2.4, 1], seg: 20, tseg: 4 });
+    for (const dz of [-0.15, 0.2]) k.box(0.38, 0.025, 0.08, [bx, 0.27, bz + dz], p.wood);
+    k.box(0.03, 0.02, 0.9, [bx + 0.12, 0.3, bz], p.wood, { rot: [0.2, 0.3, 0.2] });
+    // cattails and lantern poles in the marsh
+    for (let i = 0; i < 18; i++) {
+      const x = -1.8 + ((i * 0.61) % 1) * 3.6, z = z0 - 0.2 - ((i * 0.37) % 1) * 2.2, h = 0.5 + (i % 4) * 0.12;
+      if (x > -0.4 && x < 1.5 && z < z0 - 0.9) continue;
+      k.cyl(0.005, 0.006, h, [x, 0.12 + h / 2, z], tint(p.green, i), { seg: 4, rot: [0, 0, ((i % 5) - 2) * 0.05] });
+      k.cyl(0.014, 0.014, 0.08, [x + ((i % 5) - 2) * 0.05 * -h, 0.12 + h - 0.03, z], p.wood, { seg: 6 });
+    }
+    for (const [x, z] of [[-1.6, z0 - 0.4], [1.75, z0 - 0.6], [-1.2, z0 - 2.2]]) {
+      k.cyl(0.025, 0.03, 1.5, [x, 0.75, z], p.wood, { seg: 6 });
+      k.box(0.18, 0.03, 0.03, [x + 0.08, 1.48, z], p.wood);
+      k.cyl(0.004, 0.004, 0.12, [x + 0.15, 1.41, z], p.dark, { seg: 4 });
+      k.cyl(0.045, 0.045, 0.1, [x + 0.15, 1.31, z], p.bulb, { glow: true, seg: 8 });
+      k.cone(0.06, 0.05, [x + 0.15, 1.38, z], p.red, { seg: 8 });
+    }
+    // ---- the bent-willow gate over the pond: two posts, an arched bough wrapped in rope, a frog sign, a lantern
+    const gz = -1.5, gx = 1.27, gh = 2.2;
+    for (const s of [-1, 1]) {
+      k.cyl(0.055, 0.07, gh, [s * gx, gh / 2, gz], tint(p.wood, s + 1), { seg: 8 });
+      for (const y of [0.4, 1.3]) k.cyl(0.075, 0.075, 0.03, [s * gx, y, gz], p.gold, { seg: 8 });
+      for (let j = 0; j < 6; j++) k.torus(0.062, 0.008, [s * gx, 1.75 + j * 0.022, gz], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 10, tseg: 3 });
+      for (let j = 0; j < 5; j++) k.sphere(0.05, [s * gx + Math.sin(j * 2.3) * 0.05, 0.4 + j * 0.38, gz + Math.cos(j * 1.7) * 0.05], tint(p.green, j + s), { seg: 6, scale: [1.2, 0.8, 1.2] });
+    }
+    k.torus(gx, 0.05, [0, gh, gz], tint(p.wood, 3), { arc: Math.PI, seg: 26, tseg: 6, scale: [1, 0.35, 1] });
+    for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; k.sphere(0.045 + (i % 3) * 0.01, [Math.cos(a) * gx, gh + Math.sin(a) * gx * 0.35 + 0.04, gz], tint(p.green, i), { seg: 6 }); if (i % 2) k.sphere(0.017, [Math.cos(a) * gx * 0.97, gh + Math.sin(a) * gx * 0.35 - 0.04, gz + 0.04], i % 4 === 1 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    const sy = gh + 0.18;
+    k.cyl(0.24, 0.24, 0.035, [0, sy, gz + 0.02], p.green, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+    k.torus(0.24, 0.015, [0, sy, gz + 0.02], p.gold, { seg: 22, tseg: 4, ground: false });
+    k.sphere(0.12, [0, sy - 0.02, gz + 0.05], p.green, { seg: 12, scale: [1.1, 0.75, 0.4] });
+    for (const s of [-1, 1]) { k.sphere(0.04, [s * 0.06, sy + 0.08, gz + 0.07], p.white, { seg: 8, scale: [1, 1, 0.6] }); k.sphere(0.02, [s * 0.06, sy + 0.08, gz + 0.095], p.dark, { seg: 6 }); }
+    k.torus(0.05, 0.008, [0, sy - 0.04, gz + 0.1], p.red, { arc: Math.PI, rot: [0, 0, Math.PI], seg: 10, tseg: 3, ground: false });
+    // ---- the tank: brass corner caps, a row of stones along the front
+    for (const x of [-TANK.x - 0.03, TANK.x + 0.03]) for (const z of [TANK.z0 + 0.03, TANK.z1 - 0.03]) k.box(0.09, 0.03, 0.09, [x, WATER_Y + 0.095, z], p.gold);
+    for (let i = 0; i < 11; i++) k.sphere(0.045 + (i % 3) * 0.01, [-1.05 + i * 0.21, 0.13, TANK.z0 + 0.12], tint(p.stone, i), { seg: 7, scale: [1.3, 0.6, 1] });
   }
 
   _frogGeo(c) {
@@ -211,6 +289,8 @@ export default class FrogBog extends Booth {
       { geom: S(0.009, 6), color: c, pos: [0.022, 0.004, -0.036] },
       { geom: S(0.005, 6), color: p.pink, pos: [-0.022, 0.032, -0.044] },
       { geom: S(0.005, 6), color: p.pink, pos: [0.022, 0.032, -0.044] },
+      ...[[-0.012, 0.012], [0.013, 0.006], [0.0, 0.024], [-0.004, -0.002]].map(([x, z]) => ({ geom: S(0.0065, 6), color: p.dark, pos: [x, 0.04, z], scale: [1, 0.4, 1] })),
+      { geom: new THREE.TorusGeometry(0.03, 0.0022, 3, 16, Math.PI), color: p.gold, pos: [0, 0.03, -0.006], rot: [Math.PI / 2, 0, 0] },
     ]);
   }
 
@@ -224,6 +304,10 @@ export default class FrogBog extends Booth {
         { geom: new THREE.CylinderGeometry(HEAD_R, HEAD_R, HEAD_L, 18), color: p.green, pos: [0, 0, -HEAD_D] },
         { geom: new THREE.CylinderGeometry(HEAD_R * 1.04, HEAD_R * 1.04, 0.022, 18), color: p.cream, pos: [0, HEAD_L / 2 - 0.011, -HEAD_D] },
         { geom: new THREE.CylinderGeometry(HEAD_R * 1.04, HEAD_R * 1.04, 0.022, 18), color: p.cream, pos: [0, -HEAD_L / 2 + 0.011, -HEAD_D] },
+        ...[-1, 1].map(s => ({ geom: new THREE.TorusGeometry(HEAD_R * 1.03, 0.0035, 4, 20), color: p.gold, pos: [0, s * (HEAD_L / 2 - 0.03), -HEAD_D], rot: [Math.PI / 2, 0, 0] })),
+        ...[-1, 1].map(s => ({ geom: new THREE.CylinderGeometry(HEAD_R * 0.6, HEAD_R * 0.6, 0.004, 14, 1, false, 0.35, Math.PI * 2 - 0.5), color: p.green, pos: [0, s * (HEAD_L / 2 + 0.001), -HEAD_D] })),
+        { geom: new THREE.CylinderGeometry(0.019, 0.019, 0.012, 12), color: p.gold, pos: [0, 0, -0.05], rot: [Math.PI / 2, 0, 0] },
+        { geom: new THREE.TorusGeometry(0.03, 0.004, 4, 14), color: p.cloth1, pos: [0, -0.026, 0.075], rot: [0, Math.PI / 2, 0] },
       ]);
       const t = this.kit.thing(geo, mat, [0.4, 1.2, STAND - 0.1], [
         { type: 'capsule', r: 0.018, hh: hl / 2, pos: new V3(0, 0, 0.06 - hl / 2), quat: rx(Math.PI / 2) },

@@ -17,6 +17,7 @@
 // apart; take the better one, and every other pair a red one lands first on the near one's spot).
 import { THREE, V3, Q, clamp, rng } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import * as Deco from './mars-deco.js';
 import { Booth } from './base.js';
 
 const STAND = 0.4, ZC = STAND - 0.62;             // you stand here (all lines); meteors land on the plane z = ZC
@@ -137,12 +138,32 @@ export default class MeteorCatch extends Booth {
     this.dishSpots = Array.from({ length: 28 }, (_, i) => { const a = i * 2.4, rr = 0.03 + 0.11 * Math.sqrt((i % 14) / 14); return new V3(-0.85 + Math.cos(a) * rr, 0.87 + (i >= 14 ? 0.035 : 0), -0.15 + Math.sin(a) * rr); });
     this.dish = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.025, 0), new THREE.MeshBasicMaterial({ color: p.bulb }), 28);
     this.dish.frustumCulled = false; this.root.add(this.dish);
+    this._decor();
     // ---- the meteors: one instanced mesh, a colour each
     this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), this.ms.length);
     this.mesh.frustumCulled = false; this.root.add(this.mesh);
     const cN = new THREE.Color(p.bulb), cR = new THREE.Color(p.red).lerp(new THREE.Color(0xff6040), 0.3), cG = new THREE.Color(p.gold).lerp(new THREE.Color(0xffffff), 0.15);
     this.ms.forEach((m, i) => this.mesh.setColorAt(i, m.kind === 'red' ? cR : m.kind === 'gold' ? cG : cN.clone().multiplyScalar(m.size === 'small' ? 1 : m.size === 'mid' ? 0.92 : 0.82)));
     this.onStep(dt => this._step(dt));
+  }
+  // ---- round six (all visual, no colliders, clear of the meteors' arcs): a stage plate where you stand, chrome pylons with
+  // gold fans either side of the catching spot (no beam: the arcs come down there), chevrons and lamps on the mortars,
+  // lamps down the canyon floor, stepped towers between the mesas, the canyon and spires behind the back panel
+  _decor() {
+    const k = this.kit, p = this.pal, L = this.L;
+    Deco.floorPlate(k, p, { w: 1.6, d: 1.2, z: STAND, y0: 0.06 });
+    for (const s of [-1, 1]) { Deco.pylon(k, p, [s * 1.55, -1.5], 2.2, 0.14); Deco.sunburst(k, p, [s * 1.55, 2.44, -1.5], 0.3, 11); Deco.sconce(k, p, [s * 1.55, 1.4, -1.42]); }
+    for (const [x, , z] of L.src) {
+      if (L.alt) { for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.2; k.sphere(0.02, [x + Math.cos(a) * 0.62, 0.16, z + Math.sin(a) * 0.62], i % 2 ? p.bulb : p.accent, { glow: true, seg: 6 }); } continue; }
+      Deco.chevrons(k, p, { w: 0.6, y: 0.33, z: z + 0.34, n: 3 });
+      for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; k.box(0.03, 0.22, 0.1, [x + Math.cos(a) * 0.4, 0.29, z + Math.sin(a) * 0.4], p.gold, { rot: [0, -a, 0] }); }
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.sphere(0.016, [x + Math.cos(a) * 0.47, 0.19, z + Math.sin(a) * 0.47], i % 2 ? p.bulb : p.accent, { glow: true, seg: 6 }); }
+    }
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const z = -2.2 - i * 1.15; k.cyl(0.016, 0.02, 0.12, [s * 2.0, 0.2, z], p.gold, { seg: 8 }); k.sphere(0.018, [s * 2.0, 0.275, z], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    for (const [x, z, h, sd] of [[-2.35, -3.2, 2.3, 1], [2.35, -3.4, 2.0, 2], [-2.3, -7.9, 2.6, 3], [2.3, -7.7, 2.2, 4]]) Deco.stepTower(k, p, [x, z], h, 0.32, sd);
+    Deco.canyonWall(k, p, { x0: -2.5, x1: 2.5, z: -9.35, h: 3.3, seed: 12 });
+    for (const [x, sd] of [[-1.6, 1], [1.7, 2]]) Deco.spire(k, p, [x, -10.0], 3.7 + sd * 0.3, 0.3, sd);
+    Deco.moonStem(k, p, [-0.6, 3.9, -9.9], 0.2); Deco.moonStem(k, p, [0.8, 3.5, -10.0], 0.13);
   }
   _rawAll() {
     const by = new Map();
@@ -160,6 +181,12 @@ export default class MeteorCatch extends Booth {
       ...[-0.04, 0, 0.04].map(x => ({ geom: new THREE.BoxGeometry(0.012, 0.06, 0.012), color: p.cloth1, pos: [x, 0.14, -0.08] })),
       { geom: new THREE.CylinderGeometry(0.05, 0.055, 0.07, 14), color: p.trim, pos: [0, -0.06, 0.04], rot: [0.5, 0, 0] },
       { geom: new THREE.TorusGeometry(0.052, 0.008, 5, 16), color: p.gold, pos: [0, -0.04, 0.03], rot: [Math.PI / 2 + 0.5, 0, 0] },
+      // round six: stitches round the pocket, laces at the finger tops, a gold fan badge on the back, a glowing wrist stud
+      ...[...Array(14)].map((_, i) => { const a = i / 14 * Math.PI * 2; return { geom: new THREE.BoxGeometry(0.004, 0.012, 0.004), color: p.dark, pos: [Math.cos(a) * 0.074, 0.03 + Math.sin(a) * 0.074, -0.1], rot: [0, 0, a] }; }),
+      ...[-0.04, 0, 0.04].map(x => ({ geom: new THREE.TorusGeometry(0.008, 0.0025, 4, 10), color: p.cream, pos: [x, 0.172, -0.08], rot: [0, Math.PI / 2, 0] })),
+      ...[0, 1, 2, 3, 4].map(i => ({ geom: new THREE.BoxGeometry(0.006, 0.035, 0.004), color: i % 2 ? p.yellow : p.gold, pos: [Math.sin((i - 2) * 0.42) * 0.022, 0.03 + Math.cos((i - 2) * 0.42) * 0.022, 0.022], rot: [0, 0, -(i - 2) * 0.42] })),
+      { geom: new THREE.CylinderGeometry(0.012, 0.012, 0.006, 12), color: p.gold, pos: [0, 0.03, 0.022], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.009, 8, 6), color: p.accent, glow: true, pos: [0, -0.065, 0.075] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1.2, STAND - 0.1], [{ type: 'ball', r: MITT_R, pos: new V3(0, 0.03, -0.04) }], { mat: 'cloth', mass: 0.4 });
     // the thumb flap that snaps shut when you squeeze

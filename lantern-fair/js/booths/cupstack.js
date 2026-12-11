@@ -104,6 +104,74 @@ export default class CupStack extends Booth {
     this.cups = [];
     const n = 10 + (L.plank ? 1 : 0);
     for (let i = 0; i < n - 1; i++) this.items.push(this._piece(i));
+    this.buildShack();
+  }
+
+  // ---- round six (looks only, no colliders): a seaside lemonade shack past the picket rail (board walls, a striped
+  // awning with a scalloped edge, a counter of jars and a cup pyramid, a big lemon sign, crates of lemons, a sun
+  // umbrella), the lantern arch dressed with brass bands and rope wraps; brass on the table
+  buildShack() {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const sz = STAND - 2.25, sw = 1.9, sh = 1.15;
+    // the shack: a sand patch, board walls, a counter with a skirt, a back shelf of jars
+    k.box(3.4, 0.02, 2.0, [0, 0.07, sz + 0.3], p.sand, { ground: false, shade: 0 });
+    for (let i = 0; i < 11; i++) k.box(sw / 11 * 0.97, 2.0, 0.05, [-sw / 2 + sw / 11 * (i + 0.5), 1.0, sz - 0.35], tint(p.teal, i), { shade: 0.15 });
+    for (const s of [-1, 1]) k.box(0.08, 2.1, 0.08, [s * sw / 2, 1.05, sz + 0.2], p.trim);
+    k.box(sw, 0.06, 0.5, [0, sh, sz + 0.15], p.wood);
+    k.box(sw + 0.04, 0.03, 0.54, [0, sh + 0.04, sz + 0.15], p.trim);
+    for (let i = 0; i < 9; i++) k.box(sw / 9 * 0.95, sh - 0.1, 0.03, [-sw / 2 + sw / 9 * (i + 0.5), (sh - 0.1) / 2 + 0.05, sz + 0.4], i % 2 ? p.trim : C(p.trim).multiplyScalar(0.72), {});
+    k.box(sw, 0.03, 0.2, [0, 1.5, sz - 0.25], p.wood);
+    for (let i = 0; i < 7; i++) {
+      const x = -0.75 + i * 0.25, c = [p.yellow, p.pink, p.accent][i % 3];
+      k.cyl(0.07, 0.07, 0.2, [x, 1.62, sz - 0.25], p.glass, { seg: 12 });
+      k.cyl(0.062, 0.062, 0.14, [x, 1.6, sz - 0.25], c, { seg: 12 });
+      k.cyl(0.074, 0.074, 0.03, [x, 1.735, sz - 0.25], p.gold, { seg: 12 });
+    }
+    // a lemonade dispenser and a pyramid of paper cups on the counter
+    k.cyl(0.15, 0.15, 0.36, [-0.55, sh + 0.24, sz + 0.12], p.glass, { seg: 16 });
+    k.cyl(0.14, 0.14, 0.26, [-0.55, sh + 0.2, sz + 0.12], p.yellow, { seg: 16 });
+    k.cyl(0.16, 0.16, 0.03, [-0.55, sh + 0.43, sz + 0.12], p.gold, { seg: 16 });
+    for (let i = 0; i < 4; i++) k.sphere(0.035, [-0.62 + (i % 2) * 0.12, sh + 0.14 + i * 0.05, sz + 0.2 - (i >> 1) * 0.08], p.yellow, { seg: 8, scale: [1.2, 1, 1] });
+    k.box(0.04, 0.03, 0.06, [-0.55, sh + 0.08, sz + 0.29], p.metal);
+    const cr = 0.035, ch = 0.08;
+    [[4, 0], [3, 1], [2, 2], [1, 3]].forEach(([n, r]) => { for (let i = 0; i < n; i++) k.cyl(cr * 0.75, cr, ch, [0.4 + (i - (n - 1) / 2) * 0.075, sh + 0.06 + ch / 2 + r * ch, sz + 0.15], [p.red, p.blue, p.yellow, p.green][(i + r) % 4], { seg: 10 }); });
+    // the awning: striped and sloped, with a scalloped edge and bulbs under it
+    const ay = 2.05, n = 10;
+    for (let i = 0; i < n; i++) {
+      const x = -sw / 2 - 0.1 + (sw + 0.2) / n * (i + 0.5), c = i % 2 ? p.yellow : p.cloth2;
+      k.box((sw + 0.2) / n * 1.004, 0.025, 0.8, [x, ay, sz + 0.2], c, { rot: [0.32, 0, 0], ground: false });
+      k.cyl((sw + 0.2) / n / 2, (sw + 0.2) / n / 2, 0.02, [x, ay - 0.15, sz + 0.59], c, { rot: [Math.PI / 2, 0, 0], seg: 10, ground: false });
+    }
+    for (let i = 0; i <= 9; i++) k.sphere(0.02, [-sw / 2 + i * sw / 9, ay - 0.24, sz + 0.55], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    // the big lemon sign on the roof: a lemon with a leaf in a gold ring
+    const ly = 2.55;
+    k.cyl(0.36, 0.36, 0.05, [0, ly, sz + 0.05], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 24 });
+    k.torus(0.36, 0.025, [0, ly, sz + 0.05], p.gold, { seg: 24, tseg: 4 });
+    k.sphere(0.24, [0, ly, sz + 0.1], p.yellow, { seg: 16, scale: [1.3, 0.95, 0.35] });
+    for (const s of [-1, 1]) k.sphere(0.05, [s * 0.31, ly, sz + 0.1], p.yellow, { seg: 8, scale: [1, 0.8, 0.5] });
+    k.sphere(0.1, [0.12, ly + 0.2, sz + 0.12], p.green, { seg: 8, scale: [1.4, 0.5, 0.3], rot: [0, 0, 0.5] });
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; k.sphere(0.018, [Math.cos(a) * 0.36, ly + Math.sin(a) * 0.36, sz + 0.09], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    for (const s of [-1, 1]) k.box(0.04, 0.5, 0.04, [s * 0.25, 2.2, sz + 0.0], p.trim);
+    // crates of lemons, a sun umbrella with a little table
+    for (const [x, y, r] of [[-1.25, 0, 0.2], [-1.3, 0.3, -0.1], [1.25, 0, -0.25]]) {
+      k.box(0.36, 0.28, 0.3, [x, 0.21 + y, sz + 0.5], tint(p.wood, x * 10 + y), { rot: [0, r, 0] });
+      for (let j = 0; j < 6; j++) k.sphere(0.035, [x - 0.1 + (j % 3) * 0.1, 0.36 + y, sz + 0.45 + (j >> 1 & 1) * 0.09], p.yellow, { seg: 7, scale: [1.2, 1, 1] });
+    }
+    const ux = 1.2, uz = sz + 1.0;
+    k.cyl(0.015, 0.015, 1.9, [ux, 0.95, uz], p.white, { seg: 6 });
+    for (let i = 0; i < 10; i++) k.add(new THREE.ConeGeometry(0.6, 0.26, 2, 1, true, i * Math.PI / 5, Math.PI / 5), [ux, 1.95, uz], i % 2 ? p.cloth1 : p.cloth2, { ground: false });
+    k.sphere(0.03, [ux, 2.12, uz], p.gold, { seg: 6 });
+    k.cyl(0.25, 0.25, 0.025, [ux, 0.6, uz], p.white, { seg: 16 });
+    k.cyl(0.03, 0.04, 0.55, [ux, 0.32, uz], p.trim, { seg: 6 });
+    // ---- the lantern arch dressed: brass bands and rope wraps on its posts
+    for (const sx of [-1, 1]) {
+      for (const y of [0.3, 0.9, 1.5]) k.cyl(0.045, 0.045, 0.03, [sx * 0.72, y, TZ - 0.15], p.gold, { seg: 8 });
+      for (let j = 0; j < 6; j++) k.torus(0.038, 0.007, [sx * 0.72, 1.12 + j * 0.02, TZ - 0.15], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 10, tseg: 3 });
+      k.cyl(0.07, 0.08, 0.06, [sx * 0.72, 0.03, TZ - 0.15], p.trim, { seg: 8 });
+      k.cone(0.05, 0.14, [sx * 0.72, 2.07, TZ - 0.15], p.cloth1, { seg: 8 });
+    }
+    // ---- brass corners on the table
+    for (const sx of [-1, 1]) for (const sz2 of [-1, 1]) k.box(0.05, 0.03, 0.05, [sx * (TW / 2), TY - 0.02, TZ + sz2 * (TD / 2)], p.gold, { ground: false });
   }
   makeItem() { return this._piece(10 + (this.L.plank ? 1 : 0) - 1); }
   _piece(i) {
@@ -120,6 +188,10 @@ export default class CupStack extends Booth {
     const geo = merged([
       { geom: new THREE.LatheGeometry(prof, 20), color: c },
       { geom: new THREE.CylinderGeometry(RB * 0.82, RB * 0.86, 0.014, 20, 1, true), color: p.white, pos: [0, -H / 2 + 0.03, 0] },
+      // round six: a rolled rim bead, two thin ribs up the side, a gold star on the base
+      { geom: new THREE.TorusGeometry(RB + 0.002, 0.0028, 4, 22), color: c, pos: [0, -H / 2 + 0.002, 0], rot: [Math.PI / 2, 0, 0] },
+      ...[0.35, 0.7].map(f => ({ geom: new THREE.TorusGeometry(RB + (RT - RB) * f + 0.0012, 0.0012, 3, 22), color: p.white, pos: [0, -H / 2 + H * f, 0], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.CircleGeometry(0.012, 5), color: p.gold, pos: [0, H / 2 + 0.0006, 0], rot: [-Math.PI / 2, 0, 0] },
     ]);
     // a plain cylinder collider (a smooth flat rim sits still; a many-sided hull rocks on its corners)
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'cyl', r: RB - 0.002, hh: H / 2, friction: 0.8, restitution: 0.05 },

@@ -13,6 +13,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as TD from './titan-canal-deco.js';
 
 const STAND = 0.35;                                   // everyone stands here: the rings pass in reach
 const LEN = 0.95, TIP_R = 0.012;                      // the lance: tip in front of the grip (m), point radius
@@ -52,7 +53,20 @@ export default class RingJoust extends Booth {
     // a low rail in front of you (where the rings pass) so the space reads like a tilting run
     k.box(1.6, 0.05, 0.05, [0, 0.55, L.zc + L.R + 0.25], p.trim, {});
     for (const s of [-1, 0, 1]) k.box(0.05, 0.55, 0.05, [s * 0.75, 0.275, L.zc + L.R + 0.25], p.trim, {});
+    this.buildDecor();
     const parts = [
+      // round six: the canopy in velvet and cream gores, a scalloped valance with gold tassels, mirrors round the drum,
+      // a gilt crown ring and a pennant on top
+      ...[...Array(12).keys()].map(j => ({ geom: new THREE.ConeGeometry(0.555, 0.425, 2, 1, true, j * Math.PI / 6, Math.PI / 6), color: j % 2 ? p.cloth2 : p.cloth1, pos: [0, ARM_Y + 0.452, 0] })),
+      ...[...Array(16).keys()].flatMap(j => { const a = j / 16 * Math.PI * 2; return [
+        { geom: new THREE.ConeGeometry(0.045, 0.08, 6), color: j % 2 ? p.cloth1 : p.cloth2, pos: [Math.sin(a) * 0.56, ARM_Y + 0.11, Math.cos(a) * 0.56], rot: [Math.PI, 0, 0] },
+        { geom: new THREE.SphereGeometry(0.012, 6, 4), color: p.gold, pos: [Math.sin(a) * 0.56, ARM_Y + 0.065, Math.cos(a) * 0.56] },
+        { geom: new THREE.CylinderGeometry(0.022, 0.022, 0.006, 10), color: j % 4 ? p.gold : p.glass, pos: [Math.sin(a + 0.2) * 0.565, ARM_Y + 0.2, Math.cos(a + 0.2) * 0.565], rot: [Math.PI / 2, a + 0.2, 0] },
+      ]; }),
+      { geom: new THREE.TorusGeometry(0.565, 0.014, 5, 32), color: p.gold, pos: [0, ARM_Y + 0.25, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(0.565, 0.014, 5, 32), color: p.gold, pos: [0, ARM_Y + 0.15, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.006, 0.006, 0.4, 5), color: p.dark, pos: [0, ARM_Y + 0.9, 0] },
+      { geom: new THREE.BoxGeometry(0.004, 0.12, 0.22), color: p.cloth1, pos: [0, ARM_Y + 1.02, 0.11] },
       { geom: new THREE.ConeGeometry(0.55, 0.42, 16), color: p.cloth1, pos: [0, ARM_Y + 0.45, 0] },
       { geom: new THREE.CylinderGeometry(0.56, 0.56, 0.1, 16, 1, true), color: p.cloth2, pos: [0, ARM_Y + 0.2, 0] },
       { geom: new THREE.SphereGeometry(0.06, 10, 8), color: p.gold, pos: [0, ARM_Y + 0.7, 0] },
@@ -61,6 +75,10 @@ export default class RingJoust extends Booth {
       const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), S = SIZES[r.k];
       parts.push({ geom: new THREE.BoxGeometry(0.05, 0.05, L.R), color: p.wood, pos: [s * L.R / 2, ARM_Y, c * L.R / 2], rot: [0, a, 0] });
       parts.push({ geom: new THREE.SphereGeometry(0.035, 8, 6), color: p.gold, pos: [s * L.R, ARM_Y, c * L.R] });
+      // round six: a gilt band and a little lantern under each arm's end
+      parts.push({ geom: new THREE.BoxGeometry(0.056, 0.056, 0.02), color: p.gold, pos: [s * L.R * 0.6, ARM_Y, c * L.R * 0.6], rot: [0, a, 0] });
+      parts.push({ geom: new THREE.CylinderGeometry(0.02, 0.026, 0.05, 8), color: p.bulb, glow: true, pos: [s * (L.R - 0.12), ARM_Y - 0.06, c * (L.R - 0.12)] });
+      parts.push({ geom: new THREE.ConeGeometry(0.03, 0.03, 8), color: p.dark, pos: [s * (L.R - 0.12), ARM_Y - 0.02, c * (L.R - 0.12)] });
       const top = r.y + S.R + S.tube;
       parts.push({ geom: new THREE.CylinderGeometry(0.003, 0.003, ARM_Y - top, 4), color: p.dark, pos: [s * L.R, (ARM_Y + top) / 2, c * L.R] });
       parts.push({ geom: new THREE.BoxGeometry(0.03, 0.02, 0.012), color: p.metal, pos: [s * L.R, top + 0.008, c * L.R], rot: [0, a, 0] });
@@ -78,6 +96,30 @@ export default class RingJoust extends Booth {
     this.goldRing = this.rings.find(r => r.gold);
   }
 
+  // ---- round six: a tilting ground in a Venetian campo. A pediment gate over your place (clear of the carousel's sweep),
+  // palazzi and Saturn behind, a carved base for the carousel with gilt panels, gilt rings on its post, finials and a
+  // velvet drape on the tilting rail, mooring poles with lanterns. Static, no colliders.
+  buildDecor() {
+    const k = this.kit, p = this.pal, T = TD.tones(p), L = this.L;
+    TD.gate(k, p, { w: 3.3, z: -0.26, h: 2.65, style: 'pediment', crest: 'mask', r: 0.075, seed: 81 });
+    TD.palazzi(k, p, { x0: -2.0, x1: 2.0, z: -4.05, h: [2.4, 3.4], seed: 82, lit: 0.4 });
+    TD.saturnSky(k, p, [1.1, 4.3, -4.7], 0.45);
+    // the carousel's base: gilt panels round the drum, a cream step, gilt rings on the post
+    const n = 14, rb = L.R * 0.55;
+    for (let i = 0; i < n; i++) {
+      const a = (i + 0.5) / n * Math.PI * 2;
+      k.box(rb * 0.36, 0.07, 0.008, [Math.sin(a) * (rb + 0.003), 0.06, L.zc + Math.cos(a) * (rb + 0.003)], i % 2 ? p.gold : p.cloth1, { rot: [0, a, 0], ground: false });
+    }
+    k.torus(L.R * 0.47, 0.012, [0, 0.14, L.zc], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 36, tseg: 4, ground: false });
+    for (const y of [0.3, 1.3, 1.9]) k.torus(0.085, 0.014, [0, y, L.zc], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 16, tseg: 4, ground: false });
+    // the tilting rail: gold finials, a velvet drape with tassels
+    const rz = L.zc + L.R + 0.25;
+    for (const s of [-1, 0, 1]) k.sphere(0.035, [s * 0.75, 0.6, rz], p.gold, { seg: 8, ground: false });
+    for (const s of [-1, 1]) TD.swag(k, p, s > 0 ? 0 : -0.75, s > 0 ? 0.75 : 0, 0.5, rz + 0.03, { sag: 0.1, thick: 0.025 });
+    // mooring poles with lanterns at the back corners
+    for (const s of [-1, 1]) { TD.pole(k, p, s * 1.55, -3.5, 1.7, { seed: s + 88, c2: s > 0 ? p.cloth1 : p.blue }); TD.lantern(k, p, [s * 1.55, 1.87, -3.5], 0.9); }
+  }
+
   // ------------------------------------------------------------------ the lance
   makeItem() {
     const p = this.pal;
@@ -87,6 +129,12 @@ export default class RingJoust extends Booth {
       { geom: new THREE.CylinderGeometry(0.0075, 0.012, LEN - 0.2, 8), color: p.cream, pos: [0, 0, -0.15 - (LEN - 0.2) / 2], rot: [Math.PI / 2, 0, 0] },
       ...[0.35, 0.55, 0.75].map(z => ({ geom: new THREE.CylinderGeometry(0.0115, 0.0115, 0.03, 8), color: p.trim, pos: [0, 0, -z], rot: [Math.PI / 2, 0, 0] })),
       { geom: new THREE.ConeGeometry(0.009, 0.05, 8), color: p.metal, pos: [0, 0, -LEN + 0.025], rot: [-Math.PI / 2, 0, 0] },
+      // round six (visual only): a gilt rim on the vamplate, a pommel, a velvet pennant by the guard, gilt collars
+      { geom: new THREE.TorusGeometry(0.05, 0.005, 4, 18), color: p.gold, pos: [0, 0, -0.065] },
+      { geom: new THREE.SphereGeometry(0.02, 10, 8), color: p.gold, pos: [0, 0, 0.155] },
+      { geom: new THREE.BoxGeometry(0.003, 0.05, 0.11), color: p.cloth1, pos: [0, 0.035, -0.22] },
+      { geom: new THREE.BoxGeometry(0.004, 0.003, 0.11), color: p.gold, pos: [0, 0.06, -0.22] },
+      ...[0.25, 0.45, 0.65, 0.85].map(z => ({ geom: new THREE.CylinderGeometry(0.0108, 0.0108, 0.008, 8), color: p.gold, pos: [0, 0, -z], rot: [Math.PI / 2, 0, 0] })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1.0, STAND - 0.4], [{ type: 'capsule', r: 0.018, hh: 0.12, quat: rx(Math.PI / 2) }], { mat: 'wood', mass: 0.4 });
     this.tool = this.item(t, { kind: 'lance', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.08 });

@@ -16,6 +16,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { torii, bamboo, iceCrystal, pine, iceCliffs, stoneLantern, chime, tint, rand } from './europa-deco.js';
 
 const STAND = 0.35;                                   // you stand here on every line (the bars must be in reach)
 const BY = 0.8, BZ = STAND - 0.64, BT = 0.022;        // bar top height, row centre (z), bar thickness
@@ -107,7 +108,42 @@ export default class IcicleChimes extends Booth {
     L.tune.forEach(([bi], i) => this.orbs.setColorAt(i, new THREE.Color(cols[bi % cols.length]).lerp(new THREE.Color(0xffffff), 0.35)));
     this.root.add(this.orbs);
     this.t0 = -1;
+    this.decor();
     this.onStep(dt => this._step(dt));
+  }
+
+  // ---- round six: a frozen waterfall behind the chimes (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal, r = rand(707);
+    // a timber gate between you and the falls, wind chimes on its tie beam
+    torii(k, p, { z: -1.2, w: 2.2, h: 2.15, post: 0.055 });
+    for (const x of [-0.6, 0.6]) chime(k, p, x, 1.66, -1.2);
+    // the falls: ice cliffs either side, a cascade of stepped ice down the middle, an overhang with icicles hanging off it
+    iceCliffs(k, p, { x0: -1.3, x1: 1.3, z: -2.3, h: 2.4, seed: 29, depth: 0.55 });
+    const fz = -2.05;
+    for (let j = 0; j < 6; j++) {
+      const y = 0.15 + j * 0.3, w = 0.7 - j * 0.03 + r() * 0.06;
+      k.box(w, 0.32, 0.22 + (5 - j) * 0.04, [0.05 + (r() - 0.5) * 0.06, y + 0.16, fz + (5 - j) * 0.03], tint(j % 2 ? p.glass : p.ice, 0.97 + r() * 0.06), { shade: 0.04 });
+      k.box(w * 0.5, 0.3, 0.02, [0.05, y + 0.16, fz + (5 - j) * 0.03 + 0.12 + (5 - j) * 0.02], p.snow, { ground: false, shade: 0 });
+    }
+    k.box(1.3, 0.12, 0.45, [0.05, 2.0, fz - 0.05], p.stone, { shade: 0.1, ground: false });
+    k.box(1.34, 0.06, 0.48, [0.05, 2.08, fz - 0.05], p.snow, { shade: 0, ground: false });
+    for (let i = 0; i < 13; i++) {
+      const x = -0.55 + i * 0.1 + (r() - 0.5) * 0.03, len = 0.12 + r() * 0.3, gl = i % 4 === 1;
+      k.cone(0.018 + r() * 0.01, len, [x, 1.94 - len / 2, fz + 0.16 + (r() - 0.5) * 0.04], gl ? p.glass : tint(p.ice, 1.02), { rot: [Math.PI, 0, 0], seg: 5, ground: false, shade: 0, glow: gl });
+    }
+    // a frozen pool at the foot of the falls, with a glow under its ice
+    k.cyl(0.55, 0.58, 0.03, [0.05, 0.12, fz + 0.45], tint(p.ice, 1.0), { seg: 28, shade: 0, ground: false });
+    k.cyl(0.32, 0.32, 0.032, [0.05, 0.121, fz + 0.45], new THREE.Color(p.teal).lerp(new THREE.Color(p.white), 0.55), { seg: 24, glow: true, ground: false });
+    iceCrystal(k, p, -0.62, 0.12, fz + 0.5, 0.5, 61);
+    iceCrystal(k, p, 0.72, 0.12, fz + 0.35, 0.62, 62, true);
+    // the garden round it: pines, a stone lantern, bamboo
+    pine(k, p, -1.1, -1.75, 1.7, 3);
+    pine(k, p, 1.15, -1.85, 1.5, 7);
+    stoneLantern(k, p, -0.95, -0.95, 0.95);
+    bamboo(k, p, 1.02, -0.9, 3, 1.5, 5);
+    // trim: a cord with tassels hanging off the mallet shelf
+    for (const x of [-0.17, 0.17]) { k.cyl(0.004, 0.004, 0.07, [x, BY - 0.18, 0.08], p.cloth1, { seg: 4, ground: false }); k.cone(0.012, 0.04, [x, BY - 0.235, 0.08], p.cloth1, { seg: 6, ground: false }); }
   }
 
   // ------------------------------------------------------------------ the two mallets (tools)
@@ -118,6 +154,11 @@ export default class IcicleChimes extends Booth {
       { geom: new THREE.CylinderGeometry(0.015, 0.015, 0.09, 10), color: i ? p.cloth1 : p.trim, pos: [0, 0, 0.01], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.SphereGeometry(HR, 14, 10), color: p.white, pos: [0, 0, -HEAD_D] },
       { geom: new THREE.SphereGeometry(HR * 0.55, 10, 8), color: i ? p.cloth1 : p.teal, pos: [0, 0, -HEAD_D], glow: true },
+      // round six: a bead collar under the head, a bound grip and an end knob
+      { geom: new THREE.TorusGeometry(0.0115, 0.003, 4, 12), color: p.cream, pos: [0, 0, -HEAD_D + HR + 0.004] },
+      { geom: new THREE.CylinderGeometry(0.01, 0.009, 0.014, 8), color: i ? p.cloth1 : p.trim, pos: [0, 0, -HEAD_D + HR + 0.014], rot: [Math.PI / 2, 0, 0] },
+      ...[-0.02, 0.0, 0.02, 0.04].map(z => ({ geom: new THREE.TorusGeometry(0.0152, 0.0018, 4, 12), color: p.cream, pos: [0, 0, z] })),
+      { geom: new THREE.SphereGeometry(0.017, 10, 6), color: p.wood, pos: [0, 0, 0.058], scale: [1, 1, 0.7] },
     ]);
     const mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x888888 });
     const t = this.kit.thing(geo, mat, [i ? 0.07 : -0.07, 1.0, 0.05], [

@@ -26,7 +26,7 @@ export function buildLife(fair) {
   const free = (q, rad) => {
     const rr = Math.hypot(q.x, q.z);
     if (rr < 8.6 || rr > R - 6.5) return false;
-    if (fair.keepOut?.(q.x, q.z, rad)) return false;   // a world's own big things (Mars: the go-kart roads and garage)
+    if (fair.keepOut?.(q.x, q.z, rad) || fair.thrillOut?.(q.x, q.z, rad)) return false;   // a world's own big things (Mars: the go-kart roads and garage)
     if (Math.abs(rr - 12.2) < 1.3 + rad) return false;   // the strollers' ring
     for (const [c, cr] of landmarks) if (Math.hypot(q.x - c.x, q.z - c.z) < cr + rad) return false;
     for (const [a, b] of segs) if (segDist(new V3(q.x, 0, q.z), new V3(a.x, 0, a.z), new V3(b.x, 0, b.z)) < 2.2 + rad) return false;

@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { palazzi, lagoon, archGate, lantern, mix, tint, gild } from './titan-deco.js';
 
 const STAND = 0.35, PZ = STAND - 1.38;                 // the plastron's front plane
 const PL = { x: 0, y: 1.3, hw: 0.17, hh: 0.25 };        // plastron: centre and half sizes (an ellipse)
@@ -80,6 +81,15 @@ export default class FencingLesson extends Booth {
       { geom: new THREE.SphereGeometry(0.08, 12, 8), color: p.cream, pos: [-0.2, 1.48, 0] },
       { geom: new THREE.CylinderGeometry(0.035, 0.03, 0.3, 8), color: p.cream, pos: [-0.24, 1.32, -0.02], rot: [0, 0, 0.3] },
       { geom: new THREE.SphereGeometry(0.08, 12, 8), color: p.cream, pos: [0.2, 1.48, 0] },
+      // round six: gilt epaulettes with fringe, a gilt belt, the mask's mesh bands and bib, brass rivets down the column
+      ...[-1, 1].flatMap(s => [
+        { geom: new THREE.SphereGeometry(0.075, 12, 6), color: p.gold, pos: [s * 0.2, 1.53, 0], scale: [1.1, 0.35, 1] },
+        ...[-1, 0, 1].map(j => ({ geom: new THREE.ConeGeometry(0.012, 0.06, 5), color: p.gold, pos: [s * (0.27 + 0.0 * j), 1.49, j * 0.035], rot: [Math.PI, 0, 0] })),
+      ]),
+      { geom: new THREE.TorusGeometry(0.155, 0.014, 6, 24), color: p.gold, pos: [0, 1.06, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 0.62, 1] },
+      ...[1.64, 1.7, 1.76].map(y => ({ geom: new THREE.TorusGeometry(0.098 - Math.abs(y - 1.7) * 0.6, 0.004, 4, 20), color: p.metal, pos: [0, y, 0.01], rot: [Math.PI / 2, 0, 0], scale: [0.88, 1, 1] })),
+      { geom: new THREE.BoxGeometry(0.004, 0.2, 0.004), color: p.metal, pos: [0, 1.7, 0.115] },
+      ...[0.35, 0.55, 0.75].map(y => ({ geom: new THREE.SphereGeometry(0.012, 6, 4), color: p.gold, pos: [0, y, 0.065] })),
     ]), mat);
     this.body.position.set(0, 0, d);
     this.root.add(this.body);
@@ -94,7 +104,39 @@ export default class FencingLesson extends Booth {
     this.spot = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({ color: p.gold }));
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 32), new THREE.MeshBasicMaterial({ color: p.bulb2 }));
     for (const m of [this.spot, this.ring]) { m.visible = false; this.root.add(m); }
+    this.dress();
   }
+
+  // round six: a sala d'armi on a canal. Palazzi and a campanile close the view, a strip of lagoon in front of them, an
+  // arch behind the automaton with trophies of crossed foils, the piste's metre marks, a geared brass pedestal, lanterns
+  dress() {
+    const k = this.kit, p = this.pal, hw = 1.2;
+    palazzi(k, p, { x0: -hw - 0.05, x1: hw + 0.05, z: -2.4, hMin: 2.3, hMax: 3.0, seed: 5, tower: -0.95 });
+    lagoon(k, p, this.game, { x0: -hw, x1: hw, z0: -1.95, z1: -2.4 });
+    archGate(k, p, { w: 1.9, z: -1.72, h: 2.05, rise: 0.36, drapes: false });
+    for (const s of [-1, 1]) {
+      // a trophy on each column: a round velvet shield with a gilt boss and two crossed foils
+      const x = s * 0.95, y = 1.45, z = -1.6;
+      for (const a of [-0.7, 0.7]) {
+        k.cyl(0.003, 0.005, 0.62, [x, y, z + 0.02], p.white, { rot: [0, 0, a], seg: 5, ground: false });
+        k.sphere(0.028, [x - Math.sin(a) * 0.3, y + Math.cos(a) * 0.3, z + 0.02], p.metal, { seg: 8, scale: [1, 1, 0.5], ground: false });
+      }
+      k.cyl(0.11, 0.11, 0.02, [x, y, z + 0.035], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
+      k.torus(0.11, 0.008, [x, y, z + 0.045], p.gold, { seg: 20, tseg: 3, ground: false });
+      k.sphere(0.03, [x, y, z + 0.05], p.gold, { seg: 10, scale: [1, 1, 0.6], ground: false });
+      lantern(k, p, [s * 1.05, 0.1, -0.75], 1.6);
+      k.cyl(0.05, 0.06, 0.04, [s * 1.05, 0.12, -0.75], tint(p.stone, s + 2), { seg: 10 });
+    }
+    // the piste: metre ticks down both edges, a centre line, a warning band before the end line
+    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) k.box(0.06, 0.004, 0.012, [s * 0.42, 0.113, STAND - 0.05 - i * 0.3], p.trim, { ground: false });
+    k.box(0.3, 0.004, 0.012, [0, 0.113, STAND - 0.7], p.gold, { ground: false });
+    k.box(0.88, 0.003, 0.2, [0, 0.113, PZ - 0.22], mix(p.cream, p.red, 0.25), { ground: false });
+    // the pedestal: a toothed brass ring, rivets, a velvet skirt
+    k.torus(0.34, 0.02, [0, 0.22, PZ - 0.12], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 32, tseg: 4, ground: false });
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; k.box(0.03, 0.03, 0.02, [Math.cos(a) * 0.36, 0.17, PZ - 0.12 + Math.sin(a) * 0.36], p.metal, { rot: [0, -a, 0], ground: false }); }
+    k.cyl(0.37, 0.4, 0.06, [0, 0.13, PZ - 0.12], p.trim, { seg: 24, ground: false });
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.6); }
 
   makeItem() {
     const p = this.pal;
@@ -104,6 +146,11 @@ export default class FencingLesson extends Booth {
       { geom: new THREE.SphereGeometry(0.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), color: p.metal, pos: [0, 0, -GUARD + 0.01], rot: [-Math.PI / 2, 0, 0] },
       { geom: new THREE.CylinderGeometry(0.003, 0.006, TIP - GUARD, 6), color: p.white, pos: [0, 0, -(TIP + GUARD) / 2], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.SphereGeometry(0.008, 6, 4), color: p.red, pos: [0, 0, -TIP] },
+      // round six: a gilt rim on the bell guard, the Italian crossbar inside it, a wrapped grip, a gold ferrule
+      { geom: new THREE.TorusGeometry(0.05, 0.004, 4, 24), color: p.gold, pos: [0, 0, -GUARD + 0.01] },
+      { geom: new THREE.BoxGeometry(0.075, 0.008, 0.008), color: p.gold, pos: [0, 0, -GUARD + 0.022] },
+      ...[0.0, 0.025, 0.05, 0.075].map(z => ({ geom: new THREE.TorusGeometry(0.0155, 0.0025, 4, 10), color: p.cloth1, pos: [0, 0, z] })),
+      { geom: new THREE.CylinderGeometry(0.008, 0.012, 0.03, 8), color: p.gold, pos: [0, 0, -GUARD - 0.012], rot: [Math.PI / 2, 0, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.3, 1.2, STAND - 0.3], [
       { type: 'capsule', r: 0.012, hh: 0.08, pos: new V3(0, 0, 0.03), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) },

@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { ZenDecor } from './zen-decor.js';
 
 const STAND = 0.35;
 const TY = 0.76, TZ = STAND - 0.62;            // table top, table centre z
@@ -66,8 +67,13 @@ export default class TeaPour extends Booth {
       for (const y of [0.4, 0.75, 1.1]) k.box(0.5, 0.012, 0.025, [x, y, TZ - 0.54], p.wood, {});
       k.box(0.02, 1.2, 0.03, [x - 0.25, 0.75, TZ - 0.54], p.wood, {});
     }
-    k.sphere(0.1, [0.75, 1.45, TZ - 0.35], p.bulb, { glow: true, seg: 12, scale: [1, 1.2, 1] });
     k.cyl(0.006, 0.006, 0.4, [0.75, 1.75, TZ - 0.35], p.dark, { seg: 4 });
+    // ---- round six: the zen garden behind the screen (gate, raked sand, bamboo, the Jupiter window), trim on the table
+    const zd = new ZenDecor(this, 4501 + this.variant);
+    zd.zenBack({ rocks: [[-0.5, -1.72, 0.13], [0.45, -1.62, 0.1]], moon: { my: 1.45, mr: 0.3, h: 1.35 } });
+    zd.trim({ y: TY - 0.05, z: TZ + 0.285, x0: -0.48, x1: 0.48 });
+    zd.stepStones([[-0.62, 0.36, 0.11], [0.62, 0.3, 0.1]]);
+    zd.paperLantern(0.75, 1.43, TZ - 0.35, 1.15, p.bulb);
     k.cyl(0.03, 0.04, 0.14, [-0.4, TY + 0.07, TZ - 0.2], p.trim, { seg: 10 });
     k.cyl(0.004, 0.004, 0.32, [-0.4, TY + 0.28, TZ - 0.2], p.wood, { seg: 4, rot: [0, 0, 0.2] });
     for (const [dx, dy] of [[-0.05, 0.4], [-0.02, 0.36], [-0.06, 0.33]]) k.sphere(0.018, [-0.4 + dx, TY + dy, TZ - 0.2], p.pink, { seg: 8 });
@@ -113,6 +119,10 @@ export default class TeaPour extends Booth {
       { geom: new THREE.TorusGeometry(0.07, 0.007, 6, 18, Math.PI), color: p.wood, pos: [0, -0.07, 0], rot: [0, Math.PI / 2, 0] },
       { geom: new THREE.CylinderGeometry(0.012, 0.012, 0.07, 10), color: p.cloth1, pos: [0, 0, 0], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.CylinderGeometry(0.05, 0.05, 0.008, 16), color: iron, pos: [0, -0.19, 0] },
+      // round six: the iron kettle's hobnail pattern (two rows, clear of the spout), a rim band, the handle's lugs
+      ...[0.28, 0.6].flatMap((lat, row) => [...Array(16)].map((_, j) => (j + row * 0.5) / 16 * Math.PI * 2).filter(az => Math.abs(Math.atan2(Math.sin(az + Math.PI / 2), Math.cos(az + Math.PI / 2))) > 0.45).map(az => ({ geom: new THREE.SphereGeometry(0.0055, 6, 4), color: new THREE.Color(iron).multiplyScalar(1.25).getHex(), pos: [Math.cos(lat) * Math.cos(az) * 0.081, -0.125 + Math.sin(lat) * 0.081 * 0.82, Math.cos(lat) * Math.sin(az) * 0.081] }))),
+      { geom: new THREE.TorusGeometry(0.056, 0.004, 4, 20), color: p.gold, pos: [0, -0.066, 0], rot: [Math.PI / 2, 0, 0] },
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.012, 0.022, 0.012), color: iron, pos: [0, -0.072, s * 0.068] })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, TY + 0.03 + BOTTOM, TZ + 0.19], [{ type: 'ball', r: 0.075, pos: new V3(0, -0.12, 0) }], { mat: 'metal', mass: 0.8 });
     this.tool = this.item(t, { kind: 'kettle', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.12 });

@@ -17,6 +17,7 @@
 // it slows you climbing and speeds you down), CANYON HAIRPINS (two tight hairpins and a fast banked sweep at the back).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import * as Deco from './mars-deco.js';
 import { Booth } from './base.js';
 
 const STAND = 0.45, TOP = 0.9, TY = TOP + 0.02;          // where everyone stands; table top; track surface
@@ -80,6 +81,7 @@ export default class RocketRails extends Booth {
     this._plan();
     this._buildTrack();
     this._buildTable();
+    this._decor();
     // ---- the cars and the lap board (moving meshes, children of the booth)
     const car = this._carGeo();
     this.car = new THREE.Mesh(car, this.game.material(0, 'vertex')); this.root.add(this.car);
@@ -161,6 +163,20 @@ export default class RocketRails extends Booth {
     for (const s of [-1, 1]) k.cyl(0.008, 0.008, 0.2, [q.x + nx * s * 0.1, q.y + 0.1, q.z + nz * s * 0.1], p.metal, { seg: 6 });
     k.box(0.22, 0.02, 0.02, [q.x, q.y + 0.2, q.z], p.gold, { rot: [0, -Math.atan2(nz, nx), 0] });
   }
+  // ---- round six (all visual, no colliders): lamps and gold caps on the table's corners, a stage plate where you stand,
+  // a garage gate with a sunburst behind the lap board, stepped towers with teal glass, the red canyon and a moon behind
+  _decor() {
+    const k = this.kit, p = this.pal;
+    for (const sx of [-1, 1]) for (const z of [-0.15, -1.89]) { k.box(0.08, 0.04, 0.08, [sx * 1.06, TOP - 0.04, z], p.gold, {}); k.sphere(0.018, [sx * 1.06, TOP + 0.002, z], p.bulb2, { glow: true, seg: 6 }); }
+    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) k.box(0.006, TOP - 0.25, 0.05, [sx * 0.951, (TOP - 0.1) / 2, -0.45 - i * 0.38], i % 2 ? p.gold : p.teal, { ground: false });
+    for (const sx of [-1, 1]) for (const sz of [-0.32, -1.72]) k.box(0.13, 0.04, 0.13, [sx * 0.88, 0.12, sz], p.gold, {});
+    Deco.floorPlate(k, p, { w: 1.3, d: 0.8, z: STAND, y0: 0.06 });
+    Deco.gate(k, p, { hx: 1.15, z: -2.25, h: 2.15, r: 0.48 });
+    for (const s of [-1, 1]) Deco.sconce(k, p, [s * 1.15, 1.35, -2.17]);
+    for (const [x, z, h, sd] of [[-1.45, -2.65, 1.9, 1], [1.5, -2.7, 1.6, 2], [-0.55, -2.85, 1.35, 3], [0.6, -2.9, 1.5, 4]]) Deco.stepTower(k, p, [x, z], h, 0.32, sd);
+    Deco.canyonWall(k, p, { x0: -1.8, x1: 1.8, z: -3.05, h: 2.7, seed: 13 });
+    Deco.moonStem(k, p, [0.95, 2.6, -2.95], 0.12);
+  }
   _carGeo() {
     const p = this.pal;
     return merged([
@@ -170,6 +186,10 @@ export default class RocketRails extends Booth {
       { geom: new THREE.BoxGeometry(0.004, 0.03, 0.022), color: p.gold, pos: [0, 0.035, 0.035] },
       { geom: new THREE.SphereGeometry(0.009, 8, 6), color: p.glass, pos: [0, 0.033, -0.015] },
       { geom: new THREE.CylinderGeometry(0.008, 0.012, 0.012, 10), color: p.dark, pos: [0, 0.02, 0.046], rot: [Math.PI / 2, 0, 0] },
+      // round six: side fins, a gold band, a glowing exhaust
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.004, 0.016, 0.022), color: p.gold, pos: [s * 0.019, 0.016, 0.03], rot: [0, 0, s * 0.5] })),
+      { geom: new THREE.CylinderGeometry(0.0172, 0.0172, 0.006, 12), color: p.gold, pos: [0, 0.02, -0.025], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.006, 0.006, 0.003, 10), color: p.accent, glow: true, pos: [0, 0.02, 0.053], rot: [Math.PI / 2, 0, 0] },
     ]);
   }
 
@@ -181,6 +201,13 @@ export default class RocketRails extends Booth {
       { geom: new THREE.CylinderGeometry(0.024, 0.024, 0.1, 14), color: p.cream, pos: [0, 0.03, -0.01], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.TorusGeometry(0.024, 0.004, 6, 16), color: p.gold, pos: [0, 0.03, -0.06] },
       { geom: new THREE.TorusGeometry(0.024, 0.004, 6, 16), color: p.gold, pos: [0, 0.03, 0.04] },
+      // round six: a gold trigger guard, a cap with a teal lamp, chevrons on the barrel, grip ribs and a gold butt plate
+      { geom: new THREE.TorusGeometry(0.022, 0.0035, 4, 14, Math.PI), color: p.gold, pos: [0, -0.003, -0.03], rot: [0, Math.PI / 2, Math.PI] },
+      { geom: new THREE.CylinderGeometry(0.02, 0.024, 0.01, 14), color: p.gold, pos: [0, 0.03, 0.045], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.008, 8, 6), color: p.accent, glow: true, pos: [0, 0.03, 0.051] },
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.03, 0.004, 0.004), color: p.red, pos: [s * 0.0095, 0.0545, -0.01], rot: [0, s * 0.6, 0] })),
+      ...[0, 1, 2].map(i => ({ geom: new THREE.BoxGeometry(0.034, 0.006, 0.042), color: p.dark, pos: [0, -0.02 - i * 0.025, 0.02 + i * 0.006], rot: [-0.25, 0, 0] })),
+      { geom: new THREE.BoxGeometry(0.036, 0.01, 0.046), color: p.gold, pos: [0, -0.096, 0.034], rot: [-0.25, 0, 0] },
     ]), this.game.material(0, 'vertex'), [0, 1.2, 0.3], [{ type: 'box', hx: 0.025, hy: 0.06, hz: 0.06 }], { mat: 'plastic', mass: 0.2 });
     this.plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.04, 8), this.game.material(p.red, 'gloss'));
     this.plunger.rotation.x = Math.PI / 2; t.mesh.add(this.plunger);

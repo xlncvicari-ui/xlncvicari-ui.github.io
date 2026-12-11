@@ -99,6 +99,37 @@ export default class RicochetRange extends Booth {
     this.dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.008, 6, 4), new THREE.MeshBasicMaterial({ color: p.bulb2, transparent: true, opacity: 0.5 }), 60);
     for (const m of [this.boltM, this.dots]) { m.frustumCulled = false; m.count = 0; this.root.add(m); }
     this.bolt = null;
+    this.deco();
+  }
+  // ---- round six: the canyon over the gallery wall, a gate, sunburst rays on every target, crests on the plates.
+  // The bolt's path is worked out from the plates, pillars and targets alone, so none of this can turn or stop it.
+  deco() {
+    const k = this.kit, p = this.pal, S = this.info.shell, wz = ROOM.z0 - 0.04;
+    decoCanyon(k, p, { x0: -2.1, x1: 2.1, z: -S.d - 0.35, h: 3.4, seed: 11 + this.variant, towers: [[-1.0, 4.4], [1.35, 3.9]] });
+    decoGate(k, p, { w: S.w + 0.06, z: -1.3, h: 2.72, rays: 15, fan: 0.5 });
+    decoChevrons(k, p, -1.25, 1.25, 0.8, -0.445, 0.5);
+    // the back wall's crown: a stepped parapet with a sunburst and teal glass, above the gallery's ceiling (2.7)
+    for (let j = 0; j < 3; j++) k.box(2.9 - j * 0.8, 0.12, 0.1, [0, 2.66 + j * 0.12, wz], j % 2 ? p.gold : p.trim, {});
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (i + 0.5) / 9, len = i % 2 ? 0.22 : 0.3; k.box(0.025, len, 0.012, [Math.cos(a) * (0.1 + len / 2), 2.96 + Math.sin(a) * (0.1 + len / 2), wz], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    k.cyl(0.09, 0.09, 0.03, [0, 2.96, wz + 0.01], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 18, ground: false, glow: true });
+    for (let i = 0; i < 6; i++) { const x = -1.25 + i * 0.5; k.box(0.12, 0.5, 0.008, [x, 0.9, wz + 0.045], p.glass, { ground: false }); k.box(0.14, 0.02, 0.01, [x, 1.16, wz + 0.046], p.gold, { ground: false }); }
+    // sunburst rays round every target disc (just behind it) and a stepped foot on its stem
+    for (const t of this.tg) {
+      const n = 16, zb = t.p.z - 0.016;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, len = t.r * (i % 2 ? 0.35 : 0.6) * decoJit(i + t.i * 16, 0.1);
+        k.box(0.012, len, 0.006, [t.p.x + Math.cos(a) * (t.r + len / 2 - 0.004), t.p.y + Math.sin(a) * (t.r + len / 2 - 0.004), zb], t.gold ? (i % 2 ? p.yellow : p.gold) : (i % 2 ? p.white : p.gold), { rot: [0, 0, a - Math.PI / 2], ground: false });
+      }
+      k.torus(t.r, 0.005, [t.p.x, t.p.y, t.p.z + 0.012], t.gold ? p.white : p.gold, { seg: 24, tseg: 4, ground: false });
+      for (let j = 0; j < 2; j++) k.cyl(0.06 - j * 0.02, 0.07 - j * 0.02, 0.03, [t.p.x, 0.135 + j * 0.03, t.p.z - 0.03], j % 2 ? p.gold : p.trim, { seg: 10 });
+    }
+    // a little stepped crest on top of each upright plate's gold frame
+    for (const P of this.plates) {
+      if (Math.abs(P.v.y) < 0.9 || P.hh < 0.3) continue;
+      const q = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(P.u, P.v, P.n));
+      for (let j = 0; j < 3; j++) k.box(P.hw * (1.0 - j * 0.3), 0.04, 0.02, P.c.clone().addScaledVector(P.v, P.hh + 0.045 + j * 0.04).addScaledVector(P.n, -0.014), j % 2 ? p.trim : p.gold, { rot: q, ground: false });
+      k.sphere(0.022, P.c.clone().addScaledVector(P.v, P.hh + 0.2).addScaledVector(P.n, -0.014), p.accent, { glow: true, seg: 8 });
+    }
   }
 
   // ------------------------------------------------------------------ the path of a bolt (booth-local)
@@ -144,6 +175,12 @@ export default class RicochetRange extends Booth {
       { geom: new THREE.BoxGeometry(0.004, 0.03, 0.08), color: p.gold, pos: [0, 0.078, -0.02] },
       { geom: new THREE.TorusGeometry(0.02, 0.004, 4, 12, Math.PI), color: p.gold, pos: [0, -0.003, -0.03], rot: [0, Math.PI / 2, Math.PI] },
       { geom: new THREE.BoxGeometry(0.008, 0.026, 0.01), color: p.dark, pos: [0, 0.0, -0.032], rot: [0.3, 0, 0] },
+      // round six: stepped fins down the barrel, gold grip panels, a rear sight and a glowing teal emitter in the cone
+      ...[-1, 1].flatMap(s => [0, 1, 2].map(i => ({ geom: new THREE.BoxGeometry(0.003, 0.03 - i * 0.008, 0.022), color: i % 2 ? p.trim : p.gold, pos: [s * (0.03 + i * 0.004), 0.04, -0.03 + i * 0.012] }))),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.003, 0.065, 0.028), color: p.gold, pos: [s * 0.0158, -0.04, 0.02], rot: [-0.28, 0, 0] })),
+      { geom: new THREE.BoxGeometry(0.016, 0.01, 0.008), color: p.trim, pos: [0, 0.074, 0.03] },
+      { geom: new THREE.SphereGeometry(0.008, 8, 6), color: p.accent, pos: [0, 0.04, -0.228], glow: true },
+      { geom: new THREE.TorusGeometry(0.031, 0.003, 4, 16), color: p.white, pos: [0, 0.04, 0.012] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.4, 1.2, 0.5], [
       { type: 'box', hx: 0.017, hy: 0.05, hz: 0.022, pos: new V3(0, -0.035, 0.016) },
@@ -377,4 +414,85 @@ function pointAt(pts, s) {
   if (s <= 0) return pts[0].clone();
   for (let i = 1; i < pts.length; i++) { const L = pts[i].distanceTo(pts[i - 1]); if (s <= L) return pts[i - 1].clone().lerp(pts[i], s / L); s -= L; }
   return pts[pts.length - 1].clone();
+}
+
+// ---------------------------------------------------------------- Mars Art Deco dressing (round six)
+// Static parts only, through the kit (merged into the booth's one mesh), and never a collider: nothing here can touch a
+// ball, a bolt or a hand. Repeated pieces get a small tint and size wobble so nothing looks stamped.
+const decoJit = (i, a = 0.08) => 1 - a / 2 + a * (((Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1);
+const decoTint = (c, i, a = 0.08) => new THREE.Color(c).multiplyScalar(decoJit(i, a));
+// a chrome pylon: a plinth, a fluted shaft with gold bands, a stepped cap and a teal glass lamp on a gold finial
+function decoPylon(k, p, x, z, h, w = 0.14) {
+  k.box(w + 0.08, 0.14, w + 0.08, [x, 0.07, z], p.trim, {});
+  k.box(w + 0.04, 0.05, w + 0.04, [x, 0.165, z], p.gold, {});
+  k.box(w, h - 0.19, w, [x, 0.19 + (h - 0.19) / 2, z], p.white, { shade: 0.1 });
+  for (const s of [-1, 1]) k.box(0.012, h - 0.5, 0.008, [x + s * w * 0.22, 0.2 + (h - 0.3) / 2, z + w / 2 + 0.002], p.teal, {});
+  for (let j = 0; j < 3; j++) k.box(w + 0.014, 0.024, w + 0.014, [x, 0.55 + j * (h - 0.75) / 2.4, z], p.gold, {});
+  for (let j = 0; j < 3; j++) k.box(w + 0.07 - j * 0.045, 0.07, w + 0.07 - j * 0.045, [x, h + 0.035 + j * 0.07, z], j % 2 ? p.gold : p.trim, {});
+  k.cyl(0.01, 0.018, 0.14, [x, h + 0.28, z], p.gold, { seg: 6 });
+  k.cyl(0.032, 0.026, 0.07, [x, h + 0.38, z], p.accent, { seg: 8, glow: true });
+  k.cone(0.03, 0.05, [x, h + 0.44, z], p.gold, { seg: 8 });
+}
+// the gate over a booth: two pylons, a lintel with chevrons, a gold sunburst fan with a teal glass eye
+function decoGate(k, p, { w, z, h = 2.3, rays = 15, lintel = true, fan = 0.62 }) {
+  for (const s of [-1, 1]) decoPylon(k, p, s * w / 2, z, h);
+  if (!lintel) return;
+  k.box(w, 0.08, 0.1, [0, h + 0.1, z], p.trim, {});
+  k.box(w, 0.025, 0.11, [0, h + 0.05, z], p.gold, {});
+  const n = Math.max(3, Math.floor(w / 0.32));
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) if (Math.abs(-w / 2 + (i + 0.5) * w / n) > 0.3) k.box(0.09, 0.016, 0.01, [-w / 2 + (i + 0.5) * w / n + s * 0.03, h + 0.1, z + 0.056], p.gold, { rot: [0, 0, s * 0.6], ground: false });
+  const cy = h + 0.15;
+  for (let i = 0; i < rays; i++) {
+    const a = Math.PI * (i + 0.5) / rays, len = (i % 2 ? 0.76 : 1) * fan * decoJit(i, 0.06);
+    k.box(0.034, len, 0.02, [Math.cos(a) * (0.16 + len / 2), cy + Math.sin(a) * (0.16 + len / 2), z], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false });
+  }
+  k.cyl(0.17, 0.17, 0.04, [0, cy, z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
+  k.cyl(0.11, 0.11, 0.05, [0, cy, z + 0.005], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false, glow: true });
+  k.torus(0.135, 0.008, [0, cy, z + 0.03], p.white, { seg: 24, tseg: 4, ground: false });
+}
+// the canyon behind a booth (from x0 to x1, its face at z, going back): stepped strata mesas in two rows with tinted
+// bands, hoodoo pillars at the ends, dunes at the foot, and optional Deco towers with teal glass (towers: [[x, h], ...])
+function decoCanyon(k, p, { x0, x1, z, h = 2.8, seed = 1, towers = [], dunes = true }) {
+  const sand = p.sand ?? p.floor, stone = p.stone ?? p.wood, strata = [stone, p.red, sand, p.deck ?? stone, stone];
+  const n = Math.max(3, Math.round((x1 - x0) / 0.42)), cw = (x1 - x0) / n;
+  for (let row = 0; row < 2; row++) for (let i = 0; i < n + row; i++) {
+    const x = x0 + cw * (i + 0.5 - row * 0.5), hh = (h + row * 0.75) * (0.86 + 0.14 * Math.sin(i * 1.7 + seed * 2.3 + row)) + ((i + seed) % 3) * 0.12;
+    const d = 0.4 + (i % 2) * 0.08, zz = z - d / 2 - row * 0.62 - (i % 2) * 0.05;
+    for (let j = 0; j < 5; j++) {
+      const bh = hh / 5 * (j === 4 ? 0.8 : 1), y = j * hh / 5 + bh / 2, inset = j * 0.012 + (j === 4 ? 0.04 : 0);
+      k.box(cw * 1.04 - inset, bh, d - inset, [x, y, zz], decoTint(strata[(i + j + seed + row) % 5], i * 7 + j + row * 31).multiplyScalar(row ? 0.88 : 1), { shade: 0.06 });
+    }
+  }
+  for (const [x, s] of [[x0 - 0.12, -1], [x1 + 0.12, 1]]) for (const [dz, hh, r] of [[0.1, h * 0.95, 0.2], [-0.5, h * 1.12, 0.25]]) {
+    k.cyl(r * 0.78, r, hh, [x + s * 0.05, hh / 2, z + dz], stone, { seg: 6 });
+    k.cyl(r * 0.84, r * 0.84, 0.12, [x + s * 0.05, hh * 0.56, z + dz], p.red, { seg: 6 });
+    k.cyl(r * 0.6, r * 0.8, 0.22, [x + s * 0.05, hh + 0.11, z + dz], sand, { seg: 6 });
+  }
+  if (dunes) for (let i = 0; i < 4; i++) {
+    const x = x0 + (x1 - x0) * (i + 0.5) / 4 + Math.sin(i * 2.1 + seed) * 0.2, r = 0.35 + 0.12 * ((i + seed) % 3);
+    k.sphere(r, [x, 0.02, z + 0.22], decoTint(sand, i + seed * 5, 0.1), { scale: [1.6, 0.3, 0.7], seg: 12, shade: 0.1 });
+  }
+  for (const [tx, th] of towers) decoTower(k, p, tx, z - 0.75, th);
+}
+// a stepped Art Deco tower: three setbacks in cream and white with gold bands, glowing teal window strips and a spire
+function decoTower(k, p, x, z, h) {
+  const tiers = [[0.62, h * 0.5], [0.46, h * 0.3], [0.3, h * 0.2]];
+  let y = 0;
+  tiers.forEach(([w, th], i) => {
+    k.box(w, th, w * 0.8, [x, y + th / 2, z], i % 2 ? p.white : p.cream, { shade: 0.12 });
+    k.box(w + 0.03, 0.04, w * 0.8 + 0.03, [x, y + th, z], p.gold, {});
+    for (let j = -1; j <= 1; j++) k.box(0.035, th * 0.66, 0.01, [x + j * w * 0.26, y + th * 0.5, z + w * 0.4 + 0.004], p.accent, { glow: i === 0 || j === 0, ground: false });
+    y += th;
+  });
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * (i + 0.5) / 7, len = i % 2 ? 0.14 : 0.2;
+    k.box(0.02, len, 0.012, [x + Math.cos(a) * (0.06 + len / 2), y - 0.2 + Math.sin(a) * (0.06 + len / 2), z + 0.13], p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false });
+  }
+  k.cyl(0.006, 0.03, 0.5, [x, y + 0.25, z], p.gold, { seg: 6 });
+  k.sphere(0.035, [x, y + 0.52, z], p.bulb2, { glow: true, seg: 8 });
+}
+// chevrons in a row (a counter front, a plinth): pairs of gold slats meeting in a V
+function decoChevrons(k, p, x0, x1, y, z, step = 0.5, col) {
+  const n = Math.max(1, Math.round((x1 - x0) / step));
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) k.box(0.13, 0.025, 0.01, [x0 + (i + 0.5) * (x1 - x0) / n + s * 0.045, y, z], col ?? p.gold, { rot: [0, 0, s * 0.6], ground: false });
 }

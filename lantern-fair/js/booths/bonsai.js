@@ -16,6 +16,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { ZenDecor } from './zen-decor.js';
 
 const STAND = 0.35;
 const TZ = STAND - 0.62, POT_Y = 0.9;        // the tree's centre z, the top of the pot
@@ -59,6 +60,7 @@ export default class Bonsai extends Booth {
     this.rootQ = this.kit.quatWorld([0, 0, 0]);
     const sand = p.sand ?? p.cream, stone = p.stone ?? p.metal, dark = (c, f = 0.82) => new THREE.Color(c).multiplyScalar(f).getHex();
     const bark = new THREE.Color(p.wood).lerp(new THREE.Color(p.dark), 0.45).getHex(), needle = new THREE.Color(p.green).lerp(new THREE.Color(p.dark), 0.25).getHex();
+    const zd = new ZenDecor(this, 4201 + this.variant);
     // ---- raked sand, a stand of pale wood, the shallow pot with moss
     k.cyl(1.1, 1.13, 0.03, [0, 0.115, TZ + 0.1], sand, { seg: 40, ground: false });
     for (const r of [0.75, 0.88, 1.0]) k.torus(r, 0.005, [0, 0.131, TZ + 0.1], dark(sand, 0.9), { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 3, ground: false });
@@ -80,11 +82,11 @@ export default class Bonsai extends Booth {
       for (let j = 0; j < 5; j++) { const a = j * 1.26 + i; k.sphere(pd.r * 0.42, [pd.c.x + Math.cos(a) * pd.r * 0.62, pd.c.y + pd.r * FLAT * 0.45, pd.c.z + Math.sin(a) * pd.r * 0.62], new THREE.Color(needle).lerp(new THREE.Color(p.green), 0.4).getHex(), { seg: 8, scale: [1, 0.6, 1] }); }
     });
     // ---- a stone lantern and the incense holder (a stick that burns down through the round)
-    k.box(0.16, 0.05, 0.16, [-0.8, 0.15, TZ - 0.1], stone, {});
-    k.cyl(0.03, 0.04, 0.4, [-0.8, 0.37, TZ - 0.1], stone, { seg: 8 });
-    k.box(0.17, 0.12, 0.17, [-0.8, 0.63, TZ - 0.1], stone, {});
-    k.box(0.11, 0.07, 0.11, [-0.8, 0.63, TZ - 0.1], p.bulb, { glow: true });
-    k.cone(0.15, 0.1, [-0.8, 0.74, TZ - 0.1], stone, { seg: 4, rot: [0, Math.PI / 4, 0] });
+    zd.toro(-0.8, TZ - 0.1, 0.85);
+    // ---- round six: the zen garden behind (gate, raked sand, bamboo, the Jupiter window), trim on the stand
+    zd.zenBack({ rocks: [[-0.45, -1.7, 0.12], [0.5, -1.62, 0.1]] });
+    zd.trim({ y: 0.77, z: TZ + 0.185, x0: -0.24, x1: 0.24, rope: false });
+    zd.stepStones([[-0.55, 0.32, 0.12], [0.6, 0.25, 0.1], [0.98, 0.0, 0.09]]);
     k.cyl(0.05, 0.05, 0.03, [0.3, 0.84, TZ + 0.1], p.metal, { seg: 14 });
     this.stick = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: p.accent }));
     this.stick.position.set(0.3, 0.855, TZ + 0.1); this.root.add(this.stick);
@@ -120,6 +122,10 @@ export default class Bonsai extends Booth {
       { geom: new THREE.BoxGeometry(0.012, 0.008, 0.06), color: steel, pos: [-0.009, 0, -0.035], rot: [0, -0.25, 0] },
       { geom: new THREE.BoxGeometry(0.012, 0.008, 0.06), color: steel, pos: [0.009, 0, -0.035], rot: [0, 0.25, 0] },
       { geom: new THREE.CylinderGeometry(0.007, 0.007, 0.016, 10), color: p.gold, pos: [0, 0, -0.065] },
+      // round six: shanks from the loops to the pivot, a domed brass rivet both sides, cord wraps on the loops
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.008, 0.007, 0.05), color: new THREE.Color(p.accent).multiplyScalar(0.8).getHex(), pos: [s * 0.01, 0, -0.03], rot: [0, s * 0.3, 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.0065, 10, 6), color: p.gold, pos: [0, s * 0.008, -0.065], scale: [1, 0.5, 1] })),
+      ...[-1, 1].flatMap(s => [-0.6, 0, 0.6].map(u => { const a = u + (s < 0 ? Math.PI : 0); return { geom: new THREE.TorusGeometry(0.0068, 0.0018, 4, 8), color: p.cream, pos: [s * 0.018 + Math.cos(a) * 0.022, 0, 0.01 + Math.sin(a) * 0.022], rot: [0, -a, 0] }; })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 0.86, TZ + 0.2], [{ type: 'box', hx: 0.03, hy: 0.01, hz: 0.08, pos: new V3(0, 0, -0.05) }], { mat: 'metal', mass: 0.1 });
     // the blades: two meshes that open and close round the pivot

@@ -16,6 +16,7 @@
 import { THREE, V3, clamp } from '../core/util.js';
 import { GROUP_HELD, GROUP_ITEM } from '../core/phys.js';
 import { velForTime } from '../core/throw.js';
+import * as Deco from './mars-deco.js';
 import { Booth, botNoise } from './base.js';
 
 const G = 9.81, LIFT = 0.62, GL = G * (1 - LIFT), DAMP = 0.12, STEP = 1 / 120;
@@ -80,6 +81,7 @@ export default class DustDevil extends Booth {
     k.colBox(S.w, 0.1, S.d - 0.45, [0, 3.2, -(S.d + 0.45) / 2], null, 'cloth');
     for (const s of [-1, 1]) k.colBox(0.1, 0.8, S.d - 0.45, [s * S.w / 2, 2.8, -(S.d + 0.45) / 2], null, 'cloth');
     // the devils: a spinning funnel of dust, a dust skirt and the gold pennant
+    this._decor();
     const funnel = new THREE.MeshLambertMaterial({ color: p.sand, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
     const skirt = new THREE.MeshLambertMaterial({ color: p.stone, transparent: true, opacity: 0.35, depthWrite: false });
     for (const D of this.devils) {
@@ -120,6 +122,30 @@ export default class DustDevil extends Booth {
     // the basket's points as little gold pips on the mesa front
     const n = Math.round((B.pts - 13) / 2);
     for (let i = 0; i < n; i++) k.sphere(0.018, [B.x + (i - (n - 1) / 2) * 0.05, B.y * 0.3, B.z + (w + 0.12) / 2 + 0.01], B.gold ? p.gold : p.teal, { seg: 6, glow: B.gold });
+    // round six: strata bands on the lower step (each mesa a little different), stepped gold corner caps, chevrons on the
+    // upper step, a lamp at each front corner; the gold basket's mesa gets a ring of glowing studs
+    const sd = Math.round(B.x * 13 + B.z * 7);
+    for (let j = 1; j < 3; j++) k.box(w + 0.165, 0.035, w + 0.125, [B.x, h1 * j / 3, B.z], Deco.tint(j % 2 ? p.red : p.sand, sd + j, 0.14), {});
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.05, 0.03, 0.05, [B.x + sx * (w / 2 + 0.06), h1 + 0.035, B.z + sz * (w / 2 + 0.045)], p.gold, {});
+    for (const s of [-1, 1]) k.box(0.07, 0.012, 0.006, [B.x + s * 0.022, h1 + h2 * 0.78, B.z + w / 2 - 0.005], p.gold, { rot: [0, 0, s * 0.6], ground: false });
+    for (const sx of [-1, 1]) k.sphere(0.014, [B.x + sx * (w / 2 + 0.06), h1 + 0.065, B.z + (w + 0.14) / 2 - 0.02], p.bulb, { glow: true, seg: 6 });
+    if (B.gold) for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; k.sphere(0.012, [B.x + Math.cos(a) * (B.r + 0.05), B.y + 0.005, B.z + Math.sin(a) * (B.r + 0.05)], p.bulb2, { glow: true, seg: 6 }); }
+  }
+
+  // ---- round six (all visual, no colliders): an Art Deco gate with a sunburst over the front of the stage, chevron trim
+  // on the counter, sconces, layered canyon walls and spires behind the back wall, stepped towers and a moon
+  _decor() {
+    const k = this.kit, p = this.pal, S = this.info.shell;
+    Deco.gate(k, p, { hx: S.w / 2 - 0.12, z: -1.02, h: 2.35, r: 0.55 });
+    for (const s of [-1, 1]) Deco.sconce(k, p, [s * (S.w / 2 - 0.12), 1.4, -0.94]);
+    Deco.chevrons(k, p, { w: S.w - 0.4, y: 0.82, z: -0.445 });
+    k.box(S.w - 0.1, 0.012, 0.012, [0, 0.9, -0.444], p.gold, { ground: false });
+    for (const [x, z, h, sd] of [[-1.6, -6.35, 2.4, 1], [1.65, -6.4, 2.1, 2], [-0.6, -6.55, 1.8, 3], [0.75, -6.6, 1.6, 4]]) Deco.stepTower(k, p, [x, z], h, 0.34, sd);
+    Deco.canyonWall(k, p, { x0: -2.15, x1: 2.15, z: -6.8, h: 3.1, seed: 10 });
+    for (const [x, sd] of [[-1.15, 1], [1.2, 2]]) Deco.spire(k, p, [x, -7.4], 3.4 + sd * 0.3, 0.26, sd);
+    Deco.moonStem(k, p, [0.1, 3.6, -7.1], 0.16);
+    // a dusty swirl painted on the sand under each devil's path: faint rings of darker sand
+    for (const D of this.devils) for (let i = 0; i < 2; i++) k.torus(Math.max(D.ax, D.az) + RC * (0.4 + i * 0.5), 0.008, [D.cx, SAND + 0.002, D.cz], Deco.tint(p.stone, i + 3, 0.1), { rot: [Math.PI / 2, 0, 0], seg: 40, tseg: 3, ground: false, scale: [D.ax >= D.az ? 1 : D.ax / D.az, D.az >= D.ax ? 1 : D.az / D.ax, 1] });
   }
 
   // ---------------------------------------------------------------- the devils' motion (pure functions of the clock)

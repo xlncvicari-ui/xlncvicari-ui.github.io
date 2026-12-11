@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { palazzi, lagoon, lantern, mask, mix, tint, gild } from './titan-deco.js';
 
 const STAND = 0.35, SZ = STAND - 0.62, FLOOR = 0.78;          // stage centre z, stage floor height
 const LEG = 0.17, BODY = 0.16, ARM = 0.13, SH_W = 0.1, HIP_W = 0.07, NECK = 0.075;
@@ -111,6 +112,7 @@ export default class Marionette extends Booth {
     this.strings = new THREE.LineSegments(this.strGeo, new THREE.LineBasicMaterial({ color: p.white, transparent: true, opacity: 0.7 }));
     this.strings.frustumCulled = false; this.root.add(this.strings);
     this._initPuppet();
+    this.dress();
   }
 
   // ------------------------------------------------------------------ the controls
@@ -149,6 +151,69 @@ export default class Marionette extends Booth {
   }
 
   // ------------------------------------------------------------------ the puppet (verlet: points, sticks, strings)
+  // round six: the Piccolo Teatro dressed up. A gilt shell crest with a mask and torch urns over the proscenium, pleated
+  // curtains with gold tie-backs, footlights in shell reflectors, a panelled stage front with a mask medallion, a painted
+  // Saturn, stars and a gondola on the backdrop; a rack of spare puppets beside it; palazzi and a lagoon behind.
+  dress() {
+    const k = this.kit, p = this.pal, W = 0.9, fz = SZ + 0.2, top = FLOOR + 1.04;
+    palazzi(k, p, { x0: -1.25, x1: 1.25, z: -2.2, hMin: 2.2, hMax: 2.9, seed: 13, tower: 0.95 });
+    lagoon(k, p, this.game, { x0: -1.2, x1: 1.2, z0: -1.8, z1: -2.2 });
+    // the crest: a half shell of gilt ribs on a velvet lunette, a mask in the middle, urns with candle flames
+    k.add(new THREE.CircleGeometry(0.3, 24, 0, Math.PI), [0, top, SZ + 0.185], p.trim, { ground: false });
+    k.box(0.64, 0.05, 0.1, [0, top - 0.02, SZ + 0.18], p.gold, { ground: false });
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (i + 0.5) / 9; k.box(0.018, 0.26, 0.012, [Math.cos(a) * 0.15, top + Math.sin(a) * 0.15, SZ + 0.19], p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    k.torus(0.3, 0.014, [0, top, SZ + 0.19], p.gold, { arc: Math.PI, seg: 20, tseg: 3, ground: false });
+    mask(k, p, [0, top + 0.06, SZ + 0.23], 0.85, p.white, { plume: true });
+    for (const s of [-1, 1]) {
+      const x = s * (W / 2 + 0.02);
+      k.lathe([[0, 0], [0.05, 0.01], [0.03, 0.05], [0.06, 0.1], [0.035, 0.15], [0, 0.16]], [x, top - 0.02, SZ + 0.18], p.gold, { seg: 10, ground: false });
+      k.cone(0.02, 0.06, [x, top + 0.18, SZ + 0.18], p.bulb2, { glow: true, seg: 6, ground: false });
+      // pleats on the curtain and a gold rope tie-back with a tassel
+      for (let j = 0; j < 3; j++) k.box(0.025, 0.84, 0.012, [s * (W / 2 - 0.1 + j * 0.035), FLOOR + 0.45, SZ + 0.168], tint(p.cloth1, j + (s > 0 ? 3 : 0), 0.2), { ground: false });
+      k.torus(0.05, 0.008, [s * (W / 2 - 0.06), FLOOR + 0.32, SZ + 0.17], p.gold, { scale: [1, 0.5, 1], seg: 12, tseg: 3, ground: false });
+      k.cone(0.015, 0.06, [s * (W / 2 - 0.02), FLOOR + 0.26, SZ + 0.175], p.gold, { seg: 6, ground: false });
+      // pilaster bands on the gilt posts
+      for (const y of [0.25, 0.6, 0.9]) k.box(0.095, 0.02, 0.095, [x, FLOOR + y, SZ + 0.18], p.trim, { ground: false });
+      lantern(k, p, [s * 1.0, 0.1, SZ - 0.4], 1.6);
+    }
+    // footlights: little shells along the lip of the stage
+    for (let i = 0; i < 7; i++) {
+      const x = -0.33 + i * 0.11;
+      k.sphere(0.022, [x, FLOOR + 0.012, fz - 0.015], p.gold, { scale: [1, 0.6, 0.6], seg: 8, ground: false });
+      k.sphere(0.01, [x, FLOOR + 0.02, fz - 0.025], p.bulb2, { glow: true, seg: 6, ground: false });
+    }
+    // the stage front: two gilt-framed panels and a mask medallion
+    for (const s of [-1, 1]) {
+      k.box(0.34, 0.42, 0.01, [s * 0.21, 0.42, fz + 0.005], mix(p.trim, p.cloth1, 0.4), { ground: false });
+      k.box(0.36, 0.02, 0.014, [s * 0.21, 0.64, fz + 0.006], p.gold, { ground: false });
+      k.box(0.36, 0.02, 0.014, [s * 0.21, 0.2, fz + 0.006], p.gold, { ground: false });
+      for (const e of [-1, 1]) k.box(0.02, 0.44, 0.014, [s * 0.21 + e * 0.17, 0.42, fz + 0.006], p.gold, { ground: false });
+    }
+    k.cyl(0.09, 0.09, 0.015, [0, 0.45, fz + 0.01], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, ground: false });
+    mask(k, p, [0, 0.45, fz + 0.03], 0.6, p.cloth1, { plume: false });
+    // the backdrop: Saturn with its ring round the painted moon, a scatter of stars, a gondola on the painted water
+    const bz = SZ - 0.285;
+    k.torus(0.2, 0.012, [0.22, FLOOR + 0.7, bz + 0.012], p.gold, { scale: [1, 0.28, 1], seg: 28, tseg: 3, ground: false });
+    for (let i = 0; i < 9; i++) k.sphere(0.006, [-0.4 + ((i * 0.618) % 1) * 0.5, FLOOR + 0.55 + ((i * 0.377) % 1) * 0.3, bz + 0.012], p.bulb2, { glow: true, seg: 4, ground: false });
+    k.box(0.3, 0.025, 0.006, [-0.1, FLOOR + 0.18, bz + 0.03], p.dark, { ground: false });
+    k.cone(0.02, 0.09, [0.06, FLOOR + 0.22, bz + 0.03], p.dark, { rot: [0, 0, -0.5], seg: 4, scale: [1, 1, 0.2], ground: false });
+    k.box(0.006, 0.12, 0.006, [-0.2, FLOOR + 0.25, bz + 0.03], p.dark, { rot: [0, 0, 0.3], ground: false });
+    // a rack of spare puppets beside the theatre (static: they just hang there)
+    const rx = 0.78, rz = SZ - 0.1;
+    k.cyl(0.012, 0.016, 1.6, [rx, 0.9, rz], p.gold, { seg: 8 });
+    k.cyl(0.12, 0.14, 0.04, [rx, 0.12, rz], p.trim, { seg: 14 });
+    k.box(0.36, 0.018, 0.018, [rx, 1.68, rz], p.gold, { ground: false });
+    [[-0.13, p.purple, p.gold], [0.13, p.teal, p.cream]].forEach(([dx, c1, c2], i) => {
+      const x = rx + dx, y = 1.15;
+      k.cyl(0.002, 0.002, 0.42, [x, y + 0.32, rz], p.white, { seg: 3, ground: false });
+      k.box(0.08, 0.13, 0.04, [x, y, rz], c1, { ground: false });
+      k.sphere(0.035, [x, y + 0.1, rz], p.cream, { seg: 10, ground: false });
+      k.cone(0.035, 0.06, [x, y + 0.15, rz], c2, { seg: 6, ground: false });
+      for (const e of [-1, 1]) { k.cyl(0.01, 0.009, 0.15, [x + e * 0.03, y - 0.14, rz], tint(c1, i + e + 2), { seg: 5, ground: false }); k.cyl(0.008, 0.007, 0.11, [x + e * 0.055, y - 0.01, rz], c2, { rot: [0, 0, e * 0.25], seg: 5, ground: false }); }
+    });
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.6); }
+
   _initPuppet() {
     const x0 = 0, z0 = SZ;
     const P = {

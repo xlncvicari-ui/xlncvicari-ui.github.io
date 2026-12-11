@@ -19,6 +19,7 @@ import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { groups, G } from '../core/phys.js';
 import { Booth } from './base.js';
+import { torii, stoneLantern, bamboo, iceCrystal, pine, backdrop, steamPool, chime, beadLine, tint } from './europa-deco.js';
 
 const STAND = 0.35;                                   // you stand here on every line (the puck spot has to be in reach)
 const TY = 0.82, PR = 0.038, PH = 0.0125;             // ice top, puck radius, puck half height
@@ -123,6 +124,29 @@ export default class IcePuckShot extends Booth {
     this.tool.index = 0;
     this.onStep(dt => this._step(dt));
     this._keepers(0);
+    this.decor();
+  }
+
+  // ---- round six: the scenery round the rink (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal, S = this.L.side;
+    // a timber gate stands over the goal, so you shoot into its frame
+    torii(k, p, { z: GZ - 0.35, w: 2.3, h: 2.15, post: 0.055 });
+    chime(k, p, 0, 1.62, GZ - 0.32);
+    // behind: a low stone wall with a timber cap, ice cliffs, pines at the corners, ice crystals at the wall's foot
+    backdrop(k, p, { x0: -1.3, x1: 1.3, z: -3.15, seed: 31, h: 2.1 });
+    pine(k, p, -1.05, -3.45, 1.7, 2);
+    pine(k, p, 1.1, -3.5, 1.5, 4);
+    iceCrystal(k, p, -0.55, 0.1, -3.0, 0.55, 41, true);
+    iceCrystal(k, p, 0.62, 0.1, -3.02, 0.42, 42);
+    // beside the rink: a stone lantern, a little steaming pool, bamboo
+    stoneLantern(k, p, -1.05, -1.75, 1.05);
+    steamPool(k, p, 1.0, -1.55, 0.22, 5);
+    bamboo(k, p, -1.15, -1.05, 4, 1.6, 8);
+    bamboo(k, p, 1.18, -0.95, 3, 1.4, 12);
+    // trim: a bead line along each cap rail, snow lumps on the corners of the table
+    for (const s of [-1, 1]) beadLine(k, p, [s * (S + 0.015), TY + 0.142, -0.3], [s * (S + 0.015), TY + 0.142, GZ - GD], 18, [p.trim, p.cream]);
+    for (const s of [-1, 1]) k.sphere(0.07, [s * (S + 0.02), TY + 0.13, GZ - GD - 0.08], p.snow, { seg: 8, scale: [1.2, 0.6, 1.1], ground: false, shade: 0 });
   }
 
   // ------------------------------------------------------------------ the stick (a tool) and the pucks
@@ -134,6 +158,12 @@ export default class IcePuckShot extends Booth {
       { geom: new THREE.SphereGeometry(0.021, 10, 8), color: p.cloth1, pos: [0, 0, 0.085] },
       { geom: new THREE.BoxGeometry(BLW, 0.04, 0.014), color: ice, pos: [0.02, 0, -SL], rot: [-PITCH, 0, 0] },
       { geom: new THREE.BoxGeometry(BLW, 0.008, 0.016), color: p.trim, pos: [0.02, -0.016, -SL], rot: [-PITCH, 0, 0] },
+      // round six: tape wraps up the shaft, a cream heel and a trim toe cap on the blade, a glassy edge line
+      ...[-0.12, -0.16, -0.2].map(z => ({ geom: new THREE.CylinderGeometry(0.0165, 0.0165, 0.012, 10), color: p.cloth1, pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.CylinderGeometry(0.017, 0.017, 0.03, 10), color: p.dark, pos: [0, 0, -SL + 0.07], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.022, 10, 6), color: p.cream, pos: [-BLW / 2 + 0.02, 0, -SL], rot: [-PITCH, 0, 0], scale: [0.6, 1, 0.45] },
+      { geom: new THREE.BoxGeometry(0.012, 0.044, 0.018), color: p.trim, pos: [0.02 + BLW / 2, 0, -SL], rot: [-PITCH, 0, 0] },
+      { geom: new THREE.BoxGeometry(BLW * 0.8, 0.003, 0.0165), color: p.white, pos: [0.025, 0.012 * Math.cos(PITCH), -SL - 0.012 * Math.sin(PITCH)], rot: [-PITCH, 0, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1.2, STAND - 0.3], [
       { type: 'capsule', r: 0.016, hh: SL / 2, pos: new V3(0, 0, -SL / 2), quat: rx(Math.PI / 2) },

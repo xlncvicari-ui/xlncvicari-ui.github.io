@@ -11,7 +11,9 @@ export class Round {
   constructor(game, { size = 9, players, seed = Date.now(), free = false, only = null, ids = null, online = false, variants = null, campaign = null }) {
     this.game = game; this.size = size; this.players = players; this.free = free; this.online = online; this.campaign = campaign;
     const r = rng(seed);
-    const pool = game.fair.booths.map(b => b.info.id);
+    // thrill rides (they move your view) only when everyone playing turned Motion games on
+    const motion = players.length && players.every(p => p.settings?.motion === 'on');
+    const pool = game.fair.booths.filter(b => motion || !b.info.thrill).map(b => b.info.id);
     this.ids = ids ? ids.filter(id => pool.includes(id)) : only ? [only] : r.shuffle(pool.slice()).slice(0, Math.min(size, pool.length));
     this.size = this.ids.length;
     const fair = game.fair;

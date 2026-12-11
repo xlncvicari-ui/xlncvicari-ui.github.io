@@ -161,6 +161,67 @@ export default class WhackACritter extends Booth {
 
     this.prevHead = null;
     this.onStep(dt => this._step(dt));
+    this.buildStage();
+  }
+
+  // ---- round six (looks only, no colliders): a painted-flat diorama past the back net (three rows of wooden hill
+  // cutouts in tinted greens, the sea and a lighthouse, clouds on sticks, a sun, a picket fence, flowers), a carved
+  // proscenium arch with a scalloped valance and bulbs, brass corners on the cabinet
+  buildStage() {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const bz = -2.05;
+    // the backing: a sky flat in two blues with a sun
+    k.box(3.2, 2.2, 0.03, [0, 1.1, bz - 0.75], C(p.blue).lerp(C(p.white), 0.55), { ground: false, shade: 0 });
+    k.box(3.2, 0.9, 0.035, [0, 1.75, bz - 0.74], C(p.blue).lerp(C(p.white), 0.3), { ground: false, shade: 0 });
+    k.cyl(0.32, 0.32, 0.02, [0.85, 1.75, bz - 0.7], p.yellow, { rot: [Math.PI / 2, 0, 0], seg: 24, ground: false, glow: true });
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; k.box(0.05, 0.14, 0.012, [0.85 + Math.cos(a) * 0.42, 1.75 + Math.sin(a) * 0.42, bz - 0.7], p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    // the sea and a lighthouse in the far row
+    k.box(3.2, 0.3, 0.03, [0, 1.02, bz - 0.68], p.blue, { ground: false, shade: 0 });
+    for (let i = 0; i < 6; i++) k.box(0.22, 0.018, 0.035, [-1.3 + i * 0.5, 0.98 + (i % 2) * 0.1, bz - 0.66], p.white, { ground: false });
+    k.lathe([[0.1, 0], [0.065, 0.75]], [-0.95, 0.9, bz - 0.62], p.white, { seg: 10 });
+    for (let j = 0; j < 3; j++) k.cyl(0.098 - j * 0.012, 0.1 - j * 0.012, 0.08, [-0.95, 0.98 + j * 0.24, bz - 0.62], p.red, { seg: 10 });
+    k.cyl(0.05, 0.05, 0.08, [-0.95, 1.69, bz - 0.62], p.bulb, { glow: true, seg: 8 });
+    k.cone(0.08, 0.1, [-0.95, 1.78, bz - 0.62], p.red, { seg: 10 });
+    // three rows of hill cutouts (overlapping discs on a base board), each on little feet
+    const rows = [[bz - 0.5, 0.55, [p.teal, p.green], 0.45], [bz - 0.3, 0.42, [p.green, p.teal], 0.38], [bz - 0.1, 0.3, [p.green, p.yellow], 0.32]];
+    rows.forEach(([z, y, cs, r], j) => {
+      for (let i = 0; i < 6; i++) { const x = -1.45 + i * 0.58 + (j % 2) * 0.25, rr = r * (0.85 + ((i * 7 + j) % 4) * 0.08); k.cyl(rr, rr, 0.03, [x, y, z], tint(cs[i % 2], i + j * 3), { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false }); }
+      k.box(3.2, y, 0.03, [0, y / 2, z], tint(cs[0], j), { ground: false });
+      for (const s of [-1, 1]) k.box(0.04, 0.3, 0.2, [s * 1.2, 0.15, z + 0.05], p.wood);
+    });
+    // a picket fence and flowers on the front row
+    for (let i = 0; i < 14; i++) { const x = -1.4 + i * 0.215; k.box(0.05, 0.28, 0.015, [x, 0.44, bz - 0.06], tint(p.white, i)); k.cone(0.035, 0.05, [x, 0.6, bz - 0.06], tint(p.white, i), { seg: 4, rot: [0, Math.PI / 4, 0] }); }
+    k.box(3.0, 0.035, 0.02, [0, 0.5, bz - 0.04], p.white);
+    for (let i = 0; i < 16; i++) { const x = -1.45 + i * 0.19 + (i % 2) * 0.05; k.cyl(0.004, 0.004, 0.16, [x, 0.4, bz - 0.13], p.green, { seg: 4 }); k.sphere(0.028, [x, 0.49, bz - 0.13], [p.pink, p.yellow, p.white, p.red][i % 4], { seg: 6, scale: [1, 0.6, 1] }); }
+    // clouds on sticks
+    for (const [x, y, z] of [[-0.35, 1.95, bz - 0.45], [0.35, 2.15, bz - 0.55], [1.25, 1.35, bz - 0.4]]) {
+      k.cyl(0.006, 0.006, y, [x, y / 2, z], p.dark, { seg: 4 });
+      for (const [dx, dy, r] of [[-0.12, 0, 0.09], [0, 0.04, 0.12], [0.13, 0, 0.08]]) k.cyl(r, r, 0.025, [x + dx, y + dy, z + 0.02], p.white, { rot: [Math.PI / 2, 0, 0], seg: 16, ground: false });
+    }
+    // ---- the proscenium: carved posts with brass bands, an arched top in trim, a scalloped valance, bulbs
+    const az = -1.45, ax = 0.92, ah = 2.2;
+    for (const s of [-1, 1]) {
+      k.box(0.12, ah, 0.1, [s * ax, ah / 2, az], tint(p.wood, s + 9));
+      k.box(0.16, 0.14, 0.14, [s * ax, 0.07, az], p.trim);
+      for (const y of [0.55, 1.25, 1.85]) k.box(0.13, 0.035, 0.11, [s * ax, y, az], p.gold);
+      k.sphere(0.07, [s * ax, ah + 0.07, az], p.cloth1, { seg: 10 });
+      k.cone(0.03, 0.1, [s * ax, ah + 0.18, az], p.gold, { seg: 6 });
+      for (let j = 0; j < 7; j++) k.sphere(0.017, [s * ax, 0.35 + j * 0.25, az + 0.06], j % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    }
+    k.box(2 * ax + 0.16, 0.1, 0.1, [0, ah, az], p.trim);
+    for (let i = 0; i < 9; i++) { const x = -ax + (i + 0.5) * 2 * ax / 9; k.box(2 * ax / 9 * 1.01, 0.2, 0.012, [x, ah - 0.15, az + 0.04], i % 2 ? p.cloth1 : p.cloth2, { ground: false }); k.cyl(ax / 9, ax / 9, 0.012, [x, ah - 0.25, az + 0.04], i % 2 ? p.cloth1 : p.cloth2, { rot: [Math.PI / 2, 0, 0], seg: 12, ground: false }); }
+    for (let i = 0; i < 12; i++) k.sphere(0.016, [-ax + 0.08 + i * (2 * ax - 0.16) / 11, ah + 0.065, az + 0.05], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    k.cyl(0.13, 0.13, 0.03, [0, ah + 0.16, az], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
+    k.cyl(0.09, 0.09, 0.035, [0, ah + 0.16, az + 0.003], p.green, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
+    k.sphere(0.035, [0, ah + 0.18, az + 0.025], p.bulb, { glow: true, seg: 8 });
+    // brass on the cabinet (grid boards) or brass rings round the stumps
+    if (this.L.board === 'stumps') for (const h of this.holes) k.torus(0.112, 0.006, [h.x, BOARD_Y * 0.25, h.z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, tseg: 3 });
+    else {
+      const xs = this.holes.map(h => h.x), zs = this.holes.map(h => h.z);
+      const W = Math.max(...xs) - Math.min(...xs) + 0.42, D = Math.max(...zs) - Math.min(...zs) + 0.44;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.06, 0.055, 0.06, [sx * (W / 2 + 0.02), BOARD_Y + 0.012, BOARD_Z + sz * (D / 2 + 0.02)], p.gold, { ground: false });
+      for (let i = 0; i < 7; i++) k.sphere(0.008, [-W / 2 + (i + 0.5) * W / 7, BOARD_Y - 0.05, BOARD_Z + D / 2 + 0.014], p.gold, { seg: 4, ground: false });
+    }
   }
 
   _critterGeo(gold) {
@@ -198,6 +259,11 @@ export default class WhackACritter extends Booth {
       { geom: new THREE.CylinderGeometry(HEAD_R, HEAD_R, HEAD_L - 0.03, 18), color: p.red, pos: [0, 0, -HEAD_D] },
       { geom: new THREE.SphereGeometry(HEAD_R, 18, 10), color: p.cream, pos: [0, (HEAD_L - 0.03) / 2, -HEAD_D], scale: [1, 0.3, 1] },
       { geom: new THREE.SphereGeometry(HEAD_R, 18, 10), color: p.cream, pos: [0, -(HEAD_L - 0.03) / 2, -HEAD_D], scale: [1, 0.3, 1] },
+      // round six: stitched seams round the soft head, a painted star either side, a brass collar and a wrist loop
+      ...[-1, 1].map(s => ({ geom: new THREE.TorusGeometry(HEAD_R * 1.01, 0.0035, 4, 22), color: p.cream, pos: [0, s * (HEAD_L / 2 - 0.022), -HEAD_D], rot: [Math.PI / 2, 0, 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.CircleGeometry(0.022, 5), color: p.yellow, pos: [0, 0, -HEAD_D + s * (HEAD_R + 0.001)], rot: [0, s > 0 ? 0 : Math.PI, 0] })),
+      { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.012, 12), color: p.gold, pos: [0, 0, -0.06], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(0.03, 0.004, 4, 14), color: p.cloth1, pos: [0, -0.028, 0.08], rot: [0, Math.PI / 2, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.4, 1.2, STAND - 0.1], [
       { type: 'capsule', r: 0.02, hh: hl / 2, pos: new V3(0, 0, 0.06 - hl / 2), quat: rx(Math.PI / 2) },

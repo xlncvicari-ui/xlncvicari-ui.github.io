@@ -23,6 +23,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged, Kit } from '../core/kit.js';
 import { Booth } from './base.js';
+import { palazzi, archGate, lantern, mask, counterSwags, mix, tint, gild } from './titan-deco.js';
 
 const STAND = 0.28;                                       // everyone stands here (the cannon's handles decide it)
 const PIVOT = new V3(0, 1.08, -0.62);                     // the swivel (booth-local)
@@ -94,6 +95,7 @@ export default class CanalCannons extends Booth {
     this.buildGrounds();
     this.buildCannon();
     this.buildTargets();
+    this.dress();
     // the water: a pool of droplets drawn as one instanced mesh
     this.drops = Array.from({ length: POOL }, () => ({ p: new V3(), v: new V3(), on: false }));
     this.dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(DROP_R, 6, 4), new THREE.MeshLambertMaterial({ color: this.pal.glass }), POOL);
@@ -175,6 +177,32 @@ export default class CanalCannons extends Booth {
     for (const s of [-1, 1]) for (const z of [-2.0, -4.0]) k.cyl(0.035, 0.04, 2.7, [s * (hw - 0.05), 1.35, z], p.post, { seg: 8 });
     if (L.bridge) this.buildBridge(L.bridge);
   }
+
+  // round six: a taller street of palazzi and a campanile over the old facade, which gets string courses, shutters,
+  // flower boxes, a balcony and chimneys; a gate of columns and an arch over the near quay; velvet swags on the
+  // balustrade; lanterns on the quay corners
+  dress() {
+    const k = this.kit, p = this.pal, W = 4.4, hw = W / 2, bz = -5.85;
+    palazzi(k, p, { x0: -hw, x1: hw, z: bz - 0.08, hMin: 2.9, hMax: 3.7, seed: 33, tower: -1.75, lit: 0.35, minY: 2.5 });
+    k.box(W, 0.03, 0.03, [0, 0.82, bz + 0.07], p.cream, { ground: false });
+    k.box(W, 0.03, 0.03, [0, 1.92, bz + 0.07], p.cream, { ground: false });
+    for (let i = 0; i < 5; i++) {
+      const x = -1.68 + i * 0.84;
+      for (const s of [-1, 1]) k.box(0.17, 0.6, 0.012, [x + s * 0.27, 1.25, bz + 0.07], i % 2 ? p.green : mix(p.green, p.teal, 0.4), { ground: false });
+      k.box(0.4, 0.07, 0.1, [x, 0.97, bz + 0.12], p.wood, { ground: false });
+      for (let j = 0; j < 4; j++) k.sphere(0.035, [x - 0.15 + j * 0.1, 1.02, bz + 0.13], j % 2 ? p.red : p.pink, { seg: 6, ground: false });
+      // the upper floor's small windows
+      for (const dx of [-0.18, 0.18]) { k.box(0.1, 0.2, 0.012, [x + dx, 2.15, bz + 0.07], (i + (dx > 0)) % 3 ? p.dark : p.bulb, { glow: !((i + (dx > 0)) % 3), ground: false }); k.cyl(0.05, 0.05, 0.012, [x + dx, 2.25, bz + 0.07], (i + (dx > 0)) % 3 ? p.dark : p.bulb2, { rot: [Math.PI / 2, 0, 0], seg: 10, glow: !((i + (dx > 0)) % 3), ground: false }); }
+    }
+    k.box(1.3, 0.04, 0.2, [0, 1.62, bz + 0.12], p.cream, { ground: false });
+    for (let j = 0; j <= 10; j++) k.cyl(0.01, 0.014, 0.2, [-0.62 + j * 0.124, 1.74, bz + 0.2], p.cream, { seg: 5, ground: false });
+    k.box(1.3, 0.025, 0.025, [0, 1.85, bz + 0.2], p.cream, { ground: false });
+    mask(k, p, [0, 2.3, bz + 0.1], 1.2, p.white, { plume: true });
+    archGate(k, p, { w: 4.2, z: -1.15, y0: 0.32, h: 1.95, rise: 0.42, drapes: true });
+    counterSwags(k, p, { w: W - 0.7, y: 0.84, z: -0.425, n: 8 });
+    for (const s of [-1, 1]) for (const z of [-0.95, -5.6]) lantern(k, p, [s * 1.55, 0.33, z], 1.3);
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.6); }
 
   buildBridge(B) {
     const k = this.kit, p = this.pal, stone = p.stone ?? p.metal, W = 4.4, zc = B.z - B.t / 2;

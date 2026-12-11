@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { gate, palazzo, lantern, column, tint, stone as stoneOf, C } from './titandeco.js';
 
 const STAND = 0.35;
 const PZ = -2.4, WATER = 0.5, FLOOR_Y = WATER + 0.42, CEIL = 2.75;   // path plane, lake, lowest / highest envelope middle
@@ -80,11 +81,7 @@ export default class BalloonBurner extends Booth {
       for (let j = 0; j < 4; j++) k.cyl(0.035, 0.035, 0.25, [x, WATER + 0.125 + j * 0.25, z], j % 2 ? p.cloth1 : p.cream, { seg: 8 });
       k.sphere(0.045, [x, WATER + 1.05, z], p.gold, { seg: 8 });
     }
-    for (const [x, w, h, c] of [[-1.8, 1.2, 2.6, p.wall], [-0.4, 1.3, 3.2, p.cloth2], [1.2, 1.4, 2.8, p.wall]]) {
-      k.box(w, h, 0.3, [x, h / 2, -3.75], c, {});
-      k.box(w + 0.08, 0.08, 0.36, [x, h, -3.75], p.trim, {});
-      for (let r = 0; r < 2; r++) for (let q = 0; q < 3; q++) k.box(0.16, 0.34, 0.02, [x - w / 3 + q * w / 3, h - 0.6 - r * 0.8, -3.59], p.bulb2, { glow: true });
-    }
+    // (round six: the three palazzo fronts are built in decor())
     // the line the rings hang from, on two tall posts with lanterns
     for (const s of [-1, 1]) {
       k.cyl(0.04, 0.05, LINE_Y, [s * 2.55, LINE_Y / 2, PZ], p.post, { seg: 8, collide: true, mat: 'wood' });
@@ -110,6 +107,9 @@ export default class BalloonBurner extends Booth {
       { geom: new THREE.SphereGeometry(0.024, 10, 8), color: p.gold, pos: [-0.085, 0, 0] },
       { geom: new THREE.SphereGeometry(0.024, 10, 8), color: p.gold, pos: [0.085, 0, 0] },
       { geom: new THREE.BoxGeometry(0.03, 0.06, 0.03), color: p.metal, pos: [0, -0.04, -0.02] },
+      // round six: gilt grip rings and a trigger lever
+      ...[-0.04, 0, 0.04].map(x => ({ geom: new THREE.TorusGeometry(0.019, 0.003, 4, 12), color: p.gold, pos: [x, 0, 0], rot: [0, Math.PI / 2, 0] })),
+      { geom: new THREE.BoxGeometry(0.012, 0.035, 0.01), color: p.gold, pos: [0, -0.03, 0.02], rot: [0.4, 0, 0] },
     ]), this.game.material(0, 'vertex'));
     this.handle.position.set(HX, HY, HZ); this.root.add(this.handle);
 
@@ -133,12 +133,63 @@ export default class BalloonBurner extends Booth {
     for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) env.push({ geom: new THREE.CylinderGeometry(0.003, 0.003, 0.14, 4), color: p.dark, pos: [cx * 0.05, -0.25, cz * 0.05] });
     env.push({ geom: new THREE.BoxGeometry(0.09, 0.07, 0.09), color: p.wood, pos: [0, -0.33, 0] });
     env.push({ geom: new THREE.BoxGeometry(0.1, 0.012, 0.1), color: p.trim, pos: [0, -0.296, 0] });
+    // round six: a gilt crown on top, tassels round the band, a woven basket with a gilt rim, a pennant, a burner ring
+    env.push({ geom: new THREE.CylinderGeometry(0.035, 0.05, 0.03, 10), color: p.gold, pos: [0, 0.215, 0] });
+    for (let i = 0; i < 6; i++) env.push({ geom: new THREE.ConeGeometry(0.009, 0.03, 5), color: p.gold, pos: [Math.cos(i * 1.047) * 0.04, 0.24, Math.sin(i * 1.047) * 0.04] });
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; env.push({ geom: new THREE.ConeGeometry(0.01, 0.035, 5), color: i % 2 ? p.gold : p.trim, pos: [Math.cos(a) * 0.168, -0.012, Math.sin(a) * 0.168], rot: [Math.PI, 0, 0] }); }
+    for (const y of [-0.35, -0.325]) env.push({ geom: new THREE.BoxGeometry(0.094, 0.008, 0.094), color: new THREE.Color(p.wood).multiplyScalar(0.75), pos: [0, y, 0] });
+    env.push({ geom: new THREE.TorusGeometry(0.045, 0.004, 4, 4), color: p.gold, pos: [0, -0.3, 0], rot: [Math.PI / 2, 0, Math.PI / 4] });
+    env.push({ geom: new THREE.CylinderGeometry(0.025, 0.02, 0.02, 10), color: p.metal, pos: [0, -0.265, 0] });
+    env.push({ geom: new THREE.BoxGeometry(0.002, 0.1, 0.002), color: p.gold, pos: [0.05, -0.27, 0.05] });
+    env.push({ geom: new THREE.BoxGeometry(0.004, 0.025, 0.04), color: p.cloth1, pos: [0.05, -0.235, 0.07] });
     this.balloon = new THREE.Mesh(merged(env), this.game.material(0, 'vertex'));
     this.game.scene.add(this.balloon); (this.dyn ||= []).push(this.balloon);
     this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 8), new THREE.MeshBasicMaterial({ color: p.bulb }));
     this.flame.position.set(0, -0.24, 0); this.balloon.add(this.flame);
     this.holds = [false, false];
     this._place();
+    this.decor();
+  }
+
+  // ---- round six: the lagoon diorama dressed up. Three real palazzo fronts behind the lake (a campanile on one), a
+  // low balustrade on the basin's front kerb, gilt caps on the mooring poles, the ring line's posts with plinths,
+  // gilt bands and lanterns, a wide Venetian gate high over the whole booth (clear of the balloon's sky), the palazzo
+  // in the lake with a cornice and a balcony, and a dressed burner post.
+  decor() {
+    const k = this.kit, p = this.pal, L = this.L, st = stoneOf(p), lz0 = -1.45;
+    palazzo(k, p, { x: -1.85, w: 1.3, z: -3.6, h: 2.5, arches: 2, windows: 3, seed: 3 });
+    palazzo(k, p, { x: -0.35, w: 1.5, z: -3.65, h: 3.1, arches: 3, windows: 3, seed: 8 });
+    palazzo(k, p, { x: 1.35, w: 1.55, z: -3.6, h: 2.7, arches: 3, windows: 3, seed: 14, campanile: 'right' });
+    // the balustrade on the front kerb
+    for (let i = 0; i <= 40; i++) k.lathe([[0.001, 0], [0.02, 0.01], [0.012, 0.06], [0.024, 0.13], [0.012, 0.19], [0.02, 0.21], [0.001, 0.22]], [-2.6 + i * 0.13, 0.6, lz0 + 0.04], tint(st, i, 0.06), { seg: 6 });
+    k.box(5.48, 0.035, 0.1, [0, 0.835, lz0 + 0.04], st, {});
+    k.box(5.4, 0.01, 0.01, [0, 0.81, lz0 + 0.095], p.gold, { ground: false });
+    // gilt caps on the mooring poles
+    for (const [x, z] of [[-2.35, -1.7], [2.35, -1.7], [-2.3, -3.05], [2.3, -3.05], [-0.9, -3.1], [1.0, -3.1]]) { k.cone(0.022, 0.08, [x, WATER + 1.13, z], p.gold, { seg: 8, ground: false }); k.torus(0.036, 0.006, [x, WATER + 0.98, z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 10, tseg: 4, ground: false }); }
+    // the ring line's posts
+    for (const s of [-1, 1]) {
+      k.box(0.18, 0.12, 0.18, [s * 2.55, WATER + 0.06 + 0.0, PZ], tint(st, s, 0.06), {});
+      for (const y of [1.0, 1.8, 2.6]) k.torus(0.05, 0.009, [s * 2.55, y, PZ], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 12, tseg: 4 });
+      k.cone(0.08, 0.06, [s * 2.55, LINE_Y + 0.17, PZ], p.gold, { seg: 10, ground: false });
+      k.box(0.2, 0.012, 0.012, [s * 2.45, LINE_Y - 0.25, PZ], p.gold, { ground: false });
+      lantern(k, p, [s * 2.37, LINE_Y - 0.25, PZ], 0.9, s > 0 ? p.bulb2 : p.bulb);
+    }
+    // the gate high over the booth (its beam sits above every sight line to the balloon)
+    gate(k, p, { w: 5.36, z: -1.2, h: 2.45, r: 0.08, half: 0.42, sag: 0.08 });
+    // the palazzo in the lake (Up and Over)
+    if (L.roof) {
+      const R = L.roof, w = R.x1 - R.x0, xc = (R.x0 + R.x1) / 2;
+      k.box(w + 0.1, 0.04, 0.6, [xc, R.y - 0.12, PZ], st, { ground: false });
+      for (let i = 0; i < 6; i++) k.box(0.1, 0.06, 0.03, [R.x0 + 0.06 + i * (w - 0.12) / 5, R.y + 0.03, PZ + 0.27], tint(p.red, i, 0.12), { ground: false });
+      k.box(w * 0.7, 0.025, 0.08, [xc, R.y - 0.62, PZ + 0.29], st, { ground: false });
+      k.box(w * 0.7, 0.008, 0.008, [xc, R.y - 0.56, PZ + 0.32], p.gold, { ground: false });
+      for (const s of [-1, 1]) k.box(0.04, R.y - WATER - 0.15, 0.03, [xc + s * (w / 2 - 0.02), WATER + (R.y - WATER - 0.15) / 2, PZ + 0.26], st, { ground: false });
+    }
+    // the burner post: gilt bands, a little flame dish on top, a dial ring round the gauge
+    for (const y of [0.08, 0.5, HY - 0.1]) k.torus(0.05 + (y < 0.1 ? 0.03 : 0), 0.008, [HX, y, HZ - 0.02], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 4 });
+    k.box(0.075, 0.34, 0.012, [HX, HY + 0.12, HZ - 0.105], p.gold, { ground: false });
+    k.lathe([[0.001, 0], [0.035, 0.01], [0.04, 0.03], [0.03, 0.035]], [HX, HY + 0.28, HZ - 0.09], p.gold, { seg: 12 });
+    k.sphere(0.018, [HX, HY + 0.31, HZ - 0.09], p.bulb, { glow: true, seg: 8 });
   }
 
   // one invisible "item" at the handle: it lets the fair start a turn when you reach for it. Nothing is thrown here.

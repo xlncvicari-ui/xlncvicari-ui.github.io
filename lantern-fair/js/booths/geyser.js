@@ -14,6 +14,7 @@
 // like a breath, with two small steady ones beside it).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import { ZenDecor } from './zen-decor.js';
 import { GROUP_HELD } from '../core/phys.js';
 import { velForTime } from '../core/throw.js';
 import { Booth, botNoise } from './base.js';
@@ -134,6 +135,15 @@ export default class GeyserPop extends Booth {
       k.box(0.1, 0.08, 0.1, [ix, WY + 0.34, iz], p.bulb2, { glow: true });
       k.cone(0.12, 0.1, [ix, WY + 0.43, iz], p.stone, { seg: 4 });
     }
+    // ---- round six: a timber gate standing on the side rims, a tall bamboo fence with the Jupiter window behind the far
+    // rim, bamboo in its corners, a stone lantern and crystals, a straw rope along the counter
+    const zd = new ZenDecor(this, 4701 + this.variant);
+    zd.gate({ z: -0.9, x: 1.7, h: 2.45 });
+    zd.trim({ y: 0.9, z: -0.44, x0: -1.65, x1: 1.65, apron: false });
+    zd.fence({ z: -5.2, x0: -1.75, x1: 1.75, h: 2.0, my: 1.55, mr: 0.48 });
+    for (const s of [-1, 1]) zd.bamboo(s * 1.56, -5.06, { n: 4, h: 2.9 });
+    zd.toro(-1.0, -5.06, 0.8);
+    zd.crystals(0.95, -5.06, 0.9);
     // ---- the geysers: an ice cone with a bowl on top, and the ring stack hanging over it from a bamboo pole
     this.geysers = L.geysers.map((g, i) => this.buildGeyser({ ...g, i }));
     // the flash that lights up the ring a ball reaches

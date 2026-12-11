@@ -14,6 +14,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { stall, lantern, mask, mix, tint, gild } from './titan-deco.js';
 
 const FISH_Z = -2.5;                                   // the mouths' plane (they face you, +z)
 const MOUTH_R = 0.05, FACE_R = 0.3;                    // the opening, the fish's face
@@ -111,7 +112,28 @@ export default class SquirtRace extends Booth {
     this.fill = 0; this.hits = []; this.hitN = 0; this.lastFx = 0;
     this.onStep(dt => this._step(dt));
     this._show();
+    this.dress();
   }
+
+  // round six: palazzi and a campanile behind, the column-and-arch gate, velvet swags on the counter; the splash board
+  // painted as a lagoon in a gilt frame with a mask on its pediment and Saturn in its sky; a gilt crown on the column
+  dress() {
+    const k = this.kit, p = this.pal, bz = -2.928, COLX = this.col.x, COLZ = this.col.z;
+    stall(this, { gateZ: -1.3, gateH: 1.95, seed: 41, tower: -1 });
+    for (const [w, h, x, y] of [[1.48, 0.05, 0, 1.92], [1.48, 0.05, 0, 0.78], [0.05, 1.18, -0.72, 1.35], [0.05, 1.18, 0.72, 1.35]]) k.box(w, h, 0.03, [x, y, bz], p.gold, { ground: false });
+    for (let i = 0; i < 4; i++) k.box(1.38, 0.035, 0.006, [0, 0.9 + i * 0.07, bz + 0.004], i % 2 ? mix(p.teal, p.blue, 0.4) : mix(p.teal, p.white, 0.3), { ground: false });
+    k.sphere(0.1, [-0.45, 1.68, bz + 0.004], p.cream, { seg: 14, scale: [1, 1, 0.1], ground: false });
+    k.torus(0.17, 0.01, [-0.45, 1.68, bz + 0.01], p.gold, { scale: [1, 0.3, 1], seg: 24, tseg: 3, ground: false });
+    k.box(0.5, 0.08, 0.04, [0, 1.98, bz], p.cream, { ground: false });
+    k.cone(0.3, 0.16, [0, 2.1, bz], p.trim, { seg: 3, rot: [0, 0, 0], scale: [1.4, 1, 0.12], ground: false });
+    mask(k, p, [0, 2.06, bz + 0.05], 0.8, p.white, { plume: true });
+    for (const s of [-1, 1]) k.sphere(0.04, [s * 0.74, 1.96, bz], p.gold, { seg: 8, ground: false });
+    // the column's gilt crown and a velvet ribbon round its foot
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(0.012, 0.05, [COLX + Math.cos(a) * 0.12, this.col.y0 + this.col.h + 0.03, COLZ + Math.sin(a) * 0.12], p.gold, { seg: 4, ground: false }); }
+    k.torus(this.col.r + 0.035, 0.012, [COLX, this.col.y0 - 0.01, COLZ], p.cloth1, { rot: [Math.PI / 2, 0, 0], seg: 20, tseg: 4, ground: false });
+    for (const s of [-1, 1]) lantern(k, p, [s * 1.05, 0.1, -2.75], 1.5);
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.5); }
 
   // One lantern-fish, built round its mouth (local origin), scaled by F.s (the mouth keeps its size).
   _fish(F, i) {
@@ -169,6 +191,17 @@ export default class SquirtRace extends Booth {
       { geom: new THREE.CylinderGeometry(0.008, 0.008, 0.022, 8), color: p.red, pos: [0, 0.125, -0.02] },
       { geom: new THREE.BoxGeometry(0.01, 0.03, 0.012), color: p.red, pos: [0, -0.01, -0.035], rot: [0.3, 0, 0] },
       { geom: new THREE.TorusGeometry(0.022, 0.004, 4, 12, Math.PI), color: p.blue, pos: [0, -0.012, -0.03], rot: [0, Math.PI / 2, Math.PI] },
+      // round six: a Murano-blue pistol with brass fittings: bands on the barrel, a gilt muzzle, a glass window in the
+      // tank, a pressure gauge at the back, velvet grip panels, a gilt guard
+      ...[-0.07, -0.1].map(z => ({ geom: new THREE.BoxGeometry(0.048, 0.054, 0.01), color: p.gold, pos: [0, 0.03, z] })),
+      { geom: new THREE.CylinderGeometry(0.018, 0.013, 0.014, 10), color: p.gold, pos: [0, 0.045, -0.165], rot: [Math.PI / 2, 0, 0] },
+      ...[-1, 1].map(sd => ({ geom: new THREE.BoxGeometry(0.004, 0.026, 0.04), color: p.teal, pos: [sd * 0.035, 0.085, -0.02], glow: true })),
+      ...[-1, 1].map(sd => ({ geom: new THREE.TorusGeometry(0.032, 0.003, 4, 14), color: p.gold, pos: [sd * 0.034, 0.085, -0.02], rot: [0, Math.PI / 2, 0] })),
+      { geom: new THREE.CylinderGeometry(0.016, 0.016, 0.006, 12), color: p.cream, pos: [0, 0.035, 0.033], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.BoxGeometry(0.002, 0.012, 0.002), color: p.dark, pos: [0.003, 0.039, 0.037], rot: [0, 0, -0.6] },
+      { geom: new THREE.TorusGeometry(0.017, 0.002, 4, 12), color: p.gold, pos: [0, 0.035, 0.034] },
+      ...[-1, 1].map(sd => ({ geom: new THREE.BoxGeometry(0.004, 0.07, 0.03), color: p.cloth1, pos: [sd * 0.018, -0.04, 0.014], rot: [-0.25, 0, 0] })),
+      { geom: new THREE.TorusGeometry(0.023, 0.003, 4, 12, Math.PI), color: p.gold, pos: [0.006, -0.012, -0.03], rot: [0, Math.PI / 2, Math.PI] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.4, 1.2, 0.5], [
       { type: 'box', hx: 0.022, hy: 0.05, hz: 0.022, pos: new V3(0, -0.035, 0.012) },

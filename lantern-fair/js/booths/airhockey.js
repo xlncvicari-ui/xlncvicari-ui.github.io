@@ -16,6 +16,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as D from './mars-deco.js';
 
 const STAND = 0.4;
 const TY = 0.86;                                   // table surface height
@@ -98,6 +99,7 @@ export default class HoverHockey extends Booth {
     this.lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 10);
     for (let i = 0; i < 10; i++) { const side = i < 5 ? -1 : 1, j = i % 5; this.lamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(side * (0.14 + j * 0.075), 1.5, rz - 0.08)); }
     this.lamps.frustumCulled = false; this.root.add(this.lamps);
+    this._decor(rz);
 
     // ---- moving parts (drawn by us): puck, two strikers, the robot's arm
     const mat = this.game.material(0, 'vertex');
@@ -105,19 +107,46 @@ export default class HoverHockey extends Booth {
       { geom: new THREE.CylinderGeometry(PR, PR, 0.012, 24), color: p.red },
       { geom: new THREE.TorusGeometry(PR * 0.6, 0.003, 4, 20), color: p.cream, pos: [0, 0.006, 0], rot: [Math.PI / 2, 0, 0] },
     ]), mat);
-    const striker = col => merged([
+    const striker = (col, gl) => merged([
       { geom: new THREE.CylinderGeometry(SR, SR, 0.02, 24), color: col },
+      { geom: new THREE.TorusGeometry(SR - 0.002, 0.004, 5, 24), color: p.white, pos: [0, 0.01, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(SR * 0.62, 0.003, 4, 20), color: gl, glow: true, pos: [0, 0.0105, 0], rot: [Math.PI / 2, 0, 0] },
+      ...[0, 1, 2, 3, 4, 5].map(i => ({ geom: new THREE.BoxGeometry(0.004, 0.003, SR * 0.4), color: p.dark, pos: [Math.sin(i * Math.PI / 3) * SR * 0.8, 0.0105, Math.cos(i * Math.PI / 3) * SR * 0.8], rot: [0, i * Math.PI / 3, 0] })),
       { geom: new THREE.CylinderGeometry(0.018, 0.022, 0.05, 14), color: col, pos: [0, 0.035, 0] },
+      ...[0.022, 0.04].map(y => ({ geom: new THREE.CylinderGeometry(0.0205, 0.0215, 0.005, 14), color: p.white, pos: [0, y, 0] })),
       { geom: new THREE.SphereGeometry(0.026, 14, 10), color: p.cream, pos: [0, 0.065, 0] },
+      { geom: new THREE.CylinderGeometry(0.008, 0.008, 0.004, 10), color: gl, glow: true, pos: [0, 0.09, 0] },
     ]);
-    this.youM = new THREE.Mesh(striker(p.gold), mat);
-    this.botM = new THREE.Mesh(striker(p.metal), mat);
+    this.youM = new THREE.Mesh(striker(p.gold, p.accent), mat);
+    this.botM = new THREE.Mesh(striker(p.metal, p.red), mat);
     this.armM = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 1, 10).translate(0, 0.5, 0), this.game.material(p.metal, 'metal'));
     this.shoulder = new V3(0, 1.0, rz + 0.12);
     this.root.add(this.puckM, this.youM, this.botM, this.armM);
     this.grip = [null, null]; this.t0 = -1; this.ended = false; this.gf = 0; this.ga = 0; this.lastHit = 0;   // idle before the first turn
     this.onStep(dt => this._step(dt));
     this._reset();
+  }
+
+  // ---- round six: the Crystal Dome alcove round the table (all visual, no colliders): a Deco floor, chevrons and gold
+  // and teal fluting on the cabinet, lit corner caps, a gate with a sunburst behind the robot, a chrome dome rib over it,
+  // stepped towers with teal glass and the red canyon closing the view
+  _decor(rz) {
+    const k = this.kit, p = this.pal, W = 2 * HW, Dp = ZN - ZF;
+    D.floorPlate(k, p, { w: 2.1, d: 3.0, z: -0.75 });
+    D.chevrons(k, p, { w: W + 0.1, y: 0.74, z: ZN + 0.108, n: 4 });
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) k.box(0.012, TY - 0.32, 0.05, [s * (HW + 0.081), (TY - 0.12) / 2, ZF + 0.12 + i * (Dp - 0.04) / 3], i % 2 ? p.gold : p.teal, { ground: false });
+      for (const z of [ZN + 0.08, ZF - 0.08]) { k.box(0.06, 0.03, 0.06, [s * (HW + 0.06), TY - 0.005, z], p.gold, { ground: false }); k.sphere(0.012, [s * (HW + 0.06), TY + 0.025, z], p.bulb2, { glow: true, seg: 6 }); }
+      k.box(0.08, 0.05, 0.08, [s * (W / 2 + 0.05), 0.105, ZN + 0.06], p.gold, {});
+      D.sconce(k, p, [s * 1.05, 1.35, rz - 0.37]);
+    }
+    D.gate(k, p, { hx: 1.05, z: rz - 0.45, h: 2.25, r: 0.5 });
+    k.torus(1.05, 0.016, [0, 1.4, rz - 0.52], p.metal, { arc: Math.PI, seg: 32, tseg: 4, ground: false });
+    k.torus(0.98, 0.007, [0, 1.4, rz - 0.5], p.gold, { arc: Math.PI, seg: 32, tseg: 4, ground: false });
+    for (const [x, z, h, sd] of [[-1.5, rz - 0.95, 1.9, 2], [1.5, rz - 1.05, 1.6, 3], [-0.75, rz - 1.25, 1.25, 4], [0.85, rz - 1.3, 1.4, 5]]) D.stepTower(k, p, [x, z], h, 0.34, sd);
+    D.canyonWall(k, p, { x0: -1.8, x1: 1.8, z: rz - 1.5, h: 2.5, seed: 2 });
+    D.dunes(k, p, [[-1.2, rz - 0.85, 0.45], [1.25, rz - 0.6, 0.4], [0.15, rz - 1.15, 0.5]]);
+    for (let i = 0; i < 6; i++) k.box(0.05, 0.04, 0.02, [-0.15 + i * 0.06, 0.08, rz + 0.2], i % 2 ? p.teal : p.glass, { glow: i % 2 === 0, ground: false });
   }
 
   // the invisible handle: your striker's knob (taking it starts the turn)

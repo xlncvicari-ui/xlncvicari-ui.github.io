@@ -14,6 +14,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth, botNoise } from './base.js';
+import { gate, palazzo, lantern, bricole, tint, terracotta, stone, C } from './titandeco.js';
 import { velForSpeed } from '../core/throw.js';
 
 const STAND = 0.5;
@@ -74,10 +75,79 @@ export default class BrassRing extends Booth {
       { geom: new THREE.CylinderGeometry(0.012, 0.012, 2.0 - L.ringY - RING_R - 0.05, 6), color: p.metal, pos: [ARM_R, (2.0 + L.ringY + RING_R + 0.05) / 2, 0] },
       { geom: new THREE.BoxGeometry(0.06, 0.04, 0.04), color: p.trim, pos: [ARM_R, L.ringY + RING_R + 0.04, 0] },
       { geom: new THREE.SphereGeometry(0.05, 10, 8), color: p.cloth1, pos: [ARM_R, 2.0, 0] },
+      // round six: a gilded arm. Twisted bands along the boom, a scroll bracket under it, a lamp half way, a crown
+      // finial at the tip and a brass claw holding the ring.
+      ...Array.from({ length: 11 }, (_, i) => ({ geom: new THREE.TorusGeometry(0.036, 0.006, 4, 10), color: i % 2 ? p.trim : p.gold, pos: [0.25 + i * 0.21, 2.0, 0], rot: [0, Math.PI / 2, 0.5] })),
+      { geom: new THREE.TorusGeometry(0.35, 0.012, 4, 16, Math.PI / 2), color: p.gold, pos: [0.12, 1.62, 0], rot: [0, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.03, 8, 6), color: p.gold, pos: [0.47, 1.62, 0] },
+      { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.12, 4), color: p.gold, pos: [ARM_R * 0.55, 1.91, 0] },
+      { geom: new THREE.ConeGeometry(0.04, 0.05, 8), color: p.gold, pos: [ARM_R * 0.55, 1.83, 0] },
+      { geom: new THREE.SphereGeometry(0.035, 10, 8), color: p.bulb, glow: true, pos: [ARM_R * 0.55, 1.78, 0], scale: [1, 1.3, 1] },
+      { geom: new THREE.ConeGeometry(0.018, 0.035, 8), color: p.gold, pos: [ARM_R * 0.55, 1.72, 0], rot: [Math.PI, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.055, 0.045, 0.04, 10), color: p.gold, pos: [ARM_R, 2.07, 0] },
+      ...[0, 1, 2, 3, 4].map(i => ({ geom: new THREE.ConeGeometry(0.014, 0.05, 6), color: p.gold, pos: [ARM_R + Math.cos(i * 1.257) * 0.045, 2.11, Math.sin(i * 1.257) * 0.045] })),
+      { geom: new THREE.SphereGeometry(0.018, 8, 6), color: p.red, pos: [ARM_R, 2.12, 0] },
+      ...[-1, 1].map(s => ({ geom: new THREE.TorusGeometry(0.03, 0.005, 4, 10, Math.PI), color: p.gold, pos: [ARM_R, L.ringY + RING_R + 0.02, s * 0.015], rot: [0, 0, Math.PI] })),
     ]), this.game.material(0, 'vertex'));
     this.arm.position.set(PIVOT.x, 0, PIVOT.z);
     this.root.add(this.arm);
     this.onStep(dt => this.step(dt));
+    this.decor();
+  }
+
+  // ---- round six: the carousel and the Bocca di Leone. A carousel crown with a scalloped valance and mirrors, two
+  // carved horses on the platform, a sculpted lion (mane, brows, cheeks, ears) in a moulded frame with a plaque, a gate
+  // round it, a palazzo of the Arsenale behind and mooring poles at the sides.
+  decor() {
+    const k = this.kit, p = this.pal, L = this.L, st = stone(p), tc = terracotta(p);
+    const X = PIVOT.x, Z = PIVOT.z;
+    // the carousel: gilt bands on the post, a scalloped valance with mirrors, a crown and pennant
+    for (const y of [0.4, 1.0, 1.6]) k.torus(0.1, 0.014, [X, y, Z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 4 });
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2;
+      k.cyl(0.1, 0.1, 0.012, [X + Math.cos(a) * 0.5, 2.19, Z + Math.sin(a) * 0.5], i % 2 ? p.cloth1 : p.cloth2, { rot: [Math.PI / 2, -a + Math.PI / 2, 0], seg: 10, ground: false });
+      if (i % 2 === 0) k.box(0.05, 0.07, 0.008, [X + Math.cos(a) * 0.505, 2.3, Z + Math.sin(a) * 0.505], C(p.glass).multiplyScalar(1.05), { rot: [0, -a + Math.PI / 2, 0], ground: false });
+    }
+    k.torus(0.5, 0.015, [X, 2.36, Z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 24, tseg: 4, ground: false });
+    k.torus(0.55, 0.02, [X, 0.12, Z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 28, tseg: 4 });
+    k.sphere(0.06, [X, 2.78, Z], p.gold, { seg: 10, ground: false });
+    k.cyl(0.006, 0.006, 0.3, [X, 2.95, Z], p.gold, { seg: 4, ground: false });
+    k.box(0.16, 0.08, 0.004, [X + 0.08, 3.04, Z], p.cloth1, { ground: false });
+    // two carved carousel horses on brass poles (they stand on the platform, well under the arm)
+    for (const [a, c] of [[2.2, p.white], [4.0, p.cream]]) {
+      const hx = X + Math.cos(a) * 0.36, hz = Z + Math.sin(a) * 0.36, yaw = -a;
+      k.cyl(0.008, 0.008, 1.5, [hx, 0.87, hz], p.gold, { seg: 6 });
+      k.box(0.07, 0.11, 0.24, [hx, 0.78, hz], c, { rot: [0, yaw, 0] });
+      const fx = Math.cos(a + Math.PI / 2), fz = Math.sin(a + Math.PI / 2);
+      k.box(0.05, 0.14, 0.06, [hx + fx * 0.12, 0.88, hz + fz * 0.12], c, { rot: [0.5, yaw, 0] });
+      k.box(0.045, 0.05, 0.1, [hx + fx * 0.15, 0.96, hz + fz * 0.15], c, { rot: [0, yaw, 0] });
+      k.box(0.075, 0.03, 0.12, [hx, 0.85, hz], p.cloth1, { rot: [0, yaw, 0] });
+      for (const s of [-1, 1]) for (const e of [-1, 1]) k.box(0.02, 0.16, 0.02, [hx + fx * e * 0.08 + Math.cos(a) * s * 0.025, 0.66, hz + fz * e * 0.08 + Math.sin(a) * s * 0.025], c, { rot: [e * 0.4, yaw, 0] });
+      k.box(0.02, 0.1, 0.03, [hx + fx * 0.11, 0.97, hz + fz * 0.11], p.gold, { rot: [0.3, yaw, 0] });
+    }
+    // the lion, sculpted: a mane of carved locks round the wreath, brows, cheeks, ears, a moulded frame, a plaque
+    const Lz = L.lion.z, Ly = L.lion.y, my = Ly - MOUTH_Y, mr = L.lion.mouth;
+    for (let i = 0; i < 18; i++) {
+      const a = i / 18 * Math.PI * 2, r = 0.36 + (i % 2) * 0.03;
+      k.cone(0.05, 0.12, [Math.cos(a) * r, Ly - 0.03 + Math.sin(a) * r, Lz + 0.03], tint(st, i, 0.12), { rot: [0, 0, a - Math.PI / 2], seg: 6, ground: false });
+    }
+    for (const s of [-1, 1]) {
+      k.box(0.12, 0.025, 0.03, [s * 0.11, Ly + 0.18, Lz + 0.03], C(st).multiplyScalar(0.85), { rot: [0, 0, s * 0.25], ground: false });
+      k.sphere(0.07, [s * (mr + 0.06), my + 0.07, Lz + 0.02], tint(st, s + 3, 0.08), { seg: 10, scale: [1, 0.8, 0.5], ground: false });
+      k.sphere(0.05, [s * 0.27, Ly + 0.3, Lz + 0.02], tint(st, s + 6, 0.08), { seg: 8, scale: [1, 1, 0.5], ground: false });
+      k.box(0.06, 1.2, 0.05, [s * 0.53, Ly, Lz + 0.0], st, {});
+      k.box(0.015, 1.16, 0.02, [s * 0.5, Ly, Lz + 0.02], p.gold, { ground: false });
+    }
+    for (const s of [-1, 1]) k.box(1.12, 0.06, 0.06, [0, Ly + s * 0.58, Lz + 0.0], st, {});
+    k.box(1.0, 0.012, 0.02, [0, Ly + 0.545, Lz + 0.02], p.gold, { ground: false });
+    for (let i = 0; i < 5; i++) k.cone(0.008, 0.025, [-0.06 + i * 0.03, my + mr + 0.005, Lz + 0.025], p.white, { rot: [Math.PI, 0, 0], seg: 5, ground: false });
+    k.box(0.5, 0.1, 0.02, [0, Ly - 0.45, Lz + 0.01], C(p.dark).lerp(C(p.trim), 0.4), { ground: false });
+    for (let i = 0; i < 6; i++) k.box(0.05, 0.035, 0.005, [-0.18 + i * 0.072, Ly - 0.45, Lz + 0.022], p.gold, { ground: false });
+    // a gate round the lion, a palazzo behind it, mooring poles at the sides
+    gate(k, p, { w: 1.8, z: Lz + 0.05, h: 2.05, r: 0.06, half: 0.8, mask: false, sag: 0.1 });
+    palazzo(k, p, { w: 3.4, z: Lz - 1.05, h: 2.6, arches: 4, windows: 5, seed: 23, campanile: 'left' });
+    bricole(k, p, [[1.55, -1.4], [1.62, -2.3], [1.52, -3.2]], 1.9);
+    for (const [x, z] of [[1.55, -1.4], [1.52, -3.2]]) lantern(k, p, [x - 0.1, 1.85, z], 0.9);
   }
 
   makeItem(i) {
@@ -162,7 +232,7 @@ export default class BrassRing extends Booth {
       it.hand?.pulse(it.brass ? 1 : 0.6, it.brass ? 140 : 60);
       this.log.push({ ev: 'catch', ring: it.index, brass: it.brass, t: this.turnTime });
       if (it.brass) { this.brassCaught = true; this.makeAce(at); this.clear(); this.game.fx?.burst?.('confetti', at, this.pal.gold); this.game.audio?.play('bell', { pos: at }); }
-      else this.award(PTS.catch, 'caught!', at);
+      else { this.award(PTS.catch, 'caught!', at); this.game.fx?.burst?.('sparkle', at, this.pal.bulb2); }
     }
   }
   // rings that come to rest on your side go back to the tray, where you can still pick them up and toss them
@@ -180,7 +250,7 @@ export default class BrassRing extends Booth {
       const X = a.clone().lerp(l, (a.z - mz) / (a.z - l.z)), r = Math.hypot(X.x, X.y - my);
       it.scoredToss = true;
       const at = this.kit.toWorld([0, L.y + 0.45, mz + 0.1]);
-      if (r < L.mouth - 0.03) { this.inMouth++; this.award(PTS.mouth, 'in the mouth!', at); this.game.audio?.play('bell', { pos: at, strength: 0.4 }); }
+      if (r < L.mouth - 0.03) { this.inMouth++; this.award(PTS.mouth, 'in the mouth!', at); this.game.audio?.play('bell', { pos: at, strength: 0.4 }); this.game.fx?.burst?.('pop', this.kit.toWorld([0, my, mz + 0.05]), this.pal.gold); }
       else if (r < 0.36) this.award(PTS.wreath, 'on the wreath', at);
     }
   }

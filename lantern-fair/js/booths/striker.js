@@ -91,6 +91,71 @@ export default class HighStriker extends Booth {
     this.towers = this.L.towers.map(t => this._tower(t));
     this.prevHead = null;
     this.onStep(dt => this._step(dt));
+    this.buildMidway(ax);
+  }
+
+  // ---- round six (looks only, no colliders): a striped strongman tent behind the tower with pennant ropes from the
+  // arch, crates and a prop barbell, a carved crown marquee over the sign, rope-wrapped and brass-banded arch posts,
+  // a planked stage rim with brass studs
+  buildMidway(ax) {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    // the tent: a ring of striped wall panels, a peaked roof of striped gores, a scalloped valance, a flag on top
+    const tz = -4.0, R = 1.7, wh = 1.5, n = 16, RR = R + 0.2, rh = 1.3;
+    for (let i = 0; i < n; i++) {
+      const t0 = Math.PI * 2 * i / n, dt = Math.PI * 2 / n, c = i % 2 ? p.cloth1 : p.cloth2;
+      k.add(new THREE.CylinderGeometry(R, R, wh, 3, 1, true, t0, dt), [0, wh / 2, tz], c, {});
+      k.add(new THREE.ConeGeometry(RR, rh, 3, 1, true, t0, dt), [0, wh + rh / 2, tz], c, { ground: false });
+      const a = t0 + dt / 2, w = 2 * RR * Math.sin(dt / 2);
+      k.cyl(w * 0.28, w * 0.28, 0.02, [Math.sin(a) * (RR + 0.01), wh + 0.02, tz + Math.cos(a) * (RR + 0.01)], i % 2 ? p.cloth2 : p.cloth1, { rot: [Math.PI / 2, a, 0], seg: 10, ground: false });
+    }
+    k.cyl(0.02, 0.02, 0.6, [0, wh + rh + 0.25, tz], p.trim, { seg: 6 });
+    k.sphere(0.05, [0, wh + rh + 0.57, tz], p.gold, { seg: 8 });
+    k.cone(0.16, 0.36, [0.18, wh + rh + 0.42, tz], p.red, { seg: 3, rot: [0, 0, -Math.PI / 2], scale: [1, 1, 0.12] });
+    // the tent's open door with a glowing inside, and a brass-framed poster either side
+    k.box(0.8, 1.2, 0.02, [0, 0.6, tz + R + 0.02], C(p.bulb).multiplyScalar(0.85), { glow: true });
+    for (const s of [-1, 1]) { k.box(0.32, 1.3, 0.03, [s * 0.52, 0.65, tz + R + 0.04], p.cloth1, { rot: [0, s * 0.25, 0] }); k.cyl(0.03, 0.03, 1.5, [s * 0.42, 0.75, tz + R + 0.06], p.gold, { seg: 6 }); }
+    for (const s of [-1, 1]) {
+      const x = s * 1.3, z = tz + R * 0.8;
+      k.box(0.5, 0.7, 0.04, [x, 0.75, z], p.trim, { rot: [0, s * -0.6, 0] });
+      k.box(0.42, 0.6, 0.045, [x, 0.75, z], p.cream, { rot: [0, s * -0.6, 0] });
+      k.sphere(0.08, [x, 0.85, z + 0.03], p.gold, { seg: 10, scale: [1, 1, 0.3] });
+      k.box(0.25, 0.04, 0.05, [x, 0.6, z + 0.02], p.red, { rot: [0, s * -0.6, 0] });
+    }
+    // pennant ropes from the arch tops down to the tent
+    for (const s of [-1, 1]) {
+      const a = new V3(s * ax, 4.6, TOWER_Z), b = new V3(s * 0.35, wh + rh * 0.7, tz + 0.5), m = 9;
+      for (let i = 0; i < m; i++) {
+        const t = (i + 0.5) / m, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 0.25, z = a.z + (b.z - a.z) * t;
+        k.cone(0.05, 0.12, [x, y - 0.07, z], [p.red, p.yellow, p.blue, p.cloth2][i % 4], { rot: [Math.PI, 0, 0], seg: 3, ground: false });
+      }
+      const d = b.clone().sub(a);
+      k.cyl(0.004, 0.004, d.length(), [(a.x + b.x) / 2, (a.y + b.y) / 2 - 0.12, (a.z + b.z) / 2], p.cream, { seg: 3, rot: new Q().setFromUnitVectors(new V3(0, 1, 0), d.clone().normalize()) });
+    }
+    // crates, a prop barbell and a coil of rope by the tent
+    for (const [x, y, z, r, c] of [[-1.55, 0, -2.0, 0.2, p.wood], [-1.3, 0, -1.75, -0.3, p.deck], [-1.45, 0.32, -1.9, 0.5, p.wood], [1.5, 0, -2.1, -0.1, p.deck]]) {
+      k.box(0.32, 0.32, 0.32, [x, 0.16 + y, z], tint(c, x * 10 + y), { rot: [0, r, 0] });
+      k.box(0.34, 0.04, 0.34, [x, 0.27 + y, z], C(c).multiplyScalar(0.75), { rot: [0, r, 0] });
+    }
+    k.cyl(0.015, 0.015, 0.9, [1.3, 0.14, -1.7], p.metal, { rot: [0, 0.3, Math.PI / 2], seg: 8 });
+    for (const s of [-1, 1]) k.sphere(0.13, [1.3 + s * 0.43 * Math.cos(0.3), 0.14, -1.7 - s * 0.43 * Math.sin(0.3)], p.dark, { seg: 12 });
+    k.torus(0.13, 0.03, [1.65, 0.13, -1.6], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 16, tseg: 5 });
+    k.torus(0.1, 0.03, [1.65, 0.19, -1.6], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 5 });
+    // a crown marquee over the sign: a gilded scalloped crest, bulbs round its rim, a star on top
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (i + 0.5) / 9; k.cyl(0.09, 0.09, 0.03, [Math.cos(a) * 0.62, 4.75 + Math.sin(a) * 0.32, TOWER_Z + 0.01], i % 2 ? p.gold : p.cloth1, { rot: [Math.PI / 2, 0, 0], seg: 12, ground: false }); }
+    k.box(1.6, 0.05, 0.08, [0, 4.77, TOWER_Z + 0.02], p.gold);
+    for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; k.sphere(0.02, [Math.cos(a) * 0.72, 4.77 + Math.sin(a) * 0.4, TOWER_Z + 0.05], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    k.cone(0.07, 0.14, [0, 5.25, TOWER_Z + 0.02], p.gold, { seg: 5 });
+    k.sphere(0.04, [0, 5.17, TOWER_Z + 0.04], p.bulb2, { glow: true, seg: 8 });
+    // the arch posts: brass bands, rope wraps, carved scroll brackets under the beam
+    for (const s of [-1, 1]) {
+      for (const y of [0.25, 1.6, 3.0]) k.cyl(0.07, 0.07, 0.04, [s * ax, y, TOWER_Z], p.gold, { seg: 10 });
+      for (let j = 0; j < 8; j++) k.torus(0.058, 0.008, [s * ax, 2.2 + j * 0.022, TOWER_Z], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 10, tseg: 3 });
+      k.torus(0.12, 0.022, [s * (ax - 0.13), 4.06, TOWER_Z], p.trim, { arc: Math.PI * 0.75, rot: [0, 0, s > 0 ? Math.PI * 0.75 : -Math.PI * 0.5], seg: 12, tseg: 4 });
+      k.cyl(0.11, 0.13, 0.12, [s * ax, 0.06, TOWER_Z], p.trim, { seg: 10 });
+    }
+    // the stage rim: planks round its edge, brass studs
+    for (let i = 0; i < 28; i++) { const a = Math.PI * 2 * i / 28; k.sphere(0.012, [Math.cos(a) * 1.47, 0.062, -0.55 + Math.sin(a) * 1.47], p.gold, { seg: 4, ground: false }); }
+    k.torus(1.475, 0.015, [0, 0.06, -0.55], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 4 });
   }
 
   // One tower: a post, a painted scale board with tier bands and labels, rails, a bell and a lantern, and its lever.
@@ -201,6 +266,14 @@ export default class HighStriker extends Booth {
       { geom: new THREE.CylinderGeometry(HEAD_R, HEAD_R, HEAD_L, 20), color: p.wood, pos: [0, 0, -HEAD_D] },
       { geom: new THREE.CylinderGeometry(HEAD_R * 1.04, HEAD_R * 1.04, 0.03, 20), color: p.red, pos: [0, HEAD_L / 2 - 0.015, -HEAD_D] },
       { geom: new THREE.CylinderGeometry(HEAD_R * 1.04, HEAD_R * 1.04, 0.03, 20), color: p.red, pos: [0, -HEAD_L / 2 + 0.015, -HEAD_D] },
+      // round six: brass hoops on the head, leather faces with a brass boss, a wedge where the handle goes through,
+      // a rope-wrapped throat and a brass collar
+      ...[-1, 1].map(s => ({ geom: new THREE.TorusGeometry(HEAD_R * 1.03, 0.004, 4, 22), color: p.gold, pos: [0, s * (HEAD_L / 2 - 0.036), -HEAD_D], rot: [Math.PI / 2, 0, 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.CylinderGeometry(HEAD_R * 0.86, HEAD_R * 0.86, 0.006, 20), color: p.cream, pos: [0, s * (HEAD_L / 2 + 0.002), -HEAD_D] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.CylinderGeometry(0.014, 0.014, 0.006, 10), color: p.gold, pos: [0, s * (HEAD_L / 2 + 0.005), -HEAD_D] })),
+      { geom: new THREE.BoxGeometry(0.008, 0.04, 0.012), color: p.dark, pos: [0, 0, -HEAD_D - HEAD_R - 0.001] },
+      ...[0, 1, 2, 3, 4].map(j => ({ geom: new THREE.TorusGeometry(0.0175, 0.003, 3, 10), color: p.cream, pos: [0, 0, -HEAD_D + HEAD_R + 0.02 + j * 0.008] })),
+      { geom: new THREE.CylinderGeometry(0.024, 0.024, 0.012, 12), color: p.gold, pos: [0, 0, -0.055], rot: [Math.PI / 2, 0, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.4, 1.2, STAND - 0.1], [
       { type: 'capsule', r: 0.02, hh: hl / 2, pos: new V3(0, 0, 0.07 - hl / 2), quat: rx(Math.PI / 2) },

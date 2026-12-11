@@ -18,6 +18,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as TD from './titan-canal-deco.js';
 
 const STAND = 0.3;
 const HX = 0.17, CATCH_Z = STAND - 0.66, FINISH_Z = STAND - 0.2;   // handles: half spacing, front and back of the slide
@@ -86,6 +87,7 @@ export default class RegattaRow extends Booth {
       k.torus(0.1, 0.02, [-0.8 + i * 0.4, 1.16, z1 - 0.14], p.cream, { arc: Math.PI, seg: 10 });
     }
     k.box(2.3, 0.08, 0.3, [0, 1.44, z1 - 0.25], p.trim, {});
+    this._decor(z0, z1);
     // ---- the caller's drum, on your left, with its lantern
     const dx = -0.72, dz = STAND - 0.75;
     k.cyl(0.14, 0.12, 0.3, [dx, 0.62, dz], p.cloth1, { seg: 16 });
@@ -109,11 +111,19 @@ export default class RegattaRow extends Booth {
       const m = new THREE.Mesh(merged([
         { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.13, 10), color: p.cloth1, rot: [0, 0, Math.PI / 2] },
         { geom: new THREE.SphereGeometry(0.024, 8, 6), color: p.gold, pos: [s * 0.07, 0, 0] },
+        // round six: gilt ferrules and a leather wrap where your hand goes
+        { geom: new THREE.CylinderGeometry(0.023, 0.023, 0.008, 10), color: p.gold, pos: [-s * 0.062, 0, 0], rot: [0, 0, Math.PI / 2] },
+        { geom: new THREE.CylinderGeometry(0.0215, 0.0215, 0.006, 10), color: p.wood, pos: [-0.02, 0, 0], rot: [0, 0, Math.PI / 2] },
+        { geom: new THREE.CylinderGeometry(0.0215, 0.0215, 0.006, 10), color: p.wood, pos: [0.02, 0, 0], rot: [0, 0, Math.PI / 2] },
       ]), vm);
       this.root.add(m);
       const oar = new THREE.Mesh(merged([
         { geom: new THREE.CylinderGeometry(0.012, 0.014, 1, 8), color: p.wood, pos: [0, 0.5, 0] },
         { geom: new THREE.BoxGeometry(0.06, 0.18, 0.012), color: p.gold, pos: [0, 0.95, 0] },
+        // round six: a leather collar at the oarlock, a velvet stripe and a rounded tip on the blade
+        { geom: new THREE.CylinderGeometry(0.018, 0.018, 0.06, 8), color: p.cream, pos: [0, 0.42, 0] },
+        { geom: new THREE.BoxGeometry(0.062, 0.03, 0.014), color: p.cloth1, pos: [0, 0.92, 0] },
+        { geom: new THREE.CylinderGeometry(0.03, 0.03, 0.012, 12), color: p.gold, pos: [0, 1.04, 0], rot: [Math.PI / 2, 0, 0] },
       ]), vm);
       this.root.add(oar);
       return { s, m, oar, z: CATCH_Z, hand: null };
@@ -123,6 +133,13 @@ export default class RegattaRow extends Booth {
       const parts = [
         { geom: new THREE.SphereGeometry(1, 14, 8), color: p.dark, scale: [0.032, 0.02, 0.2] },
         { geom: new THREE.BoxGeometry(0.03, 0.006, 0.3), color: col, pos: [0, 0.014, 0] },
+        // round six: a gilt prow, the cox at the stern in a velvet cap, a pennant on a little staff at the bow
+        { geom: new THREE.ConeGeometry(0.008, 0.04, 6), color: p.gold, pos: [0, 0.02, -0.2], rot: [-Math.PI / 2, 0, 0] },
+        { geom: new THREE.CylinderGeometry(0.008, 0.009, 0.028, 6), color: p.cloth1, pos: [0, 0.03, 0.16] },
+        { geom: new THREE.SphereGeometry(0.008, 6, 5), color: p.cream, pos: [0, 0.05, 0.16] },
+        { geom: new THREE.CylinderGeometry(0.0085, 0.0085, 0.005, 8), color: p.cloth1, pos: [0, 0.057, 0.16] },
+        { geom: new THREE.CylinderGeometry(0.0015, 0.0015, 0.06, 4), color: p.gold, pos: [0, 0.04, -0.17] },
+        { geom: new THREE.BoxGeometry(0.002, 0.016, 0.026), color: col, pos: [0, 0.062, -0.157] },
       ];
       for (let r = 0; r < 4; r++) {
         parts.push({ geom: new THREE.CylinderGeometry(0.007, 0.008, 0.03, 6), color: p.white, pos: [0, 0.03, -0.1 + r * 0.065] });
@@ -134,6 +151,42 @@ export default class RegattaRow extends Booth {
       this.root.add(m);
       return { m, x, z: 0 };
     });
+  }
+
+  // ---- round six: a Venetian regatta course. A pediment gate with a mask frames the lake from the landing stage; a
+  // gilt finish arch with Saturn stands past the gold buoys; palazzi and Saturn close the far end; lanterns on the
+  // mooring poles, Istrian coping on the lake walls, lantern glints between the lanes, a dressed drum. Static, no colliders.
+  _decor(z0, z1) {
+    const k = this.kit, p = this.pal, T = TD.tones(p);
+    TD.gate(k, p, { w: 2.1, z: -0.78, h: 2.25, style: 'pediment', crest: 'mask', r: 0.065, seed: 21 });
+    TD.gate(k, p, { w: 1.9, z: START_Z - D - 0.28, h: 1.95, style: 'arch', crest: 'saturn', r: 0.055, seed: 22, lanterns: false });
+    TD.palazzi(k, p, { x0: -1.75, x1: 1.75, z: z1 - 0.37, h: [1.9, 2.9], seed: 23, lit: 0.45 });
+    TD.saturnSky(k, p, [0.8, 3.7, z1 - 1.2], 0.42);
+    // Istrian coping and gilt trim along both lake walls and the near end
+    const L = z0 - z1, mz = (z0 + z1) / 2;
+    for (const s of [-1, 1]) {
+      k.box(0.06, 0.03, L, [s * 0.86, 0.415, mz], T.istria, { ground: false });
+      for (let i = 0; i < 9; i++) k.box(0.012, 0.32, 0.012, [s * 0.851, 0.2, z0 - 0.2 - i * L / 9], TD.tint(T.stone, i), {});
+    }
+    TD.giltTrim(k, p, -0.82, 0.82, 0.26, z0 + 0.004, { step: 0.27, h: 0.08 });
+    // the rig's front panel: velvet with gilt, the bench gets a cushion
+    TD.giltTrim(k, p, -0.58, 0.58, 0.38, CATCH_Z - 0.12 + 0.002, { step: 0.29, h: 0.1 });
+    // lanterns on the mooring poles
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const z = START_Z - 0.4 - i * 0.95; if (i % 2 === 0) TD.lantern(k, p, [s * 0.92, 1.2, z], 0.75); }
+    // lantern light glinting between the lanes
+    for (let i = 0; i < 10; i++) {
+      const x = [-0.62, -0.37, -0.13, 0.13, 0.37, 0.62][i % 6], z = z0 - 0.4 - ((i * 0.37) % 1) * (L - 0.7);
+      k.box(0.07 + (i % 3) * 0.03, 0.002, 0.01, [x, 0.411, z], TD.C(p.bulb).multiplyScalar(0.5), { glow: true, ground: false });
+    }
+    // the caller's drum: gilt rims, zigzag ropes and a Saturn badge on the front
+    const dx = -0.72, dz = STAND - 0.75;
+    k.torus(0.123, 0.01, [dx, 0.475, dz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18 });
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2, a2 = (i + 0.5) / 8 * Math.PI * 2;
+      const x0 = dx + Math.cos(a) * 0.137, zz0 = dz + Math.sin(a) * 0.137, x1 = dx + Math.cos(a2) * 0.127, zz1 = dz + Math.sin(a2) * 0.127;
+      k.box(0.004, 0.32, 0.004, [(x0 + x1) / 2, 0.625, (zz0 + zz1) / 2], p.cream, { rot: [0, -(a + a2) / 2, (i % 2 ? 0.3 : -0.3)], ground: false });
+    }
+    TD.saturn(k, p, [dx, 0.62, dz + 0.13], 0.06, { glow: false });
   }
 
   // the race's drum beats: [{ t (s after GO), rest }]

@@ -14,6 +14,7 @@ import { THREE, RAPIER, V3, Q } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { GROUP_HELD, GROUP_PROP } from '../core/phys.js';
 import { Booth, botNoise } from './base.js';
+import { boardwalkGate, seaside } from './boardwalk-look.js';
 
 const LY = 0.5;                                   // lane surface height (a raised tabletop alley)
 const LW = 0.54, HW = LW / 2;                     // lane width (half a real lane)
@@ -118,7 +119,31 @@ export default class PinAlley extends Booth {
       return t;
     });
     this.targets.push(...this.pins);
+    this.dress(hz, hy, PIT_Z);
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a long-pier diorama past the pit (boardwalk-look.js), a gold
+  // sunburst crest on the hood, bulbs along the kickbacks, brass feet on the alley legs and a ball rack by the foul line.
+  // Visual only: no colliders.
+  dress(hz, hy, PIT_Z) {
+    const k = this.kit, p = this.pal;
+    boardwalkGate(this, { gull: 1 });
+    seaside(this, { kind: 'pier', sun: 1, boats: 1 });
+    const cy = hy + 0.24;
+    for (let i = 0; i < 11; i++) { const a = Math.PI * (i + 0.5) / 11, len = i % 2 ? 0.12 : 0.18; k.box(0.025, len, 0.015, [Math.cos(a) * (0.07 + len / 2), cy + Math.sin(a) * (0.07 + len / 2), hz + 0.02], i % 2 ? p.cloth1 : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; k.sphere(0.012, [Math.cos(a) * 0.28, cy + Math.sin(a) * 0.28, hz + 0.025], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 5 }); }
+    const kz0 = this.headZ + 0.35;
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.sphere(0.014, [s * (OUT + 0.065), LY + 0.46, kz0 + (PIT_Z - kz0) * (i + 0.5) / 4], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 5 });
+    for (const z of [-0.3, -2.2, -4.1, -6.0]) for (const s of [-1, 1]) k.box(0.09, 0.04, 0.09, [s * (OUT + 0.02), 0.12, z], p.gold, {});
+    // a spare-ball rack beside the foul line (outside the lane), with two dummy balls
+    const rx = -(OUT + 0.22);
+    k.box(0.2, 0.04, 0.4, [rx, 0.62, -0.45], p.trim, {});
+    for (const t of [-1, 1]) k.box(0.02, 0.04, 0.4, [rx + t * 0.09, 0.66, -0.45], p.gold, {});
+    k.cyl(0.03, 0.04, 0.5, [rx, 0.35, -0.45], p.post, { seg: 8 });
+    k.sphere(BR, [rx, 0.64 + BR, -0.36], p.green, { seg: 14 });
+    k.sphere(BR, [rx, 0.64 + BR, -0.54], p.red, { seg: 14 });
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('confetti', pos, null, 0.4); }
 
   // white pins with two red neck stripes
   pinGeometry() {
@@ -128,6 +153,7 @@ export default class PinAlley extends Booth {
       { geom: lathe(PIN), color: p.white },
       { geom: new THREE.CylinderGeometry(0.0146, 0.0156, 0.006, 16, 1, true), color: p.red, pos: [0, 0.117, 0] },
       { geom: new THREE.CylinderGeometry(0.0118, 0.0122, 0.004, 16, 1, true), color: p.red, pos: [0, 0.131, 0] },
+      { geom: new THREE.SphereGeometry(0.004, 6, 4), color: p.gold, pos: [0, 0.124, 0.0153], scale: [1, 1, 0.4] },
     ]);
   }
 
@@ -139,6 +165,9 @@ export default class PinAlley extends Booth {
       { geom: new THREE.CircleGeometry(0.009, 10), color: p.dark, pos: [-0.012, 0.0, -BR + 0.0005], rot: [0, Math.PI, 0] },
       { geom: new THREE.CircleGeometry(0.009, 10), color: p.dark, pos: [0.012, 0.0, -BR + 0.0005], rot: [0, Math.PI, 0] },
       { geom: new THREE.CircleGeometry(0.01, 10), color: p.dark, pos: [0, -0.02, -BR + 0.004], rot: [0.4, Math.PI, 0] },
+      // round six: a marbled swirl and gold rings round the finger holes
+      ...[[0.3, 0.2, 0], [1.2, -0.5, 0.6], [2.4, 0.4, 1.4]].map(([a, b, c]) => ({ geom: new THREE.TorusGeometry(BR * 1.002, 0.0035, 3, 28, Math.PI * 0.8), color: i ? p.pink : p.teal, rot: [a, b, c] })),
+      ...[[-0.012, 0.0, -BR + 0.001, 0.0095], [0.012, 0.0, -BR + 0.001, 0.0095], [0, -0.02, -BR + 0.0045, 0.0105]].map(([x, y, z, r]) => ({ geom: new THREE.TorusGeometry(r, 0.0016, 3, 12), color: p.gold, pos: [x, y, z], rot: [y ? 0.4 : 0, 0, 0] })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'ball', r: BR, restitution: 0.05 }, { mat: 'ball', mass: BALL_MASS, ccd: true, linDamp: 0.02, angDamp: 0.02 });
     // a bowling ball doesn't bounce (Min rule) except off pins, which are lively (they use Max); and it skids on an oiled

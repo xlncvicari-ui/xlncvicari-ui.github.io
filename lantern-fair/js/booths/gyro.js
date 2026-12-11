@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as D from './mars-deco.js';
 
 const STAND = 0.4;
 const G = 3.71, LEFF = 0.45, DAMP = 4.0;           // Mars gravity, the rocket's pendulum length (m), gyro damping (1/s)
@@ -95,6 +96,7 @@ export default class RocketBalance extends Booth {
       this.root.add(glow);
       return { s, mat: m };
     });
+    this._decor();
     // ---- the rocket (drawn here, simulated by us) and the rings
     const parts = [
       { geom: new THREE.CylinderGeometry(0.034, 0.042, 0.26, 16), color: p.cream, pos: [0, 0.15, 0] },
@@ -105,6 +107,13 @@ export default class RocketBalance extends Booth {
       { geom: new THREE.CylinderGeometry(0.03, 0.022, 0.03, 12), color: p.metal, pos: [0, 0.012, 0] },
     ];
     for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3; parts.push({ geom: new THREE.BoxGeometry(0.006, 0.09, 0.05), color: p.teal, pos: [Math.sin(a) * 0.05, 0.06, Math.cos(a) * 0.05], rot: [0, a, 0] }); }
+    // round six: gold bands, a second porthole, chrome fin tips, chevrons up the body and a glowing nozzle
+    for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3; parts.push({ geom: new THREE.SphereGeometry(0.006, 6, 4), color: p.gold, pos: [Math.sin(a) * 0.072, 0.02, Math.cos(a) * 0.072] }); }
+    for (const y of [0.07, 0.27]) parts.push({ geom: new THREE.CylinderGeometry(0.04 - (y - 0.07) * 0.03, 0.041 - (y - 0.07) * 0.03, 0.008, 16), color: p.gold, pos: [0, y, 0] });
+    parts.push({ geom: new THREE.TorusGeometry(0.017, 0.003, 4, 14), color: p.gold, pos: [0, 0.23, 0.038] });
+    parts.push({ geom: new THREE.CylinderGeometry(0.01, 0.01, 0.006, 10), color: p.teal, pos: [0, 0.15, 0.04], rot: [Math.PI / 2, 0, 0] });
+    for (const s of [-1, 1]) parts.push({ geom: new THREE.BoxGeometry(0.03, 0.005, 0.004), color: p.red, pos: [s * 0.009, 0.11, 0.04], rot: [0, 0, s * 0.6] });
+    parts.push({ geom: new THREE.CylinderGeometry(0.016, 0.02, 0.006, 12), color: p.accent, glow: true, pos: [0, -0.005, 0] });
     this.rocket = new THREE.Mesh(merged(parts), this.game.material(0, 'vertex'));
     this.root.add(this.rocket);
     this.ringMat = new THREE.MeshBasicMaterial({ color: p.bulb }); this.gotMat = new THREE.MeshBasicMaterial({ color: p.gold });
@@ -116,6 +125,26 @@ export default class RocketBalance extends Booth {
     this.onStep(dt => this._step(dt));
   }
 
+  // ---- round six (all visual, no colliders): a gold rim and inlay on the stage, stepped plinths under the fans, a
+  // launch-tower gate with a sunburst, stepped towers with teal glass, little moons, dunes and the red canyon behind
+  _decor() {
+    const k = this.kit, p = this.pal;
+    k.torus(1.37, 0.014, [0, 0.06, -0.2], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 4, ground: false });
+    for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; k.box(0.12, 0.004, 0.03, [Math.sin(a) * 1.25, 0.062, -0.2 + Math.cos(a) * 1.25], i % 2 ? p.gold : p.teal, { rot: [0, a, 0], ground: false }); }
+    for (const s of [-1, 1]) {
+      for (let j = 0; j < 3; j++) k.box(0.26 - j * 0.07, 0.06, 0.26 - j * 0.07, [s * 0.95, 0.09 + j * 0.06, -0.15], j % 2 ? p.gold : p.trim, {});
+      for (const y of [0.6, 1.1]) k.cyl(0.042, 0.042, 0.025, [s * 0.95, y, -0.15], p.gold, { seg: 8 });
+      for (let j = 0; j < 3; j++) k.box(0.13 - j * 0.03, 0.05, 0.13 - j * 0.03, [s * 1.15, 0.085 + j * 0.05, -0.6], j % 2 ? p.gold : p.trim, {});
+      k.sphere(0.035, [s * 1.15, 2.52, -0.6], p.bulb2, { glow: true, seg: 8 });
+      D.sconce(k, p, [s * 0.45, 1.6, -1.17]);
+    }
+    D.gate(k, p, { hx: 1.45, z: -1.85, h: 2.4, r: 0.55 });
+    for (const [x, z, h, sd] of [[-1.75, -1.35, 1.9, 1], [1.75, -1.45, 1.6, 2], [-0.95, -2.3, 1.3, 3], [0.95, -2.35, 1.5, 4], [-1.65, 0.35, 1.3, 5], [1.65, 0.45, 1.2, 6]]) D.stepTower(k, p, [x, z], h, 0.34, sd);
+    D.moonStem(k, p, [-1.5, 2.45, -2.4], 0.14); D.moonStem(k, p, [1.4, 2.15, -2.5], 0.09);
+    D.canyonWall(k, p, { x0: -1.9, x1: 1.9, z: -2.8, h: 2.7, seed: 4 });
+    D.dunes(k, p, [[-1.3, -2.2, 0.45], [1.3, -2.0, 0.4], [0, -2.5, 0.5]]);
+  }
+
   makeItem() {
     const p = this.pal;
     const geo = merged([
@@ -124,6 +153,10 @@ export default class RocketBalance extends Booth {
       { geom: new THREE.CylinderGeometry(0.05, 0.04, 0.012, 20), color: p.metal, pos: [0, PAD_H - 0.006, 0] },
       { geom: new THREE.TorusGeometry(0.05, 0.004, 5, 20), color: p.gold, pos: [0, PAD_H - 0.002, 0], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.SphereGeometry(0.02, 10, 8), color: p.gold, pos: [0, -0.085, 0] },
+      ...[-0.05, 0.0, 0.05].map(y => ({ geom: new THREE.CylinderGeometry(0.0185, 0.0185, 0.008, 12), color: p.gold, pos: [0, y, 0] })),
+      { geom: new THREE.CylinderGeometry(0.0125, 0.016, 0.02, 10), color: p.gold, pos: [0, 0.09, 0] },
+      ...[0, 1, 2, 3].map(i => ({ geom: new THREE.BoxGeometry(0.004, 0.004, 0.04), color: p.gold, pos: [Math.sin(i * Math.PI / 2) * 0.025, PAD_H - 0.002, Math.cos(i * Math.PI / 2) * 0.025], rot: [0, i * Math.PI / 2, 0] })),
+      { geom: new THREE.CylinderGeometry(0.007, 0.007, 0.003, 10), color: p.accent, glow: true, pos: [0, PAD_H + 0.0005, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1.1, 0], [{ type: 'capsule', r: 0.018, hh: 0.08 }], { mat: 'metal', mass: 0.3 });
     this.stick = this.item(t, { kind: 'stick', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.08 });

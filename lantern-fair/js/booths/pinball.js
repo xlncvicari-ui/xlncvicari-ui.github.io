@@ -133,9 +133,49 @@ export default class DecoPinball extends Booth {
     tg.add(this.ballM, ...this.flipM, this.plungerM, this.lampM, ...(this.tgtM ? [this.tgtM] : []));
     this.lets.forEach((q, i) => this.lampM.setMatrixAt(i, new THREE.Matrix4().makeTranslation(q.u, q.v - (L.kind === 'lane' ? 0 : 0.045), 0.003)));
     this.onStep(dt => this._step(dt));
+    this.deco(bot, top, bb);
     this.S = this._fresh();
     this.lit = [0, 0, 0, 0, 0]; this.pull = 0;
     this._draw();
+  }
+
+  // ---- round six: an alcove of the Crystal Dome behind the table, the canyon beyond, pylons, chrome side rails with gold
+  // studs, a lockdown bar, gold feet, and a stepped crown with a spire on the backbox (nothing on the playfield)
+  deco(bot, top, bb) {
+    const k = this.kit, p = this.pal;
+    decoCanyon(k, p, { x0: -1.8, x1: 1.8, z: -2.2, h: 3.0, seed: 31 + this.variant, towers: [[-1.15, 3.9], [1.2, 3.5]] });
+    const wz = -1.45;
+    k.box(2.1, 2.4, 0.12, [0, 1.2, wz], p.cream, { shade: 0.12 });
+    for (let j = 0; j < 3; j++) { k.box(1.5 - j * 0.45, 0.17, 0.14, [0, 2.485 + j * 0.17, wz], j % 2 ? p.white : p.cream, { shade: 0.1 }); k.box(1.52 - j * 0.45, 0.025, 0.15, [0, 2.57 + j * 0.17, wz], p.gold, {}); }
+    for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
+      const x = s * (0.55 + i * 0.34);
+      k.box(0.15, 1.8, 0.02, [x, 1.15, wz + 0.07], p.accent, { glow: i === 0, ground: false });
+      for (let j = 0; j < 4; j++) k.box(0.17, 0.02, 0.025, [x, 0.4 + j * 0.48, wz + 0.075], p.gold, { ground: false });
+    }
+    for (let i = 0; i < 15; i++) {
+      const a = Math.PI * (i + 0.5) / 15, l = (i % 2 ? 0.36 : 0.5) * decoJit(i, 0.06);
+      k.box(0.028, l, 0.014, [Math.cos(a) * (0.2 + l / 2), 2.25 + Math.sin(a) * (0.2 + l / 2), wz + 0.07], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false });
+    }
+    k.cyl(0.18, 0.18, 0.03, [0, 2.25, wz + 0.08], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+    k.cyl(0.12, 0.12, 0.035, [0, 2.25, wz + 0.085], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false, glow: true });
+    for (const s of [-1, 1]) decoPylon(k, p, s * 0.85, -0.55, 2.1);
+    k.cyl(0.85, 0.85, 0.008, [0, 0.004, -0.35], p.trim, { seg: 40, ground: false });
+    k.torus(0.78, 0.012, [0, 0.009, -0.35], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 4, ground: false });
+    // chrome side rails along the playfield's edges with gold studs, and a lockdown bar (clear of the plunger)
+    for (const s of [-1, 1]) {
+      k.box(0.024, LEN + 0.04, 0.03, T(s * 0.33, LEN / 2, 0.008), p.white, { rot: TROT(0), ground: false });
+      for (let i = 0; i < 6; i++) k.sphere(0.008, T(s * 0.33, 0.08 + i * 0.16, 0.026), p.gold, { seg: 6, ground: false });
+    }
+    k.box(0.5, 0.03, 0.035, T(-0.08, -0.025, 0.01), p.gold, { rot: TROT(0), ground: false });
+    // gold feet and bands on the legs
+    for (const [z, y] of [[bot[2] - 0.06, bot[1] - 0.04], [top[2] + 0.06, top[1] - 0.04]]) for (const s of [-1, 1]) {
+      for (let j = 0; j < 2; j++) k.box(0.1 - j * 0.03, 0.03, 0.1 - j * 0.03, [s * 0.3, 0.015 + j * 0.03, z], j % 2 ? p.gold : p.trim, {});
+      k.box(0.058, 0.02, 0.058, [s * 0.3, y * 0.6, z], p.gold, {});
+    }
+    // the backbox: stepped gold fins on its sides, a spire with a teal glass tip over the crown
+    for (const s of [-1, 1]) for (let j = 0; j < 3; j++) k.box(0.02, 0.4 - j * 0.1, 0.07 - j * 0.015, [s * (0.34 + j * 0.02), bb[1] + 0.27, bb[2] - 0.04], j % 2 ? p.gold : p.trim, {});
+    k.cyl(0.005, 0.016, 0.16, [0, bb[1] + 0.72, bb[2] - 0.04], p.gold, { seg: 6 });
+    k.sphere(0.024, [0, bb[1] + 0.81, bb[2] - 0.04], p.accent, { glow: true, seg: 8 });
   }
 
   _wordPlate(bb) {
@@ -284,9 +324,9 @@ export default class DecoPinball extends Booth {
       this.detail = `${n} of 5 letters`;
       pulse(0.6);
       if (n === 5) { this.makeAce(at); this.game.fx?.burst?.('confetti', at, this.pal.gold); this._end(); }
-      else this.award(LETTER, WORD[i], at);
+      else { this.award(LETTER, WORD[i], at); this.game.fx?.burst?.('sparkle', at, this.pal.gold, 0.5); }
     } else if (kind === 'bumper' || kind === 'sling') {
-      if (kind === 'bumper') this.award(1, '', at); this.game.audio?.play(kind === 'bumper' ? 'boing' : 'pop', { pos: at, strength: clamp(sp / 2, 0.3, 1) }); pulse(0.25);
+      if (kind === 'bumper') { this.award(1, '', at); this.game.fx?.burst?.('sparkle', at, this.pal.accent, 0.2); } this.game.audio?.play(kind === 'bumper' ? 'boing' : 'pop', { pos: at, strength: clamp(sp / 2, 0.3, 1) }); pulse(0.25);
     } else if (kind === 'flipL' || kind === 'flipR') {
       const h = this.game.input.hands[kind === 'flipL' ? 0 : 1]; h.pulse(clamp(0.2 + sp / 3, 0.2, 0.7), 20);
       this.game.audio?.play('plastic', { pos: at, strength: clamp(sp / 2, 0.2, 0.8) });
@@ -413,4 +453,85 @@ export default class DecoPinball extends Booth {
     }
     return best;
   }
+}
+
+// ---------------------------------------------------------------- Mars Art Deco dressing (round six)
+// Static parts only, through the kit (merged into the booth's one mesh), and never a collider: nothing here can touch a
+// ball, a bolt or a hand. Repeated pieces get a small tint and size wobble so nothing looks stamped.
+const decoJit = (i, a = 0.08) => 1 - a / 2 + a * (((Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1);
+const decoTint = (c, i, a = 0.08) => new THREE.Color(c).multiplyScalar(decoJit(i, a));
+// a chrome pylon: a plinth, a fluted shaft with gold bands, a stepped cap and a teal glass lamp on a gold finial
+function decoPylon(k, p, x, z, h, w = 0.14) {
+  k.box(w + 0.08, 0.14, w + 0.08, [x, 0.07, z], p.trim, {});
+  k.box(w + 0.04, 0.05, w + 0.04, [x, 0.165, z], p.gold, {});
+  k.box(w, h - 0.19, w, [x, 0.19 + (h - 0.19) / 2, z], p.white, { shade: 0.1 });
+  for (const s of [-1, 1]) k.box(0.012, h - 0.5, 0.008, [x + s * w * 0.22, 0.2 + (h - 0.3) / 2, z + w / 2 + 0.002], p.teal, {});
+  for (let j = 0; j < 3; j++) k.box(w + 0.014, 0.024, w + 0.014, [x, 0.55 + j * (h - 0.75) / 2.4, z], p.gold, {});
+  for (let j = 0; j < 3; j++) k.box(w + 0.07 - j * 0.045, 0.07, w + 0.07 - j * 0.045, [x, h + 0.035 + j * 0.07, z], j % 2 ? p.gold : p.trim, {});
+  k.cyl(0.01, 0.018, 0.14, [x, h + 0.28, z], p.gold, { seg: 6 });
+  k.cyl(0.032, 0.026, 0.07, [x, h + 0.38, z], p.accent, { seg: 8, glow: true });
+  k.cone(0.03, 0.05, [x, h + 0.44, z], p.gold, { seg: 8 });
+}
+// the gate over a booth: two pylons, a lintel with chevrons, a gold sunburst fan with a teal glass eye
+function decoGate(k, p, { w, z, h = 2.3, rays = 15, lintel = true, fan = 0.62 }) {
+  for (const s of [-1, 1]) decoPylon(k, p, s * w / 2, z, h);
+  if (!lintel) return;
+  k.box(w, 0.08, 0.1, [0, h + 0.1, z], p.trim, {});
+  k.box(w, 0.025, 0.11, [0, h + 0.05, z], p.gold, {});
+  const n = Math.max(3, Math.floor(w / 0.32));
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) if (Math.abs(-w / 2 + (i + 0.5) * w / n) > 0.3) k.box(0.09, 0.016, 0.01, [-w / 2 + (i + 0.5) * w / n + s * 0.03, h + 0.1, z + 0.056], p.gold, { rot: [0, 0, s * 0.6], ground: false });
+  const cy = h + 0.15;
+  for (let i = 0; i < rays; i++) {
+    const a = Math.PI * (i + 0.5) / rays, len = (i % 2 ? 0.76 : 1) * fan * decoJit(i, 0.06);
+    k.box(0.034, len, 0.02, [Math.cos(a) * (0.16 + len / 2), cy + Math.sin(a) * (0.16 + len / 2), z], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false });
+  }
+  k.cyl(0.17, 0.17, 0.04, [0, cy, z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
+  k.cyl(0.11, 0.11, 0.05, [0, cy, z + 0.005], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false, glow: true });
+  k.torus(0.135, 0.008, [0, cy, z + 0.03], p.white, { seg: 24, tseg: 4, ground: false });
+}
+// the canyon behind a booth (from x0 to x1, its face at z, going back): stepped strata mesas in two rows with tinted
+// bands, hoodoo pillars at the ends, dunes at the foot, and optional Deco towers with teal glass (towers: [[x, h], ...])
+function decoCanyon(k, p, { x0, x1, z, h = 2.8, seed = 1, towers = [], dunes = true }) {
+  const sand = p.sand ?? p.floor, stone = p.stone ?? p.wood, strata = [stone, p.red, sand, p.deck ?? stone, stone];
+  const n = Math.max(3, Math.round((x1 - x0) / 0.42)), cw = (x1 - x0) / n;
+  for (let row = 0; row < 2; row++) for (let i = 0; i < n + row; i++) {
+    const x = x0 + cw * (i + 0.5 - row * 0.5), hh = (h + row * 0.75) * (0.86 + 0.14 * Math.sin(i * 1.7 + seed * 2.3 + row)) + ((i + seed) % 3) * 0.12;
+    const d = 0.4 + (i % 2) * 0.08, zz = z - d / 2 - row * 0.62 - (i % 2) * 0.05;
+    for (let j = 0; j < 5; j++) {
+      const bh = hh / 5 * (j === 4 ? 0.8 : 1), y = j * hh / 5 + bh / 2, inset = j * 0.012 + (j === 4 ? 0.04 : 0);
+      k.box(cw * 1.04 - inset, bh, d - inset, [x, y, zz], decoTint(strata[(i + j + seed + row) % 5], i * 7 + j + row * 31).multiplyScalar(row ? 0.88 : 1), { shade: 0.06 });
+    }
+  }
+  for (const [x, s] of [[x0 - 0.12, -1], [x1 + 0.12, 1]]) for (const [dz, hh, r] of [[0.1, h * 0.95, 0.2], [-0.5, h * 1.12, 0.25]]) {
+    k.cyl(r * 0.78, r, hh, [x + s * 0.05, hh / 2, z + dz], stone, { seg: 6 });
+    k.cyl(r * 0.84, r * 0.84, 0.12, [x + s * 0.05, hh * 0.56, z + dz], p.red, { seg: 6 });
+    k.cyl(r * 0.6, r * 0.8, 0.22, [x + s * 0.05, hh + 0.11, z + dz], sand, { seg: 6 });
+  }
+  if (dunes) for (let i = 0; i < 4; i++) {
+    const x = x0 + (x1 - x0) * (i + 0.5) / 4 + Math.sin(i * 2.1 + seed) * 0.2, r = 0.35 + 0.12 * ((i + seed) % 3);
+    k.sphere(r, [x, 0.02, z + 0.22], decoTint(sand, i + seed * 5, 0.1), { scale: [1.6, 0.3, 0.7], seg: 12, shade: 0.1 });
+  }
+  for (const [tx, th] of towers) decoTower(k, p, tx, z - 0.75, th);
+}
+// a stepped Art Deco tower: three setbacks in cream and white with gold bands, glowing teal window strips and a spire
+function decoTower(k, p, x, z, h) {
+  const tiers = [[0.62, h * 0.5], [0.46, h * 0.3], [0.3, h * 0.2]];
+  let y = 0;
+  tiers.forEach(([w, th], i) => {
+    k.box(w, th, w * 0.8, [x, y + th / 2, z], i % 2 ? p.white : p.cream, { shade: 0.12 });
+    k.box(w + 0.03, 0.04, w * 0.8 + 0.03, [x, y + th, z], p.gold, {});
+    for (let j = -1; j <= 1; j++) k.box(0.035, th * 0.66, 0.01, [x + j * w * 0.26, y + th * 0.5, z + w * 0.4 + 0.004], p.accent, { glow: i === 0 || j === 0, ground: false });
+    y += th;
+  });
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * (i + 0.5) / 7, len = i % 2 ? 0.14 : 0.2;
+    k.box(0.02, len, 0.012, [x + Math.cos(a) * (0.06 + len / 2), y - 0.2 + Math.sin(a) * (0.06 + len / 2), z + 0.13], p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false });
+  }
+  k.cyl(0.006, 0.03, 0.5, [x, y + 0.25, z], p.gold, { seg: 6 });
+  k.sphere(0.035, [x, y + 0.52, z], p.bulb2, { glow: true, seg: 8 });
+}
+// chevrons in a row (a counter front, a plinth): pairs of gold slats meeting in a V
+function decoChevrons(k, p, x0, x1, y, z, step = 0.5, col) {
+  const n = Math.max(1, Math.round((x1 - x0) / step));
+  for (let i = 0; i < n; i++) for (const s of [-1, 1]) k.box(0.13, 0.025, 0.01, [x0 + (i + 0.5) * (x1 - x0) / n + s * 0.045, y, z], col ?? p.gold, { rot: [0, 0, s * 0.6], ground: false });
 }

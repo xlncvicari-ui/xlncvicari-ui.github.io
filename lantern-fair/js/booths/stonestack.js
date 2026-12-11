@@ -19,6 +19,7 @@ import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { mergeVertices } from '../../lib/addons/BufferGeometryUtils.js';
 import { Booth } from './base.js';
+import { torii, iceCrystal, pine, iceCliffs, stoneLantern, tint, rand } from './europa-deco.js';
 
 const STAND = 0.35;
 const SY = 0.78, TZ = STAND - 0.64, BW = 1.24, BD = 0.48;    // sand top, bed centre z, bed width, depth
@@ -193,7 +194,42 @@ export default class StoneStack extends Booth {
       new THREE.Color(p.sand ?? p.cream).lerp(new THREE.Color(p.stone ?? p.metal), 0.5), new THREE.Color(p.white).lerp(new THREE.Color(p.ice ?? p.glass), 0.4)];
     this.shapes = L.stones.map((d, i) => ({ d, i, ...stoneShape(d, L, i + 1 + this.variant * 7, cols[i]) }));
     this.stoneMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 55, specular: 0x3a3a3a });
+    this.decor();
     this.onStep(dt => this._stepTide(dt));
+  }
+
+  // ---- round six: the shore behind the cairn (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal, r = rand(5151), C = c => new THREE.Color(c);
+    // the beach: raked sand down to the frozen sea, other people's cairns standing on it
+    k.box(2.4, 0.03, 1.0, [0, 0.115, -1.45], p.sand, { ground: false, shade: 0 });
+    for (let z = -1.0; z > -1.9; z -= 0.07) k.box(2.3, 0.006, 0.014, [0, 0.133, z], tint(p.sand, 0.9), { ground: false, shade: 0 });
+    for (const [x, z, n, s] of [[-0.75, -1.35, 5, 1], [0.55, -1.6, 4, 0.8], [0.95, -1.2, 3, 0.65], [-0.2, -1.75, 3, 0.55]]) {
+      let y = 0.13;
+      for (let i = 0; i < n; i++) {
+        const rr = (0.1 - i * 0.014) * s * (0.9 + r() * 0.2), hh = rr * (0.42 + r() * 0.12);
+        k.sphere(rr, [x + (r() - 0.5) * 0.012, y + hh, z + (r() - 0.5) * 0.012], tint(i % 2 ? p.stone : C(p.stone).lerp(C(p.white), 0.3), 0.88 + r() * 0.18), { seg: 10, scale: [1.15, 0.45, 1], rot: [0, r() * 3, 0], ground: false, shade: 0.12 });
+        y += hh * 1.75;
+      }
+    }
+    // the frozen sea: pale ice to the edge of the view, cracks glowing softly in it
+    k.box(2.6, 0.03, 1.2, [0, 0.105, -2.5], C(p.ice).lerp(C(p.teal), 0.18), { ground: false, shade: 0 });
+    k.box(2.6, 0.02, 0.06, [0, 0.13, -1.93], p.snow, { ground: false, shade: 0 });
+    for (const [x, z, l, a] of [[-0.5, -2.3, 0.6, 0.3], [0.35, -2.6, 0.8, -0.2], [-0.1, -2.85, 0.5, 0.9], [0.8, -2.25, 0.4, 1.3]]) k.box(l, 0.004, 0.01, [x, 0.122, z], p.cloth1, { rot: [0, a, 0], glow: true, ground: false });
+    // a gate standing out on the ice, the way a shrine gate stands in the sea at high tide
+    torii(k, p, { z: -2.45, w: 1.45, h: 1.75, post: 0.05, rope: false, lanterns: false });
+    k.cyl(0.18, 0.18, 0.006, [-0.725, 0.124, -2.45], tint(p.ice, 0.85), { seg: 16, ground: false });
+    k.cyl(0.18, 0.18, 0.006, [0.725, 0.124, -2.45], tint(p.ice, 0.85), { seg: 16, ground: false });
+    // ice cliffs and pines at the sides frame the gate; crystals by the shore
+    iceCliffs(k, p, { x0: -1.3, x1: -0.85, z: -2.1, h: 2.0, seed: 81, depth: 0.6 });
+    iceCliffs(k, p, { x0: 0.9, x1: 1.3, z: -2.0, h: 1.8, seed: 82, depth: 0.6 });
+    pine(k, p, -1.05, -1.3, 1.6, 51);
+    iceCrystal(k, p, 1.05, 0.12, -1.65, 0.45, 121, true);
+    stoneLantern(k, p, 1.05, -1.0, 0.75);
+    // trim on the sand bed: dark caps on its corners, a teal cord along its front rail
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.05, 0.02, 0.05, [sx * BW / 2, SY + 0.04, TZ + sz * BD / 2], p.dark, { ground: false });
+    k.box(BW - 0.06, 0.008, 0.034, [0, SY + 0.034, TZ + BD / 2], p.trim, { ground: false });
+    k.cyl(0.03, 0.03, 0.003, [-0.55, SY + 0.036, TZ + 0.13], p.sand, { seg: 12, ground: false });
   }
 
   makeItem(i) {

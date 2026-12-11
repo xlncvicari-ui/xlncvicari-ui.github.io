@@ -87,6 +87,76 @@ export default class CorkGallery extends Booth {
     this.loaded = true; this.reloadAt = 0; this.rack = null; this.kick = 0; this.heldT = 0;
     this.onStep(dt => this.step(dt));
     this.step(0);
+    this.buildHarbor();
+  }
+
+  // ---- round six (looks only, no colliders): a painted harbour diorama past the back net (rows of scalloped wave
+  // boards in sea blues, a sailing ship cutout, a lighthouse with a glowing lamp, a pier, gulls and clouds on wires, a
+  // sky flat with a sun), a gallery marquee over the booth (striped valance, bulb board, a gilded shell crest), brass
+  // and chevrons along the counter
+  buildHarbor() {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const bz = -4.35, W = 3.6;
+    // the sky flat with a sun, clouds on wires
+    k.box(W, 2.7, 0.03, [0, 1.35, bz - 0.9], C(p.blue).lerp(C(p.white), 0.55), { ground: false, shade: 0 });
+    k.box(W, 1.1, 0.035, [0, 2.15, bz - 0.89], C(p.blue).lerp(C(p.white), 0.3), { ground: false, shade: 0 });
+    k.cyl(0.28, 0.28, 0.02, [-1.1, 2.2, bz - 0.86], p.yellow, { rot: [Math.PI / 2, 0, 0], seg: 22, glow: true, ground: false });
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; k.box(0.045, 0.12, 0.012, [-1.1 + Math.cos(a) * 0.38, 2.2 + Math.sin(a) * 0.38, bz - 0.86], p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    for (const [x, y, z] of [[0.2, 2.35, bz - 0.7], [1.2, 2.1, bz - 0.75], [-0.4, 1.95, bz - 0.6]]) {
+      k.cyl(0.004, 0.004, 2.7 - y, [x, (2.7 + y) / 2, z], p.dark, { seg: 3 });
+      for (const [dx, dy, r] of [[-0.13, 0, 0.1], [0, 0.05, 0.14], [0.15, 0, 0.09]]) k.cyl(r, r, 0.025, [x + dx, y + dy, z], p.white, { rot: [Math.PI / 2, 0, 0], seg: 16, ground: false });
+    }
+    for (const [x, y] of [[0.65, 1.85], [0.85, 1.95], [-0.15, 2.5]]) for (const s of [-1, 1]) k.box(0.09, 0.012, 0.01, [x + s * 0.04, y + 0.015, bz - 0.55], p.dark, { rot: [0, 0, s * 0.45], ground: false });
+    // a lighthouse on a rock on the left, a pier on the right
+    k.sphere(0.4, [-1.35, 0.6, bz - 0.7], tint(p.stone, 2), { seg: 10, scale: [1.2, 0.7, 0.4] });
+    k.lathe([[0.17, 0], [0.11, 1.15]], [-1.35, 0.8, bz - 0.7], p.white, { seg: 12 });
+    for (let j = 0; j < 3; j++) k.cyl(0.162 - j * 0.02, 0.168 - j * 0.02, 0.13, [-1.35, 0.95 + j * 0.36, bz - 0.7], p.red, { seg: 12 });
+    k.cyl(0.13, 0.13, 0.04, [-1.35, 1.97, bz - 0.7], p.dark, { seg: 12 });
+    k.cyl(0.085, 0.085, 0.14, [-1.35, 2.06, bz - 0.7], p.bulb, { glow: true, seg: 10 });
+    k.cone(0.13, 0.14, [-1.35, 2.2, bz - 0.7], p.red, { seg: 12 });
+    for (let i = 0; i < 6; i++) k.cyl(0.035, 0.04, 0.9, [0.95 + i * 0.16, 0.45, bz - 0.55], p.wood, { seg: 6 });
+    k.box(1.0, 0.05, 0.2, [1.35, 0.92, bz - 0.55], p.deck);
+    for (let i = 0; i < 4; i++) { k.cyl(0.02, 0.02, 0.22, [0.95 + i * 0.27, 1.05, bz - 0.47], p.wood, { seg: 5 }); }
+    k.box(0.95, 0.02, 0.02, [1.35, 1.12, bz - 0.47], p.cream);
+    // the sailing ship cutout between them
+    const sx = 0.15, sy = 1.18, sz = bz - 0.62;
+    k.box(0.75, 0.16, 0.03, [sx, sy, sz], p.dark);
+    k.box(0.85, 0.04, 0.035, [sx, sy + 0.09, sz], p.gold);
+    for (let i = 0; i < 4; i++) k.cyl(0.02, 0.02, 0.005, [sx - 0.25 + i * 0.17, sy + 0.02, sz + 0.02], p.bulb2, { rot: [Math.PI / 2, 0, 0], seg: 8, glow: true });
+    for (const [mx, mh] of [[-0.15, 0.7], [0.18, 0.85]]) {
+      k.box(0.02, mh, 0.02, [sx + mx, sy + 0.1 + mh / 2, sz - 0.01], p.wood);
+      for (let j = 0; j < 2; j++) k.box(0.26 - j * 0.06, 0.24, 0.012, [sx + mx, sy + 0.32 + j * 0.28, sz], p.cream, { ground: false });
+      k.cone(0.05, 0.1, [sx + mx + 0.05, sy + 0.18 + mh, sz], p.red, { rot: [0, 0, -Math.PI / 2], seg: 3, scale: [1, 1, 0.12] });
+    }
+    // rows of scalloped wave boards, deepest blue at the back, on feet
+    [[bz - 0.45, 1.08, p.blue], [bz - 0.25, 0.88, p.teal], [bz - 0.05, 0.68, p.blue]].forEach(([z, y, c], j) => {
+      const n = 12;
+      for (let i = 0; i < n; i++) k.cyl(W / n / 2, W / n / 2, 0.025, [-W / 2 + W / n * (i + 0.5) + (j % 2) * 0.1, y, z], tint(c, i + j * 5), { rot: [Math.PI / 2, 0, 0], seg: 12, scale: [1, 1, 0.6], ground: false });
+      k.box(W, y, 0.025, [0, y / 2, z], tint(c, j), { ground: false });
+      for (let i = 0; i < 6; i++) k.box(0.1, 0.012, 0.03, [-1.5 + i * 0.6 + j * 0.2, y + 0.02, z + 0.01], p.white, { ground: false });
+    });
+    // ---- the gallery marquee: posts with brass bands, a striped valance, a bulb board and a gilded shell crest
+    const gz = -1.6, gx = 1.7, gh = 2.55;
+    for (const s of [-1, 1]) {
+      k.cyl(0.06, 0.07, gh, [s * gx, gh / 2, gz], p.post, { seg: 10 });
+      k.cyl(0.1, 0.11, 0.1, [s * gx, 0.05, gz], p.trim, { seg: 10 });
+      for (const y of [0.5, 1.2, 1.9]) k.cyl(0.075, 0.075, 0.035, [s * gx, y, gz], p.gold, { seg: 10 });
+      for (let j = 0; j < 8; j++) k.sphere(0.017, [s * gx, 0.3 + j * 0.27, gz + 0.075], j % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+      k.cone(0.1, 0.24, [s * gx, gh + 0.3, gz], p.cloth1, { seg: 10 });
+      k.sphere(0.025, [s * gx, gh + 0.44, gz], p.gold, { seg: 6 });
+    }
+    k.box(2 * gx + 0.2, 0.32, 0.08, [0, gh, gz], p.trim);
+    for (const y of [-0.16, 0.16]) k.box(2 * gx + 0.24, 0.03, 0.09, [0, gh + y, gz], p.gold);
+    for (let i = 0; i < 18; i++) k.sphere(0.02, [-gx + 0.08 + i * (2 * gx - 0.16) / 17, gh, gz + 0.05], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    const nv = 12;
+    for (let i = 0; i < nv; i++) { const x = -gx + (i + 0.5) * 2 * gx / nv, c = i % 2 ? p.cloth1 : p.cloth2; k.box(2 * gx / nv * 1.01, 0.12, 0.012, [x, gh - 0.22, gz + 0.03], c, { ground: false }); k.cyl(gx / nv, gx / nv, 0.012, [x, gh - 0.28, gz + 0.03], c, { rot: [Math.PI / 2, 0, 0], seg: 12, ground: false }); }
+    const cy = gh + 0.36;
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (0.08 + i * 0.105); k.box(0.05, 0.3, 0.03, [Math.cos(a) * 0.15, cy + Math.sin(a) * 0.15, gz], i % 2 ? p.gold : p.yellow, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    k.cyl(0.07, 0.09, 0.05, [0, cy - 0.02, gz + 0.01], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 12, ground: false });
+    k.sphere(0.035, [0, cy + 0.02, gz + 0.04], p.bulb2, { glow: true, seg: 8 });
+    // ---- brass chevrons and studs along the counter front
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) k.box(0.13, 0.022, 0.01, [-1.4 + i * 0.35 + s * 0.045, 0.82, -0.445], p.gold, { rot: [0, 0, s * 0.6] });
+    for (let i = 0; i < 16; i++) k.sphere(0.008, [-1.5 + i * 0.2, 0.92, -0.405], p.gold, { seg: 4, ground: false });
   }
 
   // ---- Duck Rows: rails with bulbs, little duck houses at the ends, wave boards in front that hide the stems
@@ -270,6 +340,17 @@ export default class CorkGallery extends Booth {
       { geom: new THREE.BoxGeometry(0.008, 0.026, 0.01), color: p.dark, pos: [0, 0.0, -0.032], rot: [0.3, 0, 0] },
       { geom: new THREE.BoxGeometry(0.012, 0.018, 0.012), color: p.gold, pos: [0, 0.07, -0.25] },
       { geom: new THREE.BoxGeometry(0.03, 0.008, 0.02), color: p.gold, pos: [0.024, 0.055, 0.03] },   // thumb lever (A / X)
+      // round six: brass bands down the barrel, a bead sight, a brass butt plate, carved grip lines, side plates with
+      // rivets, a tasselled cord from the grip
+      ...[-0.13, -0.16, -0.22, -0.25].map(z => ({ geom: new THREE.CylinderGeometry(0.0172, 0.0172, 0.005, 14), color: p.gold, pos: [0, 0.05, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.SphereGeometry(0.005, 8, 6), color: p.cream, pos: [0, 0.071, -0.265] },
+      { geom: new THREE.BoxGeometry(0.004, 0.008, 0.03), color: p.gold, pos: [0, 0.066, 0.04] },
+      { geom: new THREE.BoxGeometry(0.034, 0.012, 0.044), color: p.gold, pos: [0, -0.086, 0.03], rot: [-0.28, 0, 0] },
+      ...[-0.06, -0.04, -0.02, 0.0].map(y => ({ geom: new THREE.BoxGeometry(0.034, 0.003, 0.003), color: p.dark, pos: [0, y - 0.005, 0.016 + 0.28 * (y - 0.005) * -0.6 + 0.022], rot: [-0.28, 0, 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.003, 0.03, 0.1), color: p.cloth1, pos: [s * 0.0215, 0.033, -0.02] })),
+      ...[-1, 1].flatMap(s => [-0.06, 0.02].map(z => ({ geom: new THREE.SphereGeometry(0.003, 6, 4), color: p.gold, pos: [s * 0.023, 0.033, z] }))),
+      { geom: new THREE.CylinderGeometry(0.0015, 0.0015, 0.07, 4), color: p.cloth1, pos: [0, -0.115, 0.05], rot: [0.3, 0, 0] },
+      { geom: new THREE.ConeGeometry(0.007, 0.022, 6), color: p.red, pos: [0, -0.155, 0.062] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.4, 1.2, 0.5], [
       { type: 'box', hx: 0.018, hy: 0.05, hz: 0.022, pos: new V3(0, -0.035, 0.016) },

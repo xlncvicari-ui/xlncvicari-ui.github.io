@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { ZenDecor } from './zen-decor.js';
 
 const STAND = 0.35;
 const TY = 0.74, TZ = STAND - 0.6;           // table top, table centre z
@@ -55,6 +56,7 @@ export default class SingingBowl extends Booth {
     this.inv = this.root.matrixWorld.clone().invert();
     const sand = p.sand ?? p.cream, stone = p.stone ?? p.metal, bronze = new THREE.Color(p.gold).lerp(new THREE.Color(p.wood), 0.45).getHex();
     const dark = c => new THREE.Color(c).multiplyScalar(0.85).getHex();
+    const zd = new ZenDecor(this, 4101 + this.variant);
     // ---- a sand circle, a woven mat, the low table on four short legs, a stone lantern and a reed vase
     k.cyl(1.15, 1.18, 0.03, [0, 0.115, TZ + 0.1], sand, { seg: 40, ground: false });
     for (const r of [0.85, 0.97, 1.08]) k.torus(r, 0.005, [0, 0.131, TZ + 0.1], dark(sand), { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 3, ground: false });
@@ -62,13 +64,13 @@ export default class SingingBowl extends Booth {
     k.box(1.04, 0.012, 0.54, [0, TY - 0.046, TZ], dark(p.wood), {});
     for (const [x, z] of [[-0.44, -0.2], [0.44, -0.2], [-0.44, 0.2], [0.44, 0.2]]) k.box(0.06, TY - 0.06, 0.06, [x, (TY - 0.06) / 2 + 0.13, TZ + z], dark(p.wood), {});
     k.box(0.9, 0.003, 0.08, [0, TY + 0.0015, TZ + 0.2], p.cloth1, { ground: false });   // a runner
-    k.box(0.2, 0.06, 0.2, [-0.85, 0.16, TZ - 0.25], stone, {});
-    k.cyl(0.035, 0.045, 0.45, [-0.85, 0.42, TZ - 0.25], stone, { seg: 8 });
-    k.box(0.2, 0.13, 0.2, [-0.85, 0.7, TZ - 0.25], stone, {});
-    k.box(0.13, 0.08, 0.13, [-0.85, 0.7, TZ - 0.25], p.bulb, { glow: true });
-    k.cone(0.18, 0.11, [-0.85, 0.82, TZ - 0.25], stone, { seg: 4, rot: [0, Math.PI / 4, 0] });
+    zd.toro(-0.85, TZ - 0.25, 0.9);
     k.cyl(0.05, 0.065, 0.2, [0.85, 0.23, TZ - 0.25], p.trim, { seg: 12 });
     for (let i = 0; i < 5; i++) k.cyl(0.004, 0.004, 0.55, [0.85 + (i - 2) * 0.012, 0.6, TZ - 0.25 + (i % 2) * 0.01], p.green, { seg: 4, rot: [0, 0, (i - 2) * 0.08] });
+    // ---- round six: the zen garden behind (gate, raked sand, bamboo, the Jupiter window), trim on the table front
+    zd.zenBack();
+    zd.trim({ y: TY - 0.05, z: TZ + 0.262, x0: -0.48, x1: 0.48 });
+    zd.stepStones([[-0.55, 0.3, 0.12], [0.6, 0.22, 0.1], [-0.95, -0.05, 0.09]]);
     // ---- the striker's rest: two little wooden forks at the front of the table, in the middle
     for (const s of [-1, 1]) k.box(0.02, 0.05, 0.02, [s * 0.05, TY + 0.025, TZ + 0.21], dark(p.wood), {});
     // ---- the bowls: a cushion, the bronze bowl (a lathe, open), its band lines and its hold dots
@@ -105,6 +107,13 @@ export default class SingingBowl extends Booth {
       { geom: new THREE.CylinderGeometry(0.016, 0.016, 0.075, 12), color: p.cloth2, pos: [0, 0, -0.155], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.SphereGeometry(0.016, 12, 8), color: p.cloth2, pos: [0, 0, -0.193] },
       { geom: new THREE.TorusGeometry(0.012, 0.003, 4, 12), color: p.trim, pos: [0, 0, 0.04] },
+      // round six: a lacquered collar where the pad starts, grain bands, a brass end cap and a little silk tassel
+      { geom: new THREE.CylinderGeometry(0.0145, 0.0135, 0.012, 12), color: p.gold, pos: [0, 0, -0.113], rot: [Math.PI / 2, 0, 0] },
+      ...[-0.07, -0.02, 0.01].map(z => ({ geom: new THREE.TorusGeometry(0.0123, 0.0012, 3, 12), color: new THREE.Color(p.wood).multiplyScalar(0.7).getHex(), pos: [0, 0, z] })),
+      ...[-0.135, -0.16].map(z => ({ geom: new THREE.TorusGeometry(0.0162, 0.0016, 3, 14), color: p.accent, pos: [0, 0, z] })),
+      { geom: new THREE.SphereGeometry(0.0125, 10, 6), color: p.gold, pos: [0, 0, 0.05], scale: [1, 1, 0.6] },
+      { geom: new THREE.CylinderGeometry(0.0015, 0.0015, 0.04, 4), color: p.accent, pos: [0, -0.018, 0.058], rot: [0.3, 0, 0] },
+      { geom: new THREE.ConeGeometry(0.006, 0.025, 6), color: p.accent, pos: [0, -0.045, 0.066], rot: [0.3, 0, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, TY + 0.06, TZ + 0.21], [{ type: 'capsule', r: 0.014, hh: 0.11, pos: new V3(0, 0, -0.07), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }], { mat: 'wood', mass: 0.12 });
     this.tool = this.item(t, { kind: 'striker', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.08 });

@@ -89,6 +89,93 @@ function flight(h, v0) {
   return new Float32Array(pts);
 }
 
+// ------------------------------------------------------------------ boardwalk dressing (round six detail pass)
+// Static only, merged by the kit, never a collider: a carved marquee gate, rope and brass on the counter, a seaside
+// diorama behind the targets. Copied per booth on purpose (one file per booth); each booth composes its own scene.
+const fr = x => x - Math.floor(x);
+const tint = (c, i, a = 0.07) => new THREE.Color(c).multiplyScalar(1 - a + 2 * a * fr(Math.sin(i * 12.9898 + 4.1) * 43758.5453));
+// a carved, painted post: a plinth, brass bands, a turned capital and a gold finial
+function carvedPost(k, p, x, z, h, i = 0) {
+  k.box(0.2, 0.14, 0.2, [x, 0.07, z], tint(p.trim, i));
+  k.box(0.16, 0.04, 0.16, [x, 0.16, z], p.gold);
+  k.cyl(0.048, 0.06, h - 0.32, [x, 0.18 + (h - 0.32) / 2, z], tint(p.post, i), { seg: 10 });
+  for (let j = 0; j < 4; j++) k.cyl(0.066, 0.066, 0.028, [x, 0.42 + j * (h - 0.75) / 3, z], j % 2 ? p.cloth1 : p.gold, { seg: 12 });
+  k.lathe([[0.05, 0], [0.085, 0.04], [0.068, 0.08], [0.1, 0.12], [0.1, 0.15], [0.03, 0.17]], [x, h - 0.15, z], tint(p.trim, i + 3), { seg: 12 });
+  k.sphere(0.045, [x, h + 0.06, z], p.gold, { seg: 10 });
+  k.cone(0.016, 0.08, [x, h + 0.13, z], p.gold, { seg: 6 });
+}
+// a marquee gate: two carved posts, an arched sign board lined with bulbs, a striped valance and a brass star crest
+function marqueeGate(k, p, { w, z, h = 2.35, rise = 0.24, seed = 0, valance = true }) {
+  const hw = w / 2, n = 14, arc = x => h + rise * (1 - (x / hw) ** 2);
+  for (const s of [-1, 1]) carvedPost(k, p, s * hw, z, h, seed + (s > 0 ? 1 : 0));
+  for (let i = 0; i < n; i++) {
+    const x0 = -hw + w * i / n, x1 = -hw + w * (i + 1) / n, y0 = arc(x0), y1 = arc(x1);
+    const len = Math.hypot(x1 - x0, y1 - y0) * 1.02, a = Math.atan2(y1 - y0, x1 - x0), xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+    const nx = -Math.sin(a), ny = Math.cos(a);
+    k.box(len, 0.15, 0.05, [xm, ym, z], tint(p.wall, i + seed), { rot: [0, 0, a], ground: false });
+    k.box(len, 0.028, 0.065, [xm + nx * 0.085, ym + ny * 0.085, z], p.cloth1, { rot: [0, 0, a], ground: false });
+    k.box(len, 0.028, 0.065, [xm - nx * 0.085, ym - ny * 0.085, z], p.trim, { rot: [0, 0, a], ground: false });
+    k.sphere(0.022, [xm, ym, z + 0.035], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    if (valance) {
+      k.box(len * 0.99, 0.15, 0.012, [xm - nx * 0.17, ym - ny * 0.17, z + 0.012], i % 2 ? p.cloth1 : p.cloth2, { rot: [0, 0, a], ground: false });
+      k.cyl(len / 2, len / 2, 0.012, [xm - nx * 0.245, ym - ny * 0.245, z + 0.012], i % 2 ? p.cloth1 : p.cloth2, { rot: [Math.PI / 2, 0, 0], seg: 10, ground: false });
+    }
+  }
+  // the crest: a brass medallion with a painted ring and a star of rays, a warm bulb in the middle
+  const cy = arc(0) + 0.16;
+  k.cyl(0.17, 0.17, 0.035, [0, cy, z + 0.01], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+  k.cyl(0.13, 0.13, 0.04, [0, cy, z + 0.012], p.trim, { rot: [Math.PI / 2, 0, 0], seg: 22, ground: false });
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, l = i % 2 ? 0.07 : 0.11; k.box(0.022, l, 0.012, [Math.sin(a) * l / 2, cy + Math.cos(a) * l / 2, z + 0.036], i % 2 ? p.cream : p.gold, { rot: [0, 0, -a], ground: false }); }
+  k.sphere(0.03, [0, cy, z + 0.04], p.bulb2, { glow: true, seg: 8 });
+  return cy;
+}
+// rope and brass along the counter: a rope rail on the front edge, brass corners, gold diamonds, marquee bulbs below
+function counterTrim(k, p, W, seed = 0) {
+  k.cyl(0.014, 0.014, W - 0.1, [0, 0.905, -0.435], tint(p.sand ?? p.cream, seed), { rot: [0, 0, Math.PI / 2], seg: 6 });
+  for (let i = 0; i < Math.floor((W - 0.1) / 0.08); i++) k.box(0.006, 0.03, 0.03, [-(W - 0.1) / 2 + 0.04 + i * 0.08, 0.905, -0.435], tint(p.wood, i), { rot: [0.6, 0, 0], ground: false });
+  for (const s of [-1, 1]) { k.box(0.07, 0.075, 0.07, [s * (W / 2 - 0.01), 0.96, -0.44], p.gold); k.sphere(0.022, [s * (W / 2 - 0.01), 1.015, -0.44], p.gold, { seg: 8 }); }
+  const sw = (W - 0.3) / 6;
+  for (let i = 1; i < 6; i++) k.box(0.07, 0.07, 0.012, [-(W - 0.3) / 2 + sw * i, 0.45, -0.442], p.gold, { rot: [0, 0, Math.PI / 4] });
+  for (let i = 0; i <= Math.round((W - 0.3) / 0.32); i++) k.sphere(0.016, [-(W - 0.3) / 2 + i * (W - 0.3) / Math.round((W - 0.3) / 0.32), 0.78, -0.438], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 5 });
+}
+// a lighthouse: banded tower, gallery, glowing lamp, red cap
+function lighthouse(k, p, x, z, h = 2.6, s = 1) {
+  k.cyl(0.26 * s, 0.3 * s, 0.14, [x, 0.07, z], p.stone ?? p.metal, { seg: 12 });
+  const bands = 5;
+  for (let i = 0; i < bands; i++) { const r0 = (0.22 - i * 0.022) * s, r1 = (0.22 - (i + 1) * 0.022) * s, bh = (h - 0.6) / bands; k.cyl(r1, r0, bh, [x, 0.14 + bh * (i + 0.5), z], i % 2 ? p.cloth1 : p.white, { seg: 14 }); }
+  const top = 0.14 + h - 0.6;
+  k.cyl(0.17 * s, 0.17 * s, 0.03, [x, top + 0.015, z], p.dark, { seg: 14 });
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; k.box(0.008, 0.09, 0.008, [x + Math.cos(a) * 0.16 * s, top + 0.07, z + Math.sin(a) * 0.16 * s], p.dark); }
+  k.cyl(0.165 * s, 0.165 * s, 0.01, [x, top + 0.115, z], p.dark, { seg: 14 });
+  k.cyl(0.09 * s, 0.09 * s, 0.22, [x, top + 0.14, z], p.bulb2, { glow: true, seg: 10 });
+  k.cone(0.13 * s, 0.2, [x, top + 0.35, z], p.cloth1, { seg: 12 });
+  k.sphere(0.025, [x, top + 0.47, z], p.gold, { seg: 6 });
+}
+// a palm: a leaning ringed trunk and drooping fronds
+function palm(k, p, x, z, h = 2.4, lean = 0.2, seed = 0) {
+  const segs = 7;
+  for (let i = 0; i < segs; i++) { const t = (i + 0.5) / segs; k.cyl(0.05, 0.06, h / segs * 1.05, [x + Math.sin(t * 1.4) * lean * t * h * 0.5, t * h, z], tint(p.wood, i + seed, 0.1), { rot: [0, 0, -lean * t], seg: 7 }); }
+  const tx = x + Math.sin(1.4) * lean * h * 0.5, ty = h;
+  for (let i = 0; i < 7; i++) { const a = i * Math.PI * 2 / 7 + seed; k.box(0.55, 0.012, 0.13, [tx + Math.cos(a) * 0.25, ty - 0.06, z + Math.sin(a) * 0.25], tint(p.green, i + seed, 0.12), { rot: [0, -a, -0.45], ground: false }); }
+  for (let i = 0; i < 3; i++) k.sphere(0.04, [tx + Math.cos(i * 2.1) * 0.05, ty - 0.08, z + Math.sin(i * 2.1) * 0.05], p.wood, { seg: 6 });
+}
+// a flat painted cloud of overlapping puffs
+function cloud(k, p, x, y, z, s = 1, seed = 0) {
+  for (let i = 0; i < 4; i++) k.sphere((0.22 - Math.abs(i - 1.5) * 0.05) * s, [x + (i - 1.5) * 0.2 * s, y + (i % 2) * 0.05 * s, z], tint(p.white, i + seed, 0.03), { scale: [1, 0.72, 0.35], seg: 10, ground: false, shade: 0 });
+}
+// the sea, seen past the back of the booth: a painted water flat with wave lines, a sail boat, gulls
+function seaFlat(k, p, w, z, seed = 0) {
+  const water = new THREE.Color(p.blue).lerp(new THREE.Color(p.teal), 0.35);
+  k.box(w, 0.7, 0.03, [0, 1.15, z], water, { ground: false, shade: 0 });
+  k.box(w, 0.05, 0.035, [0, 1.52, z], new THREE.Color(water).lerp(new THREE.Color(p.white), 0.45), { ground: false, shade: 0 });
+  for (let i = 0; i < 9; i++) k.box(0.3 + fr(i * 0.37 + seed) * 0.3, 0.012, 0.035, [-w / 2 + 0.3 + fr(i * 0.618 + seed * 0.3) * (w - 0.6), 1.1 + (i % 4) * 0.09, z + 0.005], new THREE.Color(water).lerp(new THREE.Color(p.white), 0.55), { ground: false, shade: 0 });
+  const bx = (fr(seed * 0.71) - 0.5) * w * 0.6;
+  k.box(0.32, 0.06, 0.04, [bx, 1.42, z + 0.03], p.white, { ground: false });
+  k.cone(0.13, 0.36, [bx + 0.02, 1.63, z + 0.035], p.cream, { seg: 3, scale: [1, 1, 0.12], ground: false });
+  k.cone(0.07, 0.2, [bx - 0.1, 1.55, z + 0.035], p.cloth1, { seg: 3, scale: [1, 1, 0.12], ground: false });
+  for (let i = 0; i < 2; i++) for (const s of [-1, 1]) k.box(0.09, 0.012, 0.01, [bx + 0.6 + i * 0.35 + s * 0.04, 2.25 + i * 0.2 + 0.015, z + 0.1], p.dark, { rot: [0, 0, s * 0.35], ground: false });
+}
+
 export default class LanternSkeet extends Booth {
   static info = {
     id: 'skeet', name: 'Lantern Skeet', icon: 'target',
@@ -122,6 +209,38 @@ export default class LanternSkeet extends Booth {
     this.shells = 0; this.cycleT = 0; this.kick = 0; this.heldT = 0; this.support = null;
     this.onStep(dt => this.step(dt));
     this.step(0);
+    this.dress();
+  }
+
+  // ---- the look (static, no colliders): a marquee gate, a scorer's post with a shell board, dunes with sea oats along the
+  // back of the field, and past the back the beach: the sea with a sail boat, a lighthouse, a palm, a little clubhouse
+  // with a striped roof. The middle of the sky stays clear for the lanterns.
+  dress() {
+    const k = this.kit, p = this.pal, D = 6;
+    marqueeGate(k, p, { w: 4.0, z: -1.3, h: 2.4, rise: 0.28, seed: 23 });
+    counterTrim(k, p, 4.4, 23);
+    // a scorer's post by the counter: a slate with twelve brass pegs (decoration), a lamp
+    const sx = -1.95, sz = -2.1;
+    k.cyl(0.03, 0.035, 1.6, [sx, 0.8, sz], p.post, { seg: 8 });
+    k.box(0.36, 0.44, 0.03, [sx + 0.2, 1.35, sz], p.dark);
+    k.box(0.4, 0.04, 0.04, [sx + 0.2, 1.59, sz], p.trim);
+    for (let i = 0; i < 12; i++) k.sphere(0.012, [sx + 0.08 + (i % 4) * 0.08, 1.48 - Math.floor(i / 4) * 0.11, sz + 0.02], p.gold, { seg: 6 });
+    k.sphere(0.04, [sx, 1.66, sz], p.bulb, { glow: true, seg: 8 });
+    // dunes and sea oats along the back of the field
+    for (const [x, r] of [[-1.6, 0.5], [-0.6, 0.6], [0.5, 0.55], [1.55, 0.5]]) k.sphere(r, [x, 0.1, -D + 0.3], tint(p.sand, x * 5), { scale: [1.4, 0.5, 0.45], seg: 14, shade: 0.1 });
+    for (let i = 0; i < 16; i++) k.cone(0.025, 0.26 + (i % 4) * 0.05, [-2.0 + i * 0.27, 0.35, -D + 0.25 - (i % 2) * 0.1], tint(p.green, i, 0.15), { seg: 4, rot: [0, 0, ((i % 5) - 2) * 0.12] });
+    // the beach past the back
+    seaFlat(k, p, 5.2, -D - 1.4, 9);
+    lighthouse(k, p, 2.05, -D - 0.9, 3.4);
+    palm(k, p, -2.1, -D - 0.6, 2.9, 0.35, 3);
+    const cx = -1.2, cz = -D - 0.9;
+    k.box(1.0, 1.3, 0.7, [cx, 0.65, cz], tint(p.wall, 4), { shade: 0.15 });
+    for (let i = 0; i < 6; i++) k.box(1.2 / 6 * 1.01, 0.03, 0.9, [cx - 0.6 + 1.2 / 6 * (i + 0.5), 1.42, cz], i % 2 ? p.cloth1 : p.cloth2, { rot: [0, 0, 0], ground: false });
+    k.cone(0.7, 0.35, [cx, 1.6, cz], p.trim, { seg: 4, rot: [0, Math.PI / 4, 0] });
+    k.box(0.3, 0.25, 0.02, [cx + 0.2, 0.85, cz + 0.36], p.glass);
+    k.sphere(0.03, [cx - 0.25, 1.1, cz + 0.37], p.bulb2, { glow: true, seg: 8 });
+    cloud(k, p, -1.7, 3.2, -D - 1.6, 1.0, 4);
+    cloud(k, p, 1.2, 3.45, -D - 1.7, 0.8, 9);
   }
   // a little striped trap house with a dark window toward the field (the tall one stands on stilts with a ladder)
   buildHouse(h) {
@@ -180,6 +299,14 @@ export default class LanternSkeet extends Booth {
       { geom: new THREE.TorusGeometry(0.02, 0.004, 4, 12, Math.PI), color: p.metal, pos: [0, -0.003, -0.03], rot: [0, Math.PI / 2, Math.PI] },
       { geom: new THREE.BoxGeometry(0.008, 0.024, 0.01), color: p.dark, pos: [0, 0.0, -0.032], rot: [0.3, 0, 0] },
       { geom: new THREE.BoxGeometry(0.044, 0.012, 0.03), color: p.gold, pos: [0, 0.064, 0.03] },                                  // call button (A / X)
+      // looks only: barrel bands, a muzzle crown, a rear sight, brass side plates, a cream inlay and a sling swivel on the stock
+      ...[-0.17, -0.32].map(z => ({ geom: new THREE.CylinderGeometry(0.0145, 0.0145, 0.012, 12), color: p.gold, pos: [0, 0.05, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.TorusGeometry(0.0135, 0.0025, 4, 12), color: p.dark, pos: [0, 0.05, -0.431] },
+      { geom: new THREE.BoxGeometry(0.02, 0.012, 0.008), color: p.dark, pos: [0, 0.066, -0.095] },
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.003, 0.034, 0.1), color: p.gold, pos: [s * 0.0215, 0.035, -0.02] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.003, 0.022, 0.06), color: p.cream, pos: [s * 0.0195, -0.008, 0.15], rot: [0.18, 0, 0] })),
+      { geom: new THREE.TorusGeometry(0.008, 0.002, 4, 10), color: p.metal, pos: [0, -0.045, 0.19], rot: [0, Math.PI / 2, 0] },
+      { geom: new THREE.BoxGeometry(0.036, 0.006, 0.12), color: p.dark, pos: [0, 0.007, -0.24] },
     ];
     const t = this.kit.thing(merged(parts), this.game.material(0, 'vertex'), [0.4, 1.2, 0.5], [
       { type: 'box', hx: 0.018, hy: 0.045, hz: 0.02, pos: new V3(0, -0.03, 0.012) },

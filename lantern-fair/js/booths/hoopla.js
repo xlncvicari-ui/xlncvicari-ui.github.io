@@ -14,6 +14,7 @@
 import { THREE, RAPIER, V3, Q } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth, botNoise } from './base.js';
+import { boardwalkGate, counterTrim, seaside } from './boardwalk-look.js';
 
 const R = 0.112, TUBE = 0.011;                          // ring: centre radius, rope radius (inside 20 cm, a fete hoopla ring)
 const PEG = {                                           // the peg kinds: radius, height, value
@@ -96,6 +97,27 @@ export default class PegHoopla extends Booth {
       k.sphere(0.012, [x + 0.03, 1.88, sz + 0.085], p.dark, { seg: 6 });
     });
     for (let i = 0; i < 9; i++) k.cone(0.06, 0.14, [-1.0 + i * 0.25, 2.22, sz - 0.06], i % 2 ? p.cloth1 : p.yellow, { rot: [Math.PI, 0, 0], seg: 3 });
+    this.dress(sz);
+  }
+
+  // Round six (2026-12-11): the look. A carved gate and a carousel diorama behind the back wall (boardwalk-look.js),
+  // a bulb marquee and brass finials on the prize stand, star and moon plush on its ends, a bow on every plush, and a
+  // brass ring at the foot of every peg. Visual only: no colliders.
+  dress(sz) {
+    const k = this.kit, p = this.pal;
+    boardwalkGate(this, { gull: 1 });
+    counterTrim(this);
+    seaside(this, { kind: 'carousel', sun: 1, boats: 1 });
+    for (let i = 0; i < 13; i++) k.sphere(0.02, [-1.08 + i * 0.18, 2.37, sz - 0.05], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    for (const s of [-1, 1]) {
+      k.sphere(0.05, [s * 1.12, 2.25, sz - 0.08], p.gold, { seg: 10, ground: false });
+      k.cone(0.02, 0.09, [s * 1.12, 2.33, sz - 0.08], p.gold, { seg: 8, ground: false });
+    }
+    for (let i = 0; i < 6; i++) { const x = -0.9 + i * 0.36; k.sphere(0.016, [x - 0.02, 1.8, sz + 0.08], i % 2 ? p.red : p.blue, { seg: 6, scale: [1.2, 0.7, 0.5] }); k.sphere(0.016, [x + 0.02, 1.8, sz + 0.08], i % 2 ? p.red : p.blue, { seg: 6, scale: [1.2, 0.7, 0.5] }); }
+    // a moon at the left end, a star at the right
+    k.torus(0.08, 0.035, [-1.0, 1.96, sz + 0.02], p.yellow, { arc: Math.PI * 1.2, rot: [0, 0, 1.2], seg: 14, tseg: 8, ground: false });
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; k.cone(0.035, 0.08, [1.0 + Math.sin(a) * 0.05, 1.92 + Math.cos(a) * 0.05, sz + 0.02], p.yellow, { rot: [0, 0, -a], seg: 4, ground: false }); }
+    for (const g of this.pegs) if (!g.local && g.base.y > 0.2) k.torus(g.r + 0.032, 0.004, [g.base.x, g.base.y + 0.012, g.base.z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 3 });
   }
 
   value(tier) { return tier === 'gold' ? 'gold' : (LAYOUTS[this.variant] || LAYOUTS[0]).values[tier]; }

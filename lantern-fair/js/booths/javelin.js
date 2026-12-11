@@ -19,6 +19,7 @@
 //                    off to the right. Time the throw so the hoop is in the javelin's path when it gets there.
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged, Kit } from '../core/kit.js';
+import * as Deco from './mars-deco.js';
 import { Booth, botNoise } from './base.js';
 
 const G = 9.81, LIFT = 0.62, GL = G * (1 - LIFT);
@@ -75,8 +76,32 @@ export default class StarJavelin extends Booth {
     k.box(W * 0.4, 0.4, 0.2, [0, 1.6, -D - 0.1], p.stone, {});
     for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.3; k.box(0.04, 0.8, 0.02, [Math.sin(a) * 0.55, 1.8 + Math.cos(a) * 0.45, -D + 0.02], i % 2 ? p.gold : p.teal, { rot: [0, 0, -a], ground: false }); }
     k.sphere(0.12, [0, 1.85, -D + 0.03], p.gold, { glow: true, seg: 12 });
+    this._decor();
     this.javs = [];
     this.onStep(dt => this.step(dt));
+  }
+
+  // ---- round six (all visual, no colliders): chrome pylons with little gold fans either side of the throwing end (no
+  // beam: lobs go high), gold inlay lines down the sand edges, lamps along the lane, banded strata walls and stepped towers
+  // outside the invisible walls, and the canyon with two spires and the moons behind the backstop
+  _decor() {
+    const k = this.kit, p = this.pal;
+    for (const s of [-1, 1]) {
+      Deco.pylon(k, p, [s * 1.62, -1.05], 2.3, 0.14);
+      Deco.sunburst(k, p, [s * 1.62, 2.55, -1.05], 0.32, 11);
+      Deco.sconce(k, p, [s * 1.62, 1.45, -0.97]);
+      k.box(0.02, 0.004, D - 1.6, [s * (W / 2 - 0.12), SAND_Y + 0.003, -1.3 - (D - 1.6) / 2], p.gold, { ground: false });
+      for (let i = 0; i < 5; i++) { const z = -2.5 - i * 1.9; k.cyl(0.018, 0.024, 0.24, [s * (W / 2 - 0.06), SAND_Y + 0.12, z], p.white, { seg: 8 }); k.sphere(0.02, [s * (W / 2 - 0.06), SAND_Y + 0.26, z], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 }); }
+    }
+    const strata = [p.stone, p.red, p.sand, p.deck, p.stone];
+    for (const s of [-1, 1]) for (let i = 0; i < 15; i++) {
+      const z = -1.6 - i * 0.68, h = 1.5 + Math.sin(i * 1.3 + s * 2) * 0.45 + (i % 3) * 0.15;
+      for (let j = 0; j < 4; j++) k.box(0.34 - j * 0.04, h / 4, 0.7, [s * (W / 2 + 0.2 + j * 0.02), h / 8 + j * h / 4, z], Deco.tint(strata[(i + j + (s > 0 ? 1 : 3)) % 5], i * 5 + j + (s > 0 ? 70 : 20), 0.14), { shade: 0.08 });
+    }
+    for (const [x, z, h, sd] of [[-2.15, -3.2, 2.5, 1], [2.15, -5.6, 2.2, 2], [-2.15, -8.2, 2.0, 3], [2.15, -9.8, 2.4, 4]]) Deco.stepTower(k, p, [x, z], h, 0.3, sd);
+    Deco.canyonWall(k, p, { x0: -2.2, x1: 2.2, z: -D - 0.25, h: 3.4, seed: 8 });
+    for (const [x, sd] of [[-1.25, 1], [1.3, 2]]) Deco.spire(k, p, [x, -D - 0.9], 3.7 + sd * 0.3, 0.28, sd);
+    Deco.moonStem(k, p, [-0.7, 3.9, -D - 0.6], 0.18); Deco.moonStem(k, p, [0.9, 3.5, -D - 0.7], 0.12);
   }
 
   // a flat-topped red mesa wall across the lane (Over the Mesa), banded like the canyon
@@ -139,6 +164,13 @@ export default class StarJavelin extends Booth {
       { geom: new THREE.ConeGeometry(0.016, 0.14, 10), color: p.metal, pos: [0, 0, -HALF + 0.07], rot: [-Math.PI / 2, 0, 0] },
       { geom: new THREE.ConeGeometry(0.014, 0.06, 8), color: [p.teal, p.gold, p.purple][i % 3], pos: [0, 0, HALF - 0.03], rot: [Math.PI / 2, 0, 0] },
       ...[0, 1, 2, 3].map(j => ({ geom: new THREE.BoxGeometry(0.002, 0.05, 0.09), color: p.gold, pos: [0, 0, HALF - 0.1], rot: [0, 0, j * Math.PI / 4] })),
+      // round six: gold ferrules either side of the grip, cord wraps, a chrome collar behind the point, a glowing tail cap
+      ...[-0.085, 0.085].map(z => ({ geom: new THREE.CylinderGeometry(0.0165, 0.0165, 0.012, 10), color: p.gold, pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
+      ...[-0.05, -0.017, 0.017, 0.05].map(z => ({ geom: new THREE.TorusGeometry(0.0152, 0.0022, 4, 12), color: p.dark, pos: [0, 0, z] })),
+      { geom: new THREE.CylinderGeometry(0.014, 0.012, 0.03, 10), color: p.white, pos: [0, 0, -HALF + 0.155], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(0.0125, 0.003, 4, 12), color: p.gold, pos: [0, 0, -HALF + 0.14] },
+      ...[0.25, 0.32].map(z => ({ geom: new THREE.CylinderGeometry(0.0118, 0.0118, 0.006, 10), color: p.teal, pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.SphereGeometry(0.008, 8, 6), color: p.bulb2, glow: true, pos: [0, 0, HALF + 0.002] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], [{ type: 'box', hx: 0.014, hy: 0.014, hz: HALF }], { mat: 'wood', mass: MASS, ccd: true, linDamp: 0, angDamp: 0.5 });
     const it = this.item(t, { kind: 'javelin', holdOffset: new V3(0, -0.01, -0.03), radius: 0.05, dropSpeed: 1.0 });

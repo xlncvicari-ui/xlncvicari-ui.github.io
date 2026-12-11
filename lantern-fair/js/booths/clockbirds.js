@@ -20,6 +20,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth, FOUL_REACH, GRAB_R } from './base.js';
+import { column, palazzo, lantern, cypress, urn, counterTrim, saturn, tint, stone, C as Col } from './titandeco.js';
 
 const W = 3.2, D = 5.0, FLOOR = 0.1;
 const V = 1.5, CLICK = 0.16, MAXC = 16, GF = 1.25, GD = 0.75, BOB = 0.09, FLAP = 22;   // flight (m/s, s, clicks)
@@ -112,6 +113,54 @@ export default class ClockBirds extends Booth {
     for (const sx of [-1, 1]) k.cyl(0.02, 0.025, 1.9, [sx * 1.2, 0.95, -0.95], p.post, { seg: 8 });
     k.torus(1.2, 0.02, [0, 1.9, -0.95], p.metal, { arc: Math.PI, seg: 24 });
     this.onStep(dt => { for (const it of this.items) if (it.fl && it.state === 'flying') this._fly(it, dt); });
+    this.decor();
+  }
+
+  // ---- round six: an aviary garden. The birdcage arch stands on fluted columns with a gilt outer ring, little brass
+  // songbirds perched along it, a flowering garland and a hanging cage lantern at its crown; the counter gets gilt
+  // scrolls; the perches gilt collars and flower rings at their feet; the lawn low hedges and urns along its edges; and
+  // behind the back wall a villa front with cypresses closes the garden.
+  decor() {
+    const k = this.kit, p = this.pal, L = this.L, st = stone(p), brass = Col(p.metal).lerp(Col(p.gold), 0.25);
+    // the arch
+    for (const sx of [-1, 1]) column(k, p, sx * 1.2, -0.95, 0, 1.9, 0.045, sx + 2);
+    k.torus(1.27, 0.012, [0, 1.9, -0.95], p.gold, { arc: Math.PI, seg: 30, tseg: 4, ground: false });
+    for (let i = 1; i < 20; i++) {
+      const a = i / 20 * Math.PI, x = Math.cos(a) * 1.235, y = 1.9 + Math.sin(a) * 1.235;
+      k.sphere(0.03 + 0.01 * ((i * 0.37) % 1), [x, y, -0.95], tint(Col(p.green).multiplyScalar(0.7), i, 0.16), { seg: 6, ground: false });
+      if (i % 3 === 0) k.sphere(0.018, [x * 0.97, y - 0.03, -0.93], i % 2 ? p.pink : p.cream, { seg: 6, ground: false });
+    }
+    // brass songbirds sitting on the arch (static, so they never get confused with the real ones: no keys, darker)
+    for (const a of [0.55, 2.6]) {
+      const x = Math.cos(a) * 1.25, y = 1.9 + Math.sin(a) * 1.25 + 0.04, c = Col(p.metal).multiplyScalar(0.8);
+      k.sphere(0.03, [x, y, -0.95], c, { seg: 10, scale: [1.4, 0.9, 1], ground: false });
+      k.sphere(0.02, [x + (a < 1.5 ? 0.035 : -0.035), y + 0.02, -0.95], c, { seg: 8, ground: false });
+      k.box(0.04, 0.004, 0.03, [x + (a < 1.5 ? -0.05 : 0.05), y + 0.01, -0.95], c, { rot: [0, 0, a < 1.5 ? 0.4 : -0.4], ground: false });
+    }
+    // the hanging cage lantern at the crown
+    k.cyl(0.003, 0.003, 0.25, [0, 2.98, -0.95], p.gold, { seg: 4, ground: false });
+    k.cyl(0.11, 0.11, 0.015, [0, 2.6, -0.95], p.gold, { seg: 16, ground: false });
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; k.box(0.004, 0.2, 0.004, [Math.cos(a) * 0.1, 2.7, -0.95 + Math.sin(a) * 0.1], p.gold, { ground: false }); }
+    k.sphere(0.105, [0, 2.8, -0.95], p.gold, { seg: 14, scale: [1, 0.5, 1], ground: false });
+    k.sphere(0.045, [0, 2.68, -0.95], p.bulb, { seg: 10, glow: true });
+    k.sphere(0.02, [0, 2.87, -0.95], p.gold, { seg: 8, ground: false });
+    // the counter's gilt scrolls
+    counterTrim(k, p, -W / 2 + 0.1, W / 2 - 0.1, -0.45, 0.8);
+    // the perches: a gilt collar under every pad, a ring of flowers at each post's foot
+    for (const pe of L.perches) {
+      k.torus(pe.r * 0.8 + 0.004, 0.005, [pe.x, pe.y - 0.022, pe.z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 4, ground: false });
+      if (pe.post && !L.canal) for (let j = 0; j < 7; j++) { const a = j * 0.9; k.sphere(0.025, [pe.x + Math.cos(a) * 0.12, FLOOR + 0.02, pe.z + Math.sin(a) * 0.12], j % 3 ? Col(p.green).multiplyScalar(0.75) : (j % 2 ? p.pink : p.cream), { seg: 6, ground: false }); }
+      if (pe.post && L.canal) k.sphere(0.03, [pe.x, FLOOR + 0.03, pe.z], p.gold, { seg: 8, scale: [1.6, 0.4, 1.6], ground: false });
+    }
+    // the lawn's edges: low hedges and urns (outside the birds' lines, under their flight)
+    for (const s of [-1, 1]) {
+      if (!L.canal) for (let j = 0; j < 7; j++) { const z0 = -0.9 - j * 0.56; if (z0 - 0.56 < -D + 0.05) break; k.box(0.14, 0.26 + 0.03 * ((j * 0.37) % 1), 0.55, [s * (W / 2 - 0.12), FLOOR + 0.13, z0 - 0.28], tint(Col(p.green).multiplyScalar(0.68), j + s, 0.14), { shade: 0.15 }); }
+      for (const z of L.canal ? [-1.1] : [-1.1, -4.75]) urn(k, p, s * (W / 2 - 0.2), FLOOR, z, 0.75, null, s + (z < -2 ? 5 : 1));
+    }
+    // behind the back wall: a villa front with cypresses
+    palazzo(k, p, { w: 3.0, z: -D - 0.12, h: 2.7, arches: 5, windows: 4, seed: 81 });
+    saturn(k, p, [0, 2.45, -D - 0.08], 0.12);
+    for (const s of [-1, 1]) { cypress(k, p, s * 1.35, -D - 0.45, 2.6, s + 3); cypress(k, p, s * 0.9, -D - 0.55, 2.2, s + 8); }
   }
 
   // ------------------------------------------------------------------ the birds
@@ -127,10 +176,21 @@ export default class ClockBirds extends Booth {
       { geom: new THREE.BoxGeometry(0.036, 0.004, 0.04), color: p.metal, pos: [0, 0.012, 0.052], rot: [0.35, 0, 0] },
       { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.028, 5), color: p.dark, pos: [0.01, -0.035, 0] },
       { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.028, 5), color: p.dark, pos: [-0.01, -0.035, 0] },
+      // round six: a gilt collar, a breast plate of scales, a crest, a fanned tail, gem eyes and little feet
+      { geom: new THREE.TorusGeometry(0.019, 0.003, 4, 14), color: p.gold, pos: [0, 0.012, -0.026], rot: [Math.PI / 2 - 0.5, 0, 0] },
+      ...[0, 1, 2].flatMap(r => [-1, 0, 1].map(c => ({ geom: new THREE.SphereGeometry(0.006, 6, 4), color: (r + c) % 2 ? p.gold : brass, pos: [c * 0.01, -0.006 - r * 0.009, -0.038 + r * 0.004], scale: [1, 0.7, 0.5] }))),
+      ...[-0.25, 0, 0.25].map(a => ({ geom: new THREE.ConeGeometry(0.004, 0.022, 5), color: p.gold, pos: [Math.sin(a) * 0.01, 0.048, -0.03], rot: [0.5, 0, -a] })),
+      ...[-0.45, -0.15, 0.15, 0.45].map(a => ({ geom: new THREE.BoxGeometry(0.01, 0.003, 0.05), color: a < 0 ? brass : p.gold, pos: [Math.sin(a) * 0.022, 0.018, 0.07], rot: [0.3, a, 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.SphereGeometry(0.0045, 6, 4), color: p.red, pos: [s * 0.0125, 0.027, -0.047] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.008, 0.002, 0.014), color: p.dark, pos: [s * 0.01, -0.049, -0.004] })),
     ]);
     const t = this.kit.thing(g, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'ball', r: 0.035 }, { mat: 'metal', mass: 0.12, ccd: true });
     const wc = [p.cloth1, p.accent, p.teal, p.purple][i % 4];
-    const wings = new THREE.Mesh(merged([-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.062, 0.004, 0.034), color: wc, pos: [s * 0.043, 0.012, 0.004], rot: [0, 0, s * 0.32] }))), this.game.material(0, 'vertex'));
+    // wings in two layers of feathers: the coloured covert and a brass flight-feather row with gilt tips (round six)
+    const wings = new THREE.Mesh(merged([-1, 1].flatMap(s => [
+      { geom: new THREE.BoxGeometry(0.062, 0.004, 0.034), color: wc, pos: [s * 0.043, 0.012, 0.004], rot: [0, 0, s * 0.32] },
+      ...[0, 1, 2, 3].map(j => ({ geom: new THREE.BoxGeometry(0.014, 0.003, 0.03 + j * 0.006), color: j === 3 ? p.gold : brass, pos: [s * (0.022 + j * 0.016), 0.01 + j * 0.005 * 0.32 * 0, 0.018 + j * 0.003], rot: [0, s * -0.12 * j, s * 0.32] })),
+    ])), this.game.material(0, 'vertex'));
     const key = new THREE.Mesh(merged([
       { geom: new THREE.CylinderGeometry(0.0032, 0.0032, 0.036, 6), color: p.gold, rot: [Math.PI / 2, 0, 0], pos: [0, 0, -0.01] },
       ...[-1, 1].map(s => ({ geom: new THREE.TorusGeometry(0.009, 0.0028, 5, 12), color: p.gold, pos: [0, s * 0.011, 0.012], rot: [0, Math.PI / 2, 0] })),

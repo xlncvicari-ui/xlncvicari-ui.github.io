@@ -59,6 +59,7 @@ export default class RCRoverJump extends Booth {
     // ripples in the sand
     for (let i = 0; i < 9; i++) k.box(TX * 1.9, 0.004, 0.012, [0, T + 0.001, TZ1 + 0.15 + i * 0.2], p.stone ?? p.wood, { ground: false });
     deco(k, p, 0, 0.1, -2.55, 1.9, 1.3);
+    this.buildYard();
     const [px, pz] = L.pad;
     k.cyl(0.1, 0.1, 0.012, [px, T + 0.006, pz], p.trim, { seg: 20, ground: false });
     k.torus(0.1, 0.006, [px, T + 0.013, pz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20 });
@@ -85,6 +86,13 @@ export default class RCRoverJump extends Booth {
       { geom: new THREE.CylinderGeometry(0.002, 0.002, 0.08, 4), color: p.metal, pos: [0.025, 0.09, 0.04] },
       { geom: new THREE.SphereGeometry(0.006, 6, 4), color: p.accent, pos: [0.025, 0.13, 0.04] },
       ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ geom: new THREE.CylinderGeometry(0.018, 0.018, 0.016, 12), color: p.dark, pos: [sx * 0.043, 0.018, sz * 0.035], rot: [0, 0, Math.PI / 2] })),
+      // gold hubs, chrome fenders, a teal windscreen, twin headlamps, a little dish on the deck
+      ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => ({ geom: new THREE.CylinderGeometry(0.007, 0.007, 0.018, 8), color: p.gold, pos: [sx * 0.044, 0.018, sz * 0.035], rot: [0, 0, Math.PI / 2] })),
+      ...[-1, 1].map(sx => ({ geom: new THREE.BoxGeometry(0.02, 0.005, 0.11), color: p.white, pos: [sx * 0.043, 0.038, 0] })),
+      { geom: new THREE.BoxGeometry(0.046, 0.016, 0.004), color: p.accent, pos: [0, 0.058, -0.016], rot: [-0.4, 0, 0], glow: true },
+      ...[-1, 1].map(sx => ({ geom: new THREE.SphereGeometry(0.006, 6, 4), color: p.bulb, pos: [sx * 0.022, 0.032, -0.056], glow: true })),
+      { geom: new THREE.LatheGeometry([[0.002, 0], [0.012, 0.004], [0.018, 0.01]].map(([r, y]) => new THREE.Vector2(r, y)), 10), color: p.white, pos: [-0.02, 0.068, 0.035], rot: [-0.5, 0, 0] },
+      ...[-1, 1].map(sx => ({ geom: new THREE.BoxGeometry(0.004, 0.012, 0.03), color: p.gold, pos: [sx * 0.026, 0.055, 0.01] })),
     ]);
     this.rover = new THREE.Mesh(rov, mat); this.root.add(this.rover);
     this.barMat = new THREE.MeshBasicMaterial({ color: p.bulb });
@@ -92,17 +100,60 @@ export default class RCRoverJump extends Booth {
     this.onStep(dt => this._sim(dt));
   }
 
+  // ---- the yard round the sand table: the red canyon behind, the deco gate, a model canyon along the table's far edge,
+  // chevrons on the table's apron, gold feet, and a spare rover in a little garage
+  buildYard() {
+    const k = this.kit, p = this.pal;
+    canyon(k, p, { w: 2.4, z: -2.75, h: 2.0, seed: 6 });
+    gate(k, p, { w: 2.4, z: -0.75, fan: 0.3 });
+    k.box(TX * 2, 0.1, 0.02, [0, T - 0.1, TZ0 + 0.0], p.trim, {});
+    chevrons(k, p, -TX + 0.1, TX - 0.1, T - 0.1, TZ0 + 0.012, 0.07);
+    for (const s of [-1, 1]) for (const z of [TZ0 + 0.05, TZ1 - 0.05]) { k.cyl(0.05, 0.06, 0.04, [s * (TX - 0.06), 0.12, z], p.gold, { seg: 10 }); k.torus(0.034, 0.006, [s * (TX - 0.06), T * 0.55, z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 12, tseg: 4 }); }
+    // the model canyon: low strata on a shelf just past the far rim (off the table, so the rover never meets it)
+    k.box(TX * 2 + 0.06, 0.04, 0.16, [0, T - 0.02, TZ1 - 0.1], p.trim, {});
+    const bands = [p.stone ?? p.red, p.red, p.sand ?? p.floor, p.deck ?? p.wood];
+    for (let i = 0; i < 12; i++) {
+      const x = -TX + (i + 0.5) * (TX * 2 / 12), hh = 0.12 + 0.16 * rnd01(i, 6) + 0.1 * Math.abs(x) / TX;
+      for (let j = 0; j < 3; j++) k.box(TX * 2 / 12 * 1.02, hh / 3, 0.12 - (j % 2) * 0.015, [x, T + hh / 3 * (j + 0.5), TZ1 - 0.1], tint(bands[(i + j) % 4], i * 3 + j, 6), { ground: false, shade: 0.05 });
+    }
+    // a spare rover up on blocks in a little stepped garage (right), a drum of fuel and a tyre (left)
+    const gx = 1.0, gz = -1.5;
+    k.box(0.3, 0.26, 0.3, [gx, 0.23, gz], p.wall, {});
+    k.box(0.34, 0.04, 0.34, [gx, 0.38, gz], p.trim, {});
+    k.box(0.22, 0.04, 0.22, [gx, 0.42, gz], p.gold, {});
+    k.box(0.2, 0.16, 0.01, [gx - 0.151, 0.2, gz], p.dark, { rot: [0, Math.PI / 2, 0], ground: false });
+    k.box(0.14, 0.05, 0.2, [gx - 0.02, 0.5, gz], p.red, {});
+    k.box(0.1, 0.035, 0.1, [gx - 0.02, 0.54, gz], p.cream, {});
+    for (const s of [-1, 1]) for (const t of [-1, 1]) k.cyl(0.035, 0.035, 0.03, [gx - 0.02 + s * 0.085, 0.47, gz + t * 0.07], p.dark, { rot: [0, 0, Math.PI / 2], seg: 12 });
+    k.cyl(0.09, 0.09, 0.26, [-1.0, 0.23, -1.55], p.red, { seg: 14 });
+    for (const y of [0.15, 0.31]) k.torus(0.09, 0.008, [-1.0, y, -1.55], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 4 });
+    k.torus(0.09, 0.035, [-1.0, 0.13, -1.2], p.dark, { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 8 });
+  }
+
   makeItem() {
     const p = this.pal;
     const geo = merged([
       { geom: new THREE.BoxGeometry(0.12, 0.03, 0.08), color: p.metal },
       { geom: new THREE.BoxGeometry(0.11, 0.008, 0.07), color: p.trim, pos: [0, 0.018, 0] },
-      { geom: new THREE.CylinderGeometry(0.006, 0.006, 0.025, 6), color: p.dark, pos: [-0.03, 0.03, 0] },
       { geom: new THREE.CylinderGeometry(0.006, 0.006, 0.025, 6), color: p.dark, pos: [0.03, 0.03, 0] },
       { geom: new THREE.CylinderGeometry(0.0025, 0.0025, 0.14, 5), color: p.metal, pos: [0.05, 0.08, -0.03], rot: [-0.3, 0, 0] },
       { geom: new THREE.SphereGeometry(0.008, 6, 4), color: p.red, pos: [0.05, 0.15, -0.05] },
+      // rounded chrome grips, a gold band with chevrons, a little teal screen, a gold sunburst badge
+      ...[-1, 1].map(s => ({ geom: new THREE.CylinderGeometry(0.02, 0.02, 0.08, 12), color: p.white, pos: [s * 0.06, -0.002, 0], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.BoxGeometry(0.122, 0.006, 0.01), color: p.gold, pos: [0, 0.006, 0.037] },
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.016, 0.003, 0.004), color: p.gold, pos: [s * 0.005, 0.0235, 0.03], rot: [0, s * 0.6, 0] })),
+      { geom: new THREE.BoxGeometry(0.036, 0.003, 0.022), color: p.accent, pos: [0, 0.0235, -0.022], glow: true },
+      { geom: new THREE.CylinderGeometry(0.01, 0.01, 0.003, 12), color: p.gold, pos: [0, 0.0235, 0.012] },
+      ...[0, 1, 2, 3, 4].map(i => { const a = Math.PI * (0.1 + 0.2 * i); return { geom: new THREE.BoxGeometry(0.002, 0.003, 0.008), color: p.gold, pos: [Math.cos(a) * 0.014, 0.0235, 0.012 - Math.sin(a) * 0.014], rot: [0, a - Math.PI / 2, 0] }; }),
+      { geom: new THREE.TorusGeometry(0.006, 0.0015, 4, 8), color: p.gold, pos: [0.05, 0.03, -0.012], rot: [-0.3, 0, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.3, 1.2, STAND - 0.1], [{ type: 'box', hx: 0.06, hy: 0.016, hz: 0.04 }], { mat: 'metal', mass: 0.25 });
+    // the thumbstick on the remote leans the way your real stick does (on the left grip pad)
+    this.knob = new THREE.Mesh(merged([
+      { geom: new THREE.CylinderGeometry(0.004, 0.004, 0.02, 6), color: p.dark, pos: [0, 0.01, 0] },
+      { geom: new THREE.CylinderGeometry(0.011, 0.011, 0.007, 12), color: p.red, pos: [0, 0.021, 0] },
+    ]), this.game.material(0, 'vertex'));
+    this.knob.position.set(-0.03, 0.022, 0); t.mesh.add(this.knob);
     this.remote = this.item(t, { kind: 'remote', tool: true, holdOffset: new V3(0, 0, -0.02), radius: 0.08 });
     return this.remote;
   }
@@ -180,12 +231,14 @@ export default class RCRoverJump extends Booth {
     const m = this.L.mesas.find(m => this.onMesa(m, R.x, R.z) && Math.abs(R.y - (T + m.H)) < 0.005);
     const at = this.kit.toWorld([R.x, R.y + 0.15, R.z]);
     this.game.audio?.play('thunk', { pos: at, strength: 0.4 });
+    this.game.fx?.burst?.('dust', at, this.pal.sand ?? this.pal.cream, 0.3);
     this.remote.hand?.pulse(0.5, 40);
     this.log.push({ ev: 'land', mesa: m ? (m.gold ? 'gold' : m.pts) : null, t: this.turnTime });
     if (m && !this.scored.has(m)) {
       this.scored.add(m); m.lamp.material.color.set(m.gold ? this.pal.gold : this.pal.bulb);
       if (m.gold) { this.makeAce(at); this.detail = 'On the gold mesa!'; R.v = 0; this.ended = true; this.later(1.4, () => this.clear()); return; }
       this.award(m.pts, 'landed!', at);
+      this.game.fx?.burst?.('sparkle', at, this.pal.bulb, 0.6);
     } else if (!m) this.game.fx?.say?.('Missed!', at);
     R.v = 0;
     this._endRun(true);
@@ -215,6 +268,7 @@ export default class RCRoverJump extends Booth {
     this.rover.position.set(R.x, R.phase === 'wait' ? R.y + 0.02 : R.y, R.z);
     const ramp = !R.air && this.onRamp(R.x, R.z), pitch = R.air ? Math.atan2(R.vy, Math.max(0.05, R.vh)) * 0.7 : ramp ? Math.atan2(ramp.H, ramp.L) * Math.cos(R.yaw - ramp.yaw) : 0;
     this.rover.quaternion.setFromEuler(new THREE.Euler(pitch, -R.yaw, 0, 'YXZ'));
+    if (this.knob) { const st = this.stick(); this.knob.rotation.set(-st.y * 0.35, 0, -st.x * 0.35); }
   }
   busy() { return false; }
   // the middle of the band of ramp speeds whose arc comes down on mesa m (worked out by flying the rover's own arc)
@@ -274,13 +328,101 @@ export default class RCRoverJump extends Booth {
   }
 }
 
-// An Art Deco backdrop: a stepped panel with a gold sunburst on top
+// ------------------------------------------------------------------ Rover Yard scenery (round six detail pass)
+// Static, merged into the booth's one mesh, no colliders: nothing here touches play.
+const fr = x => x - Math.floor(x);
+const rnd01 = (i, s) => fr(Math.sin(i * 12.9898 + s * 78.233) * 43758.5453);
+const tint = (c, i, s, a = 0.07) => new THREE.Color(c).multiplyScalar(1 - a + 2 * a * rnd01(i, s));
+
+// An Art Deco workshop front: a stepped panel, chrome side pylons with teal glass, gold bands and a sunburst
 function deco(k, p, x, y, z, w, h) {
   k.box(w, h, 0.06, [x, y + h / 2, z], p.trim, {});
   k.box(w - 0.1, h - 0.1, 0.02, [x, y + h / 2, z + 0.035], p.wall, { ground: false });
+  k.box(w - 0.1, 0.02, 0.025, [x, y + h - 0.09, z + 0.045], p.gold, { ground: false });
   k.box(w * 0.72, 0.14, 0.06, [x, y + h + 0.07, z], p.trim, {});
   k.box(w * 0.46, 0.14, 0.06, [x, y + h + 0.21, z], p.trim, {});
+  k.box(w * 0.72 + 0.02, 0.018, 0.07, [x, y + h + 0.14, z], p.gold, { ground: false });
   const cy = y + h + 0.28;
-  for (let i = 0; i < 11; i++) { const a = Math.PI * (0.06 + 0.88 * i / 10); k.box(0.022, 0.3, 0.015, [x + Math.cos(a) * 0.24, cy + Math.sin(a) * 0.24, z + 0.04], p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+  for (let i = 0; i < 11; i++) { const a = Math.PI * (0.06 + 0.88 * i / 10); k.box(0.022, i % 2 ? 0.24 : 0.3, 0.015, [x + Math.cos(a) * (i % 2 ? 0.21 : 0.24), cy + Math.sin(a) * (i % 2 ? 0.21 : 0.24), z + 0.04], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
   k.cyl(0.1, 0.1, 0.03, [x, cy, z + 0.05], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, ground: false });
+  k.cyl(0.06, 0.06, 0.035, [x, cy, z + 0.055], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 18, ground: false, glow: true });
+  // side pylons: chrome shafts with stepped caps and a strip of teal glass
+  for (const s of [-1, 1]) {
+    const px = x + s * (w / 2 + 0.06);
+    k.box(0.12, h + 0.25, 0.12, [px, y + (h + 0.25) / 2, z], p.white, { shade: 0.1 });
+    for (let j = 0; j < 3; j++) k.box(0.15 - j * 0.04, 0.06, 0.15 - j * 0.04, [px, y + h + 0.28 + j * 0.06, z], j % 2 ? p.gold : p.trim, {});
+    k.box(0.03, h * 0.6, 0.01, [px, y + h * 0.45, z + 0.062], p.accent, { glow: true, ground: false });
+    for (let j = 0; j < 3; j++) k.box(0.13, 0.02, 0.13, [px, y + 0.25 + j * h * 0.35, z], p.gold, {});
+  }
+  // chevrons along the foot
+  for (let i = 0; i < Math.floor(w / 0.24); i++) for (const s of [-1, 1]) k.box(0.1, 0.02, 0.01, [x - w / 2 + 0.12 + i * 0.24 + s * 0.035, y + 0.12, z + 0.05], p.gold, { rot: [0, 0, s * 0.6], ground: false });
+}
+
+// The red canyon that closes the view: layered strata stepped like a mesa (a taller, darker row behind), rock pillars at
+// the sides, dunes and loose rocks on the floor. w: width, z: front face of the wall, h: height in the middle.
+function canyon(k, p, { w, z, h = 2.2, seed = 1, pillars = true, floor = true }) {
+  const sand = p.sand ?? p.floor, stone = p.stone ?? p.wood, bands = [stone, p.red, sand, p.deck ?? stone, stone];
+  const n = Math.max(5, Math.round(w / 0.36)), cw = w / n;
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + cw * (i + 0.5), edge = Math.abs(x) / (w / 2), hh = h * (0.8 + 0.25 * edge + 0.14 * rnd01(i, seed));
+    for (let j = 0; j < 5; j++) {
+      const bh = hh / 5, dz = (j % 2) * 0.05 + rnd01(i * 7 + j, seed) * 0.04;
+      k.box(cw * 1.02, bh * 1.01, 0.38 + dz, [x, bh * (j + 0.5), z - 0.19 + dz / 2], tint(bands[(i + j + seed) % 5], i * 5 + j, seed), { shade: 0.08 });
+    }
+    if (i % 2 === seed % 2) k.box(cw * 0.78, 0.07, 0.3, [x, hh + 0.035, z - 0.2], tint(sand, i, seed + 3), { shade: 0.05 });
+  }
+  const n2 = Math.ceil(n / 2), cw2 = w / n2;
+  for (let i = 0; i < n2; i++) {
+    const x = -w / 2 + cw2 * (i + 0.5), hh = h * (1.15 + 0.2 * rnd01(i + 40, seed));
+    for (let j = 0; j < 4; j++) k.box(cw2 * 1.01, hh / 4 * 1.01, 0.34, [x, hh / 4 * (j + 0.5), z - 0.57], tint(bands[(i + j + 2) % 5], i * 3 + j + 90, seed).multiplyScalar(0.86), { shade: 0.06 });
+  }
+  if (pillars) for (const s of [-1, 1]) for (const [dz, ph, r] of [[0.32, 1.7, 0.15], [0.78, 1.35, 0.12]]) {
+    const px = s * (w / 2 - 0.16), pz = z + dz, hgt = ph * (0.92 + 0.16 * rnd01(dz * 10 + s, seed));
+    k.cyl(r * 0.78, r, hgt, [px, hgt / 2, pz], tint(stone, dz * 9 + s, seed), { seg: 6 });
+    k.cyl(r * 0.84, r * 0.84, 0.1, [px, hgt * 0.55, pz], p.red, { seg: 6 });
+    k.cyl(r * 0.84, r * 0.86, 0.06, [px, hgt * 0.3, pz], tint(p.deck ?? stone, dz + s, seed), { seg: 6 });
+    k.cyl(r * 0.55, r * 0.78, 0.2, [px, hgt + 0.1, pz], sand, { seg: 6 });
+  }
+  if (floor) {
+    for (const s of [-1, 1]) {
+      k.sphere(0.5, [s * (w / 2 - 0.35), 0.08, z + 0.3], tint(sand, s + 5, seed), { scale: [1.5, 0.3, 0.9], seg: 14, shade: 0.1 });
+      for (let i = 0; i < 4; i++) {
+        const r = 0.035 + 0.04 * rnd01(i + s * 11, seed);
+        k.add(new THREE.DodecahedronGeometry(r, 0), [s * (w / 2 - 0.12 - 0.25 * rnd01(i + 20 + s, seed)), 0.1 + r * 0.5, z + 0.5 + 0.5 * rnd01(i + 30 + s, seed)], tint(stone, i + s * 3, seed, 0.12), { rot: [i, i * 2.1, 0] });
+      }
+    }
+  }
+}
+
+// A chrome Art Deco gate over the booth: stepped pylons with gold bands, teal glass and lamp globes, a lintel with
+// chevrons and a gold sunburst fan. lintel: false leaves the sky open (only the pylons stand).
+function gate(k, p, { w, z, h = 2.3, fan = 0.46, lintel = true }) {
+  const x0 = w / 2 - 0.12;
+  for (const s of [-1, 1]) {
+    const x = s * x0;
+    k.box(0.2, 0.14, 0.2, [x, 0.17, z], p.trim, {});
+    k.box(0.13, h - 0.24, 0.13, [x, 0.24 + (h - 0.24) / 2, z], p.white, { shade: 0.12 });
+    for (let j = 0; j < 4; j++) k.box(0.15, 0.024, 0.15, [x, 0.6 + j * (h - 0.8) / 3, z], p.gold, {});
+    k.box(0.024, h * 0.5, 0.006, [x, h * 0.55, z + 0.068], p.accent, { glow: true, ground: false });
+    for (let j = 0; j < 3; j++) k.box(0.2 - j * 0.05, 0.07, 0.2 - j * 0.05, [x, h + 0.035 + j * 0.07, z], j % 2 ? p.gold : p.trim, {});
+    k.cyl(0.012, 0.012, 0.08, [x, h + 0.25, z], p.gold, { seg: 6 });
+    k.sphere(0.045, [x, h + 0.32, z], p.bulb, { glow: true, seg: 10 });
+  }
+  if (!lintel) return;
+  k.box(2 * x0, 0.08, 0.1, [0, h, z], p.trim, {});
+  k.box(2 * x0, 0.022, 0.11, [0, h - 0.045, z], p.gold, { ground: false });
+  for (let i = 0; i < Math.floor(2 * x0 / 0.22) - 2; i++) for (const s of [-1, 1]) k.box(0.07, 0.014, 0.008, [-x0 + 0.33 + i * 0.22 + s * 0.024, h, z + 0.054], p.gold, { rot: [0, 0, s * 0.6], ground: false });
+  const cy = h + 0.05;
+  for (let i = 0; i < 13; i++) {
+    const a = Math.PI * (i + 0.5) / 13, len = i % 2 ? fan * 0.72 : fan;
+    k.box(0.03, len, 0.018, [Math.cos(a) * (0.14 + len / 2), cy + Math.sin(a) * (0.14 + len / 2), z], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false });
+  }
+  k.cyl(0.15, 0.15, 0.035, [0, cy, z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false });
+  k.cyl(0.095, 0.095, 0.045, [0, cy, z + 0.004], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false, glow: true });
+}
+
+// a row of gold chevrons along x (on the front face of a stand, desk or rim)
+function chevrons(k, p, x0, x1, y, z, size = 0.1, col = p.gold) {
+  const n = Math.max(1, Math.floor((x1 - x0) / (size * 2.4)));
+  for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + 0.5) / n; for (const s of [-1, 1]) k.box(size, size * 0.2, 0.008, [x + s * size * 0.34, y, z], col, { rot: [0, 0, s * 0.6], ground: false }); }
 }

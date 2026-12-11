@@ -17,6 +17,7 @@ import { merged } from '../core/kit.js';
 import { GROUP_HELD } from '../core/phys.js';
 import { Booth } from './base.js';
 import { velForTime } from '../core/throw.js';
+import * as TD from './titan-canal-deco.js';
 
 const HEAD_Z = -0.3, EDGE = new V3(0, -0.075, HEAD_Z);     // the head's place on the handle, the middle of the edge (hatchet frame)
 const BITE = Math.cos(50 * Math.PI / 180);                 // how square the edge must meet the face
@@ -65,7 +66,52 @@ export default class HatchetToss extends Booth {
       const t = k.thing(geo, this.game.material(0, 'vertex'), [R.x, R.y, R.z], [{ type: 'cyl', r: R.r, hh: DEPTH / 2, pos: new V3(0, 0, -DEPTH / 2), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }], { kind: 'kinematic', mat: 'wood' });
       return { ...R, i, faceZ: R.z, thing: t };
     });
+    this.buildDecor();
     this.onStep(dt => this.step(dt));
+  }
+
+  // ---- round six: the Arsenale shipwrights' yard. An arched gate with a mask over the counter, a galley on the stocks
+  // rising behind the plank wall (oar ports, a gilt rail, two masts with furled sails), palazzi beyond, an anchor and a
+  // coil of rope against the wall, iron bands and a gilt name board on the wall, gilt trim on the counter.
+  // Static, no colliders.
+  buildDecor() {
+    const k = this.kit, p = this.pal, T = TD.tones(p);
+    TD.gate(k, p, { w: 2.7, z: -1.0, h: 2.4, style: 'arch', crest: 'mask', r: 0.07, seed: 71 });
+    TD.giltTrim(k, p, -1.35, 1.35, 0.765, -0.442, { step: 0.27, h: 0.07 });
+    TD.palazzi(k, p, { x0: -1.7, x1: 1.7, z: -5.75, h: [2.7, 3.6], seed: 72, lit: 0.4 });
+    TD.saturnSky(k, p, [-1.0, 4.6, -6.4], 0.45);
+    // the galley on its stocks, side on, peeking over the wall
+    const gz = -5.05, gy = 1.95;
+    k.sphere(1, [0, gy, gz], p.dark, { scale: [1.55, 0.42, 0.3], seg: 22 });
+    k.box(2.6, 0.05, 0.5, [0, gy + 0.02, gz], p.wood, { ground: false });
+    k.box(2.7, 0.03, 0.03, [0, gy + 0.08, gz + 0.27], p.gold, { ground: false });
+    for (let i = 0; i < 12; i++) k.sphere(0.022, [-1.1 + i * 0.2, gy - 0.07, gz + 0.29], p.dark, { seg: 6, scale: [1, 1, 0.4], ground: false });
+    k.cone(0.06, 0.5, [1.6, gy + 0.18, gz], p.dark, { rot: [0, 0, -1.0], seg: 6, ground: false });
+    k.cone(0.06, 0.4, [-1.55, gy + 0.22, gz], p.dark, { rot: [0, 0, 0.7], seg: 6, ground: false });
+    for (const [x, h] of [[-0.45, 1.7], [0.55, 1.4]]) {
+      k.cyl(0.03, 0.04, h, [x, gy + h / 2, gz], p.wood, { seg: 8, ground: false });
+      k.cyl(0.016, 0.016, 1.0, [x, gy + h * 0.8, gz + 0.02], p.wood, { rot: [0, 0, Math.PI / 2 - 0.12], seg: 6, ground: false });
+      k.cyl(0.04, 0.04, 0.9, [x, gy + h * 0.8 - 0.05, gz + 0.03], p.cream, { rot: [0, 0, Math.PI / 2 - 0.12], seg: 8, ground: false });
+      k.box(0.1, 0.06, 0.004, [x + 0.06, gy + h + 0.03, gz], p.cloth1, { ground: false });
+    }
+    for (const x of [-1.0, -0.3, 0.4, 1.1]) k.box(0.08, gy - 0.3, 0.08, [x, (gy - 0.3) / 2, gz], p.wood, {});   // the stocks
+    // the plank wall: iron bands, a gilt name board with a Saturn badge
+    for (const y of [0.35, 1.65]) k.box(2.62, 0.04, 0.012, [0, y, -4.405], p.dark, { ground: false });
+    for (let i = 0; i < 9; i++) for (const y of [0.35, 1.65]) k.sphere(0.012, [-1.2 + i * 0.3, y, -4.398], p.gold, { seg: 6, ground: false });
+    k.box(0.9, 0.16, 0.02, [0, 1.88, -4.4], p.cloth1, { ground: false });
+    k.box(0.94, 0.02, 0.025, [0, 1.97, -4.398], p.gold, { ground: false });
+    k.box(0.94, 0.02, 0.025, [0, 1.79, -4.398], p.gold, { ground: false });
+    TD.saturn(k, p, [0, 1.88, -4.385], 0.07, { glow: false });
+    // an anchor leaning on the wall, and a coil of rope
+    const ax = 1.1, az = -4.28;
+    k.cyl(0.02, 0.02, 0.8, [ax, 0.45, az], p.dark, { rot: [0.12, 0, 0], seg: 8 });
+    k.torus(0.2, 0.02, [ax, 0.2, az + 0.02], p.dark, { rot: [0, 0, Math.PI], arc: Math.PI, seg: 12, tseg: 5 });
+    for (const s of [-1, 1]) k.cone(0.035, 0.08, [ax + s * 0.2, 0.22, az + 0.02], p.dark, { seg: 4, ground: false });
+    k.box(0.36, 0.04, 0.04, [ax, 0.78, az - 0.04], p.wood, { ground: false });
+    k.torus(0.04, 0.01, [ax, 0.9, az - 0.05], p.gold, { seg: 10, tseg: 4, ground: false });
+    for (let i = 0; i < 4; i++) k.torus(0.12 - i * 0.022, 0.018, [-0.55, 0.06 + i * 0.03, -4.15], p.cream, { rot: [Math.PI / 2, 0, 0], seg: 16, tseg: 5 });
+    // lanterns on the gate's side of the yard
+    for (const s of [-1, 1]) { TD.pole(k, p, s * 1.35, -4.2, 1.6, { seed: s + 77, c2: s > 0 ? p.cloth1 : p.blue }); TD.lantern(k, p, [s * 1.35, 1.77, -4.2], 0.9); }
   }
   // the end grain: a disc of pale wood, painted rings, a bark rim and the length of log behind it (pre-coloured)
   faceGeo(R) {
@@ -93,6 +139,13 @@ export default class HatchetToss extends Booth {
       { geom: new THREE.BoxGeometry(0.022, 0.06, 0.05), color: p.dark, pos: [0, 0.0, HEAD_Z] },
       { geom: new THREE.BoxGeometry(0.012, 0.05, 0.07), color: p.metal, pos: [0, -0.05, HEAD_Z] },
       { geom: new THREE.BoxGeometry(0.004, 0.012, 0.074), color: p.white, pos: [0, -0.074, HEAD_Z] },
+      // round six (visual only): a gilt pommel and collar, leather wraps, rivets on the head, a little velvet tassel
+      { geom: new THREE.SphereGeometry(0.019, 10, 8), color: p.gold, pos: [0, 0, 0.05], scale: [1, 1, 0.6] },
+      { geom: new THREE.CylinderGeometry(0.0175, 0.0175, 0.006, 10), color: p.gold, pos: [0, 0, -0.04], rot: [Math.PI / 2, 0, 0] },
+      ...[-0.1, -0.16, -0.22].map(z => ({ geom: new THREE.CylinderGeometry(0.0168, 0.0168, 0.006, 10), color: p.dark, pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.CylinderGeometry(0.016, 0.016, 0.014, 10), color: p.gold, pos: [0, 0, HEAD_Z + 0.033], rot: [Math.PI / 2, 0, 0] },
+      ...[-1, 1].flatMap(s => [-0.012, 0.012].map(z => ({ geom: new THREE.SphereGeometry(0.004, 6, 4), color: p.gold, pos: [s * 0.012, 0.01, HEAD_Z + z] }))),
+      { geom: new THREE.ConeGeometry(0.008, 0.03, 6), color: [p.cloth1, p.accent, p.teal][i % 3], pos: [0, -0.02, 0.06], rot: [Math.PI, 0, 0] },
     ]);
     const shapes = [
       { type: 'capsule', r: 0.016, hh: 0.17, pos: new V3(0, 0, -0.13), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) },

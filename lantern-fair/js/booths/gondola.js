@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as TD from './titan-canal-deco.js';
 
 const STAND = 0.3;                                   // everyone stands here: the whole canal has to be in reach of the oar
 const TABLE_Y = 0.8, WATER_Y = 0.775;                // table top, water surface
@@ -119,6 +120,7 @@ export default class GondolaCourse extends Booth {
       k.box(0.22, 0.015, 0.075, [x, TABLE_Y + h + 0.008, z], p.trim, { ground: false });
       for (let w = 0; w < 3; w++) k.box(0.026, 0.04, 0.004, [x - 0.06 + w * 0.06, TABLE_Y + h * 0.62, z + 0.031], p.dark, { ground: false });
     }
+    this._decor(TW, TD, TZ);
     // the timer: a candle bar on the front edge of the table
     this.barMat = new THREE.MeshBasicMaterial({ color: p.bulb });
     this.bar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.016, 0.016), this.barMat);
@@ -133,6 +135,45 @@ export default class GondolaCourse extends Booth {
     this._place();
   }
 
+  // ---- round six: the model canal sits in a Venetian loggia. An arched gate with a mask over the table, palazzi and a
+  // campanile behind the back net, gilt trim and carved feet on the table, a model campanile and lamps on the table's
+  // corners, lit windows and gilt cornices on the little palazzi. Static, no colliders.
+  _decor(TW, TDp, TZ) {
+    const k = this.kit, p = this.pal, T = TD.tones(p), front = TZ + TDp / 2 + 0.02;
+    TD.gate(k, p, { w: 1.95, z: -1.25, h: 2.3, style: 'arch', crest: 'mask', r: 0.065, seed: 11 });
+    TD.palazzi(k, p, { x0: -1.7, x1: 1.7, z: -2.02, h: [1.9, 2.9], seed: 12, lit: 0.45 });
+    // a campanile rising behind the palazzi
+    const cx = 0.75, cz = -2.55;
+    k.box(0.36, 3.6, 0.36, [cx, 1.8, cz], T.terracotta, { shade: 0.1 });
+    for (let i = 0; i < 4; i++) k.box(0.38, 0.03, 0.38, [cx, 0.9 + i * 0.75, cz], T.istria, {});
+    k.box(0.4, 0.5, 0.4, [cx, 3.85, cz], T.istria, {});
+    for (const dx of [-0.09, 0, 0.09]) k.box(0.06, 0.34, 0.01, [cx + dx, 3.85, cz + 0.205], p.bulb, { glow: true, ground: false });
+    k.cone(0.24, 0.6, [cx, 4.4, cz], T.terracotta.clone().multiplyScalar(0.8), { seg: 4, rot: [0, Math.PI / 4, 0] });
+    k.sphere(0.04, [cx, 4.74, cz], p.gold, { seg: 10, ground: false });
+    // the table: gilt band, carved stone corners with gold finials
+    TD.giltTrim(k, p, -TW / 2 + 0.05, TW / 2 - 0.05, TABLE_Y - 0.09, front - 0.012, { step: 0.22, h: 0.07 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * (TW / 2 + 0.015), z = TZ + sz * (TDp / 2 + 0.015);
+      k.box(0.06, TABLE_Y - 0.06, 0.06, [x, (TABLE_Y - 0.06) / 2, z], TD.tint(T.istria, sx * 2 + sz + 9), {});
+      k.sphere(0.045, [x, 0.035, z], T.stone, { seg: 10, scale: [1, 0.6, 1] });
+    }
+    // little lamps on the back corners of the table, and a model campanile at the back right
+    for (const sx of [-1, 1]) { k.cyl(0.005, 0.005, 0.2, [sx * (TW / 2 - 0.03), TABLE_Y + 0.1, TZ - TDp / 2 + 0.03], T.iron, { seg: 5, ground: false }); TD.lantern(k, p, [sx * (TW / 2 - 0.03), TABLE_Y + 0.23, TZ - TDp / 2 + 0.03], 0.45); }
+    const mx = TW / 2 - 0.1, mz = TZ - TDp / 2 + 0.06;
+    k.box(0.05, 0.34, 0.05, [mx, TABLE_Y + 0.17, mz], T.terracotta, { ground: false });
+    k.box(0.058, 0.06, 0.058, [mx, TABLE_Y + 0.37, mz], T.istria, { ground: false });
+    k.box(0.02, 0.04, 0.002, [mx, TABLE_Y + 0.37, mz + 0.03], p.bulb, { glow: true, ground: false });
+    k.cone(0.036, 0.09, [mx, TABLE_Y + 0.445, mz], T.terracotta.clone().multiplyScalar(0.8), { seg: 4, rot: [0, Math.PI / 4, 0], ground: false });
+    k.sphere(0.007, [mx, TABLE_Y + 0.495, mz], p.gold, { seg: 6, ground: false });
+    // the little palazzi on the table get gilt cornices and lit arched windows on their upper floor
+    for (let i = 0; i < 5; i++) {
+      const x = -0.56 + i * 0.28, h = 0.16 + (i % 3) * 0.05, z = TZ - TDp / 2 + 0.05;
+      for (let w = 0; w < 3; w++) k.box(0.022, 0.026, 0.004, [x - 0.06 + w * 0.06, TABLE_Y + h * 0.88, z + 0.031], (i + w) % 2 ? p.bulb : p.dark, { glow: (i + w) % 2 === 1, ground: false });
+      k.box(0.21, 0.006, 0.07, [x, TABLE_Y + h + 0.018, z], p.gold, { ground: false });
+      k.box(0.05, 0.05, 0.004, [x, TABLE_Y + 0.025, z + 0.031], p.dark, { ground: false });
+    }
+  }
+
   _boatGeo() {
     const p = this.pal, S = (r, w = 12) => new THREE.SphereGeometry(r, w, 8);
     return merged([
@@ -145,6 +186,13 @@ export default class GondolaCourse extends Booth {
       { geom: new THREE.CylinderGeometry(0.006, 0.007, 0.03, 8), color: p.white, pos: [-0.055, 0.035, 0] },
       { geom: S(0.007, 8), color: p.cream, pos: [-0.055, 0.056, 0] },
       { geom: new THREE.CylinderGeometry(0.009, 0.009, 0.003, 10), color: p.dark, pos: [-0.055, 0.063, 0] },
+      // round six: the ferro's six teeth, gilt rails along both gunwales, a sea horse on each side, the gondolier's stripes and oar
+      ...[0, 1, 2, 3, 4, 5].map(i => ({ geom: new THREE.BoxGeometry(0.009, 0.0025, 0.004), color: p.white, pos: [BOAT_L * 0.95 - 0.006, 0.019 + i * 0.0038, 0] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(BOAT_L * 1.5, 0.002, 0.002), color: p.gold, pos: [0, 0.019, s * BOAT_B * 0.68] })),
+      ...[-1, 1].map(s => ({ geom: S(0.005, 6), color: p.gold, pos: [0.0, 0.03, s * 0.017] })),
+      { geom: new THREE.CylinderGeometry(0.0062, 0.0068, 0.006, 8), color: p.cloth1, pos: [-0.055, 0.03, 0] },
+      { geom: new THREE.CylinderGeometry(0.0012, 0.0012, 0.07, 4), color: p.wood, pos: [-0.06, 0.04, 0.012], rot: [0.5, 0, 0.3] },
+      { geom: new THREE.BoxGeometry(0.004, 0.004, 0.012), color: p.wood, pos: [-0.07, 0.012, 0.03] },
     ]);
   }
 
@@ -154,6 +202,15 @@ export default class GondolaCourse extends Booth {
       { geom: new THREE.CylinderGeometry(0.014, 0.016, 0.12, 10), color: p.cloth1, pos: [0, 0, 0.02], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.CylinderGeometry(0.007, 0.009, OAR_L - 0.05, 8), color: p.wood, pos: [0, 0, -(OAR_L - 0.05) / 2], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.BoxGeometry(0.036, 0.006, 0.09), color: p.gold, pos: [0, 0, -OAR_L + 0.01] },
+      // round six (visual only): a gilt pommel and ferrule, two bands on the grip, a velvet ribbon, a carved blade edge
+      { geom: new THREE.SphereGeometry(0.018, 10, 8), color: p.gold, pos: [0, 0, 0.085] },
+      { geom: new THREE.CylinderGeometry(0.0165, 0.0165, 0.006, 10), color: p.gold, pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.0165, 0.0165, 0.006, 10), color: p.gold, pos: [0, 0, 0.05], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.011, 0.016, 0.02, 10), color: p.gold, pos: [0, 0, -0.045], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.BoxGeometry(0.003, 0.03, 0.012), color: p.cloth1, pos: [0.012, -0.012, -0.05], rot: [0.2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.0095, 0.0095, 0.008, 8), color: p.gold, pos: [0, 0, -OAR_L + 0.06], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.BoxGeometry(0.04, 0.007, 0.006), color: p.cloth1, pos: [0, 0, -OAR_L + 0.055] },
+      { geom: new THREE.CylinderGeometry(0.018, 0.018, 0.0062, 12, 1, false, 0, Math.PI), color: p.gold, pos: [0, 0, -OAR_L - 0.035], rot: [0, Math.PI / 2, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.3, 1.1, STAND - 0.1], [
       { type: 'capsule', r: 0.012, hh: OAR_L / 2, pos: new V3(0, 0, -OAR_L / 2 + 0.04), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) },

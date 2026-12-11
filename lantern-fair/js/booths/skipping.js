@@ -11,6 +11,7 @@
 // 2 Floating Rings (three rings float on the water: +2 / +2 / +3 for a skip that touches down inside one).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { Booth, botNoise } from './base.js';
+import { palazzi, archGate, lantern, pole, mask, mix, tint, gild } from './titan-deco.js';
 import { velForSpeed } from '../core/throw.js';
 
 const WATER_Y = 0.5, TANK_FLOOR = 0.12, TANK_X = 1.22, TANK_Z0 = -0.55, TANK_Z1 = -10.4;
@@ -110,7 +111,49 @@ export default class StoneSkipping extends Booth {
 
     this.stones = [];
     this.onStep(dt => this.water_(dt));
+    this.dress();
   }
+
+  // round six: the trough becomes a little rio. A stone bridge and a street of palazzi with a campanile close the far
+  // end, striped mooring poles and candle lanterns line both quays, strings of lanterns cross overhead, the trough's
+  // walls get a velvet band with gilt studs, and a column-and-arch gate stands over the throwing end
+  dress() {
+    const k = this.kit, p = this.pal, hw = 1.6, st = mix(p.cream, p.wall, 0.3), wallH = WATER_Y + 0.08;
+    palazzi(k, p, { x0: -hw, x1: hw, z: -10.86, hMin: 2.6, hMax: 3.5, seed: 37, tower: 1.25, lit: 0.35 });
+    // the bridge beyond the end wall: a stone arch, its deck and a parapet with balusters, a lantern at the crown
+    const bz = -10.62;
+    k.torus(1.35, 0.1, [0, 0.1, bz], st, { arc: Math.PI, scale: [1, 0.85, 1], seg: 32, tseg: 6, ground: false });
+    for (let i = 0; i < 11; i++) { const a = Math.PI * (i + 0.5) / 11; k.box(0.03, 0.2, 0.2, [Math.cos(a) * 1.35, 0.1 + Math.sin(a) * 1.15, bz], mix(st, p.dark, 0.2), { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    for (const s of [-1, 1]) k.box(0.5, 1.2, 0.2, [s * 1.4, 0.6, bz], st, { ground: false });
+    k.box(3.2, 0.08, 0.26, [0, 1.3, bz], st, { ground: false });
+    k.box(3.2, 0.05, 0.1, [0, 1.62, bz + 0.06], st, { ground: false });
+    for (let i = 0; i <= 18; i++) k.cyl(0.018, 0.026, 0.26, [-1.55 + i * 3.1 / 18, 1.47, bz + 0.06], st, { seg: 6, ground: false });
+    lantern(k, p, [0, 1.65, bz + 0.06], 1.3);
+    mask(k, p, [0, 1.12, bz + 0.12], 0.9, p.white, { plume: false });
+    // quays: mooring poles and lanterns down both sides, strings of lanterns across
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+      const z = -2.2 - i * 2.4;
+      pole(k, p, [s * 1.43, 0.1, z], 1.45 + ((i + (s > 0)) % 2) * 0.2, (i + (s > 0)) % 2 ? [p.cloth1, p.cream] : [p.teal, p.cream], 0.035);
+      lantern(k, p, [s * 1.43, 0.1, z - 1.2], 1.4);
+    }
+    for (const z of [-3.4, -6.4, -9.2]) {
+      const n = 10;
+      for (let i = 0; i <= n; i++) { const t = i / n, x = -hw + 2 * hw * t, y = 2.35 - Math.sin(t * Math.PI) * 0.3; k.cyl(0.03, 0.03, 0.06, [x, y, z], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 8, ground: false }); }
+      for (let i = 0; i < n; i++) {
+        const t0 = i / n, t1 = (i + 1) / n, x0 = -hw + 2 * hw * t0, x1 = -hw + 2 * hw * t1, y0 = 2.39 - Math.sin(t0 * Math.PI) * 0.3, y1 = 2.39 - Math.sin(t1 * Math.PI) * 0.3;
+        k.box(Math.hypot(x1 - x0, y1 - y0), 0.006, 0.006, [(x0 + x1) / 2, (y0 + y1) / 2, z], p.dark, { rot: [0, 0, Math.atan2(y1 - y0, x1 - x0)], ground: false });
+      }
+      for (const s of [-1, 1]) k.cyl(0.03, 0.035, 2.35, [s * hw, 1.2, z], p.post, { seg: 8 });
+    }
+    // the trough's walls: a velvet band with gilt studs on the outside
+    const len = TANK_Z0 - TANK_Z1, mz = (TANK_Z0 + TANK_Z1) / 2;
+    for (const s of [-1, 1]) {
+      k.box(0.008, 0.12, len, [s * (TANK_X + 0.085), wallH - 0.14, mz], p.cloth1, { ground: false });
+      for (let i = 0; i < 20; i++) k.sphere(0.016, [s * (TANK_X + 0.09), wallH - 0.14, TANK_Z0 - 0.25 - i * (len - 0.5) / 19], p.gold, { seg: 6, scale: [0.5, 1, 1], ground: false });
+    }
+    archGate(k, p, { w: 2.9, z: -1.4, h: 2.0, rise: 0.36, drapes: true });
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.5); }
 
   makeItem(i) {
     const cols = [this.pal.metal, this.pal.cream, this.pal.wood];

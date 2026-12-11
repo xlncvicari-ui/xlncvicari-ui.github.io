@@ -18,6 +18,7 @@ import { THREE, RAPIER, V3, Q } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { GROUP_HELD, GROUP_STATIC, MATERIALS } from '../core/phys.js';
 import { Booth, botNoise } from './base.js';
+import { boardwalkGate, seaside } from './boardwalk-look.js';
 
 const D2R = Math.PI / 180;
 const R = 0.041, BALLS = 9;                        // a real Skee-Ball (3.25 in); balls per game
@@ -184,7 +185,29 @@ export default class SkeeRoll extends Booth {
     k.box(0.11, 0.03, rl, [r0.x, Y0 - 0.035, (r0.z + r1.z) / 2], p.trim);
     for (const s of [-1, 1]) k.box(0.012, 0.05, rl, [r0.x + s * 0.055, Y0 - 0.005, (r0.z + r1.z) / 2], p.gold);
     k.cyl(0.02, 0.025, Y0 - 0.05, [r0.x, (Y0 - 0.05) / 2, (r0.z + r1.z) / 2], p.post, { seg: 8 });
+    this.dress();
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a Ferris wheel diorama behind the back wall
+  // (boardwalk-look.js), a gold sunburst crest on the cabinet's marquee, bulbs down the cage's front posts, a painted
+  // front panel with the five ring colours and brass corners on the cabinet. Visual only: no colliders.
+  dress() {
+    const k = this.kit, p = this.pal;
+    boardwalkGate(this, { gull: -1 });
+    seaside(this, { kind: 'wheel', sun: -1, boats: 1 });
+    const my = CAGE_Y + 0.34, mz = TOP.z - 0.035;
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (i + 0.5) / 9, len = i % 2 ? 0.1 : 0.15; k.box(0.022, len, 0.015, [Math.cos(a) * (0.06 + len / 2), my + Math.sin(a) * (0.06 + len / 2), mz], i % 2 ? p.yellow : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    k.cyl(0.06, 0.06, 0.02, [0, my, mz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 16, ground: false });
+    k.cyl(0.035, 0.035, 0.024, [0, my, mz + 0.002], p.accent, { rot: [Math.PI / 2, 0, 0], seg: 14, glow: true, ground: false });
+    const cz0 = LIP.z + 0.08;
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.sphere(0.012, [s * (HW + 0.033), LANE1.y + 0.12 + i * (CAGE_Y - LANE1.y - 0.1) / 4, cz0 + 0.13], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 5 });
+    // the front panel under the apron: a dark plaque with the ring colours, brass corners
+    k.box(LW + 0.06, 0.34, 0.012, [0, 0.4, Z0 + 0.006], p.trim, { ground: false });
+    k.box(LW - 0.04, 0.24, 0.012, [0, 0.4, Z0 + 0.012], p.dark, { ground: false });
+    [p.cloth1, p.green, p.blue, p.red, p.gold].forEach((c, i) => k.cyl(0.025, 0.025, 0.01, [-0.2 + i * 0.1, 0.4, Z0 + 0.02], c, { rot: [Math.PI / 2, 0, 0], seg: 12, ground: false }));
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) k.box(0.04, 0.04, 0.016, [sx * (LW / 2 + 0.01), 0.4 + sy * 0.15, Z0 + 0.012], p.gold, { ground: false });
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('sparkle', pos, null, 0.4); }
 
   // A ring wall on the target board: a circle of short boards (colliders only; drawn by a lathe).
   ridge(c, rr) {

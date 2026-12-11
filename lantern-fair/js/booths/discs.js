@@ -70,6 +70,65 @@ export default class DiscBaskets extends Booth {
     this.baskets = L.baskets.map(([x, z], i) => this.makeBasket(x, z, i, !!(L.spin && i === 1)));
     this.discs = [];
     this.onStep((dt, t) => this.step(dt, t));
+    this.buildHeadland(nz);
+  }
+
+  // ---- round six (looks only, no colliders): a pine headland past the net (rock bluff in strata, pines, a boardwalk
+  // path with a bench, a flagpole, the sea), a timber tee arch with a carved sign and bulbs, rope-and-post edging
+  buildHeadland(nz) {
+    const k = this.kit, p = this.pal, C = c => new THREE.Color(c), tint = (c, i) => C(c).multiplyScalar(0.9 + (Math.abs(Math.round(i * 37)) % 10) / 70);
+    const z0 = nz - 0.35;
+    // rough meadow and the rock bluff: stacked slabs in stone and sand bands, stepping up toward the sides
+    k.box(3.8, 0.03, 2.6, [0, 0.115, z0 - 1.2], C(p.green).multiplyScalar(0.85), { shade: 0.05 });
+    for (let i = 0; i < 10; i++) {
+      const x = -1.8 + i * 0.4, h = 0.5 + Math.abs(x) * 0.42 + Math.sin(i * 2.3) * 0.12;
+      for (let j = 0; j < 4; j++) k.box(0.42 + (j % 2) * 0.04, h / 4, 0.5 - j * 0.06, [x + ((j % 2) - 0.5) * 0.03, 0.1 + h / 8 + j * h / 4, z0 - 2.3 + j * 0.03], tint([p.stone, p.sand, p.stone, p.cream][j], i + j), { shade: 0.08 });
+      k.sphere(0.2 + (i % 3) * 0.05, [x, 0.1 + h, z0 - 2.3], tint(p.green, i), { seg: 7, scale: [1.3, 0.45, 1.1] });
+    }
+    // pines: stacked cones in two greens, trunks, on the bluff and the meadow
+    for (const [x, z, s] of [[-1.5, z0 - 2.0, 1.1], [-1.0, z0 - 2.5, 0.9], [1.4, z0 - 2.1, 1.2], [1.65, z0 - 2.6, 0.8], [-1.6, z0 - 0.6, 0.75], [1.55, z0 - 0.7, 0.7], [0.7, z0 - 2.6, 0.8]]) {
+      const y0 = 0.1 + (Math.abs(z0 - 2.0 - z) < 0.8 ? 0.5 + Math.abs(x) * 0.42 : 0);
+      k.cyl(0.05 * s, 0.07 * s, 0.4 * s, [x, y0 + 0.2 * s, z], p.wood, { seg: 6 });
+      for (let j = 0; j < 3; j++) k.cone((0.42 - j * 0.1) * s, (0.55 - j * 0.08) * s, [x, y0 + (0.5 + j * 0.3) * s, z], tint(j % 2 ? p.green : p.teal, x * 3 + j), { seg: 8 });
+    }
+    // a boardwalk path across the meadow with a rope rail, a bench and a flagpole
+    for (let i = 0; i < 14; i++) k.box(0.12, 0.03, 0.55, [-1.65 + i * 0.25, 0.15, z0 - 0.95], tint(p.deck, i), { rot: [0, (i % 3 - 1) * 0.03, 0] });
+    for (let i = 0; i < 6; i++) { const x = -1.65 + i * 0.66; k.cyl(0.025, 0.03, 0.5, [x, 0.4, z0 - 1.25], p.post, { seg: 6 }); k.sphere(0.03, [x, 0.66, z0 - 1.25], p.gold, { seg: 6 }); if (i < 5) k.torus(0.33, 0.008, [x + 0.33, 0.64, z0 - 1.25], p.cream, { arc: Math.PI, rot: [0, 0, Math.PI], scale: [1, 0.2, 1], seg: 12, tseg: 3, ground: false }); }
+    k.box(0.9, 0.05, 0.3, [0.8, 0.45, z0 - 0.55], p.wood);
+    k.box(0.9, 0.25, 0.04, [0.8, 0.66, z0 - 0.7], p.wood, { rot: [-0.15, 0, 0] });
+    for (const s of [-1, 1]) k.box(0.05, 0.38, 0.3, [0.8 + s * 0.42, 0.29, z0 - 0.55], p.trim);
+    k.cyl(0.02, 0.025, 2.6, [-0.9, 1.4, z0 - 0.5], p.white, { seg: 8 });
+    k.sphere(0.04, [-0.9, 2.72, z0 - 0.5], p.gold, { seg: 8 });
+    k.box(0.4, 0.22, 0.01, [-0.69, 2.5, z0 - 0.5], p.cloth1);
+    k.box(0.4, 0.07, 0.012, [-0.69, 2.5, z0 - 0.5], p.cloth2);
+    // the sea past the bluff, whitecaps
+    k.box(3.8, 0.02, 2.5, [0, 0.03, z0 - 4.0], p.blue, { ground: false, shade: 0 });
+    for (let i = 0; i < 6; i++) k.box(0.3 + (i % 3) * 0.12, 0.012, 0.03, [-1.6 + i * 0.64, 0.05, z0 - 3.2 - (i % 3) * 0.6], p.white, { ground: false });
+    // ---- the tee arch: squared timber posts with brass bands, a carved crossbeam, a sign with three coloured discs, bulbs
+    const az = -1.7, ax = 1.38, ah = 2.5;
+    for (const s of [-1, 1]) {
+      k.box(0.12, ah, 0.12, [s * ax, ah / 2, az], tint(p.wood, s + 5));
+      k.box(0.18, 0.12, 0.18, [s * ax, 0.06, az], p.trim);
+      for (const y of [0.4, 1.3, 2.1]) k.box(0.135, 0.035, 0.135, [s * ax, y, az], p.gold);
+      k.box(0.06, 0.5, 0.06, [s * (ax - 0.18), ah - 0.3, az], p.wood, { rot: [0, 0, s * 0.78] });
+      k.cone(0.1, 0.2, [s * ax, ah + 0.2, az], p.cloth1, { seg: 4, rot: [0, Math.PI / 4, 0] });
+      k.sphere(0.025, [s * ax, ah + 0.32, az], p.gold, { seg: 6 });
+    }
+    k.box(2 * ax + 0.4, 0.16, 0.14, [0, ah, az], p.wood);
+    for (const s of [-1, 1]) k.box(0.04, 0.16, 0.15, [s * (ax + 0.2), ah, az], p.trim);
+    for (let i = 0; i < 14; i++) k.sphere(0.017, [-ax + 0.1 + i * (2 * ax - 0.2) / 13, ah - 0.1, az + 0.06], i % 3 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    const sy = ah + 0.3;
+    k.box(1.0, 0.36, 0.05, [0, sy, az], p.trim);
+    k.box(1.06, 0.03, 0.06, [0, sy + 0.18, az], p.gold);
+    k.box(1.06, 0.03, 0.06, [0, sy - 0.18, az], p.gold);
+    [p.blue, p.red, p.gold].forEach((c, i) => { k.cyl(0.11, 0.11, 0.02, [(i - 1) * 0.3, sy, az + 0.03], c, { rot: [Math.PI / 2, 0, 0], seg: 20, ground: false }); k.torus(0.07, 0.006, [(i - 1) * 0.3, sy, az + 0.045], p.white, { seg: 16, tseg: 3, ground: false }); });
+    // ---- rope edging along the green, posts with brass caps
+    for (const s of [-1, 1]) for (let i = 0; i < 7; i++) {
+      const z = -1.6 - i * 0.95;
+      k.cyl(0.022, 0.026, 0.35, [s * 1.38, 0.27, z], tint(p.post, i), { seg: 6 });
+      k.sphere(0.03, [s * 1.38, 0.46, z], p.gold, { seg: 6 });
+      if (i < 6) k.torus(0.475, 0.007, [s * 1.38, 0.45, z - 0.475], p.cream, { rot: [0, Math.PI / 2, Math.PI], arc: Math.PI, scale: [1, 0.18, 1], seg: 12, tseg: 3, ground: false });
+    }
   }
 
   buildTree(t) {
@@ -154,6 +213,10 @@ export default class DiscBaskets extends Booth {
       { geom: new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28), color: col },
       { geom: new THREE.RingGeometry(DR * 0.45, DR * 0.55, 24), color: p.white, pos: [0, DH / 2 + 0.0008, 0], rot: [-Math.PI / 2, 0, 0] },
       { geom: new THREE.CircleGeometry(DR * 0.18, 5), color: p.white, pos: [0, DH / 2 + 0.0008, 0], rot: [-Math.PI / 2, 0, 0] },
+      // round six: a gold flight ring, a dark rim band, and a little gold star on the hot stamp
+      { geom: new THREE.RingGeometry(DR * 0.7, DR * 0.74, 28), color: p.gold, pos: [0, DH / 2 + 0.0006, 0], rot: [-Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(DR * 0.99, 0.0022, 3, 28), color: p.dark, pos: [0, 0, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CircleGeometry(DR * 0.09, 5), color: p.gold, pos: [0, DH / 2 + 0.0012, 0], rot: [-Math.PI / 2, 0, Math.PI / 5] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], { type: 'cyl', r: DR, hh: DH / 2 }, { mat: 'plastic', mass: DM, ccd: true, linDamp: 0, angDamp: 0.3 });
     const it = this.item(t, { kind: 'disc', radius: DR, holdOffset: new V3(0, -0.02, -0.1), holdRot: [0, 0, 0], dropSpeed: 1.0 });

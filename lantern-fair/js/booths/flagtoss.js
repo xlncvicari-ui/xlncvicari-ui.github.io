@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { palazzi, lagoon, lantern, mask, pole, mix, tint, gild } from './titan-deco.js';
 
 const STAND = 0.35, G = 9.81;
 const V_TOSS = 1.5, CATCH_R = 0.1, DROP_Y = 0.55, TOSSES = 5;
@@ -59,8 +60,50 @@ export default class FlagToss extends Booth {
       k.box(0.3, 0.16, 0.01, [x - s * 0.17, H - 0.15, z], p.cloth1, { ground: false });
     }
     this.marksY = marks;
+    this.dress();
     this.onStep(dt => this._step(dt));
   }
+
+  // round six: the flag-throwers' piazza. Palazzi and a campanile behind a strip of lagoon, gonfalons hanging from the
+  // masts, a carved well-head with its iron arch, two parade drums, mooring poles and lanterns, a mask on each mast
+  dress() {
+    const k = this.kit, p = this.pal, hw = 1.2, z = STAND - 0.75;
+    palazzi(k, p, { x0: -hw - 0.05, x1: hw + 0.05, z: -2.2, hMin: 2.2, hMax: 2.9, seed: 9, tower: 0.95 });
+    lagoon(k, p, this.game, { x0: -hw, x1: hw, z0: -1.8, z1: -2.2 });
+    for (const s of [-1, 1]) {
+      const x = s * 0.85, H = 1.0 + this.L.hTop + 0.6;
+      // a gonfalon on a gilt crossbar, hung on the outer side of each mast
+      k.box(0.36, 0.02, 0.02, [x + s * 0.2, H - 0.45, z], p.gold, { ground: false });
+      k.box(0.3, 0.55, 0.008, [x + s * 0.2, H - 0.75, z], s > 0 ? p.purple : p.cloth1, { ground: false });
+      for (let i = 0; i < 3; i++) k.cone(0.05, 0.12, [x + s * 0.2 + (i - 1) * 0.1, H - 1.08, z], s > 0 ? p.purple : p.cloth1, { rot: [Math.PI, 0, 0], seg: 4, scale: [1, 1, 0.1], ground: false });
+      k.box(0.3, 0.04, 0.01, [x + s * 0.2, H - 0.62, z + 0.002], p.gold, { ground: false });
+      mask(k, p, [x + s * 0.2, H - 0.82, z + 0.012], 0.7, p.white, { plume: false });
+      lantern(k, p, [s * 1.05, 0.14, STAND - 1.3], 1.5);
+      pole(k, p, [s * 1.12, 0.1, -1.95], 1.4 + (s > 0 ? 0.2 : 0), s > 0 ? [p.teal, p.cream] : [p.cloth1, p.cream]);
+      // a parade drum on its side, rope lacing in zigzags
+      const dx = s * 0.55, dz = STAND - 1.35;
+      k.cyl(0.13, 0.13, 0.2, [dx, 0.27, dz], tint(p.cloth1, s + 3), { seg: 18 });
+      for (const y of [0.17, 0.37]) k.cyl(0.14, 0.14, 0.025, [dx, y, dz], p.gold, { seg: 18 });
+      k.cyl(0.125, 0.125, 0.004, [dx, 0.385, dz], p.cream, { seg: 18, ground: false });
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.box(0.006, 0.21, 0.006, [dx + Math.cos(a) * 0.132, 0.27, dz + Math.sin(a) * 0.132], p.cream, { rot: [0, -a, 0.45], ground: false }); }
+      k.cyl(0.006, 0.006, 0.3, [dx + 0.05, 0.42, dz + 0.05], p.wood, { rot: [0.3, 0, 0.9], seg: 5, ground: false });
+    }
+    // the well-head (vera da pozzo): a carved drum on two steps, a gilt band, an iron arch with a pulley
+    const wz = STAND - 1.7, st = mix(p.cream, p.wall, 0.3);
+    k.cyl(0.42, 0.44, 0.06, [0, 0.13, wz], tint(p.stone, 1), { seg: 24 });
+    k.cyl(0.3, 0.32, 0.45, [0, 0.38, wz], st, { seg: 20 });
+    k.torus(0.31, 0.02, [0, 0.45, wz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 24, tseg: 4, ground: false });
+    k.torus(0.3, 0.035, [0, 0.61, wz], st, { rot: [Math.PI / 2, 0, 0], seg: 24, tseg: 5, ground: false });
+    for (const s of [-1, 1]) k.box(0.025, 0.55, 0.025, [s * 0.26, 0.88, wz], p.dark, {});
+    k.torus(0.26, 0.012, [0, 1.15, wz], p.dark, { arc: Math.PI, seg: 16, tseg: 4, ground: false });
+    k.cyl(0.04, 0.04, 0.02, [0, 1.3, wz], p.gold, { rot: [0, 0, Math.PI / 2], seg: 12, ground: false });
+    k.cyl(0.003, 0.003, 0.5, [0, 1.05, wz], p.cream, { seg: 4, ground: false });
+    k.cyl(0.05, 0.04, 0.07, [0, 0.78, wz], p.wood, { seg: 10, ground: false });
+    // the paving gets a ring of terracotta and gilt studs round the compass star
+    k.torus(0.92, 0.012, [0, 0.143, STAND - 0.3], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 40, tseg: 3, ground: false });
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; k.cyl(0.025, 0.025, 0.006, [Math.sin(a) * 0.82, 0.143, STAND - 0.3 + Math.cos(a) * 0.82], i % 2 ? p.gold : p.cloth1, { seg: 8, ground: false }); }
+  }
+  award(points, label, pos) { super.award(points, label, pos); gild(this, pos, 0.6); }
 
   makeItem() {
     const p = this.pal, L = this.L, len = L.top - L.bot;
@@ -71,7 +114,17 @@ export default class FlagToss extends Booth {
       { geom: new THREE.BoxGeometry(0.34, 0.26, 0.006), color: p.cloth1, pos: [0.18, L.top - 0.14, 0] },
       { geom: new THREE.BoxGeometry(0.36, 0.03, 0.008), color: p.gold, pos: [0.18, L.top - 0.01, 0] },
       { geom: new THREE.BoxGeometry(0.36, 0.03, 0.008), color: p.gold, pos: [0.18, L.top - 0.27, 0] },
-      { geom: new THREE.CircleGeometry(0.06, 16), color: p.cream, pos: [0.18, L.top - 0.14, 0.005] },
+      // round six: a two-colour banner, a gilt sun on both faces, a gold fringe on the fly edge, a spear finial, a
+      // spiral of gold bands up the pole
+      { geom: new THREE.BoxGeometry(0.17, 0.24, 0.0075), color: p.cloth2, pos: [0.265, L.top - 0.14, 0] },
+      ...[1, -1].flatMap(f => [
+        { geom: new THREE.CircleGeometry(0.06, 16), color: p.gold, pos: [0.18, L.top - 0.14, f * 0.0052], rot: [0, f > 0 ? 0 : Math.PI, 0] },
+        { geom: new THREE.CircleGeometry(0.042, 16), color: p.cream, pos: [0.18, L.top - 0.14, f * 0.0058], rot: [0, f > 0 ? 0 : Math.PI, 0] },
+        ...[...Array(8)].map((_, i) => ({ geom: new THREE.ConeGeometry(0.012, 0.035, 3), color: p.gold, pos: [0.18 + Math.cos(i * Math.PI / 4) * 0.075, L.top - 0.14 + Math.sin(i * Math.PI / 4) * 0.075, f * 0.005], rot: [0, 0, i * Math.PI / 4 - Math.PI / 2], scale: [1, 1, 0.2] })),
+      ]),
+      ...[...Array(7)].map((_, i) => ({ geom: new THREE.ConeGeometry(0.008, 0.03, 4), color: p.gold, pos: [0.37, L.top - 0.03 - i * 0.037, 0], rot: [0, 0, Math.PI / 2] })),
+      { geom: new THREE.ConeGeometry(0.014, 0.06, 6), color: p.gold, pos: [0, L.top + 0.06, 0] },
+      ...[...Array(5)].map((_, i) => ({ geom: new THREE.TorusGeometry(0.016, 0.003, 4, 10), color: p.gold, pos: [0, L.bot + 0.12 + i * (len - 0.4) / 4, 0], rot: [Math.PI / 2, 0, 0] })),
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1.2, STAND - 0.3], [
       { type: 'capsule', r: 0.016, hh: len / 2, pos: new V3(0, (L.top + L.bot) / 2, 0) },

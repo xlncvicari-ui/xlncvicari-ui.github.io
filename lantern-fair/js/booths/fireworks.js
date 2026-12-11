@@ -16,6 +16,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged, Kit } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as TD from './titan-canal-deco.js';
 
 const STAND = 0.3;                                   // everyone stands here: the rack has to be in reach
 const TABLE_Y = 0.84, RACK_Z = -0.36;                // bench top, the rockets' line
@@ -71,6 +72,7 @@ export default class FireworksShow extends Booth {
     k.box(3.0, 0.02, 2.2, [0, 0.03, -2.9], p.accent, { shade: 0 });
     k.box(2.8, 0.9, 0.2, [0, 0.45, -4.0], p.wall, {});
     for (let i = 0; i < 7; i++) k.box(0.16, 0.34, 0.03, [-1.2 + i * 0.4, 0.55, -3.89], p.trim, {});
+    this.buildDecor();
     // the rockets (each its own moving mesh) and their fuse sparks
     const mat = this.game.material(0, 'vertex');
     this.rk.forEach(r => {
@@ -79,12 +81,69 @@ export default class FireworksShow extends Booth {
         { geom: new THREE.CylinderGeometry(0.0225, 0.0225, 0.03, 12, 1, true), color: p.cream, pos: [0, 0.16, 0] },
         { geom: new THREE.ConeGeometry(0.026, 0.07, 12), color: r.gold ? p.yellow : p.cream, pos: [0, 0.235, 0] },
         { geom: new THREE.CylinderGeometry(0.003, 0.003, 0.24, 5), color: p.wood, pos: [0.026, 0.02, 0] },
+        // round six: a gilt band, a paper star on the body, three little fins
+        { geom: new THREE.CylinderGeometry(0.0228, 0.0228, 0.008, 12), color: p.gold, pos: [0, 0.195, 0] },
+        { geom: new THREE.CylinderGeometry(0.0228, 0.0228, 0.006, 12), color: p.gold, pos: [0, 0.01, 0] },
+        { geom: new THREE.OctahedronGeometry(0.012), color: r.gold ? p.red : p.cream, pos: [0, 0.09, 0.021], scale: [1, 1, 0.25] },
+        ...[0, 1, 2].map(j => ({ geom: new THREE.BoxGeometry(0.003, 0.04, 0.02), color: r.gold ? p.gold : p.cream, pos: [Math.sin(j * 2.094) * 0.026, 0.02, Math.cos(j * 2.094) * 0.026], rot: [0, j * 2.094, 0] })),
       ]), mat);
       this.root.add(r.mesh);
       r.spark = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), this.game.material(p.bulb2, 'glow'));
       this.root.add(r.spark);
     });
   }
+  // ---- round six: a fireworks barge night on the lagoon. Instead of a gate (it would hide the sky where the bursts
+  // paint the picture), two tall Piazzetta columns frame the lake: one carries Saturn, one a winged lion. Gondolas and
+  // mooring poles on the water, lantern glints, palazzi kept low under the bursts, a campanile off to the side,
+  // the far wall's windows lit, gilt trim on the bench. Static, no colliders.
+  buildDecor() {
+    const k = this.kit, p = this.pal, T = TD.tones(p);
+    for (const s of [-1, 1]) {
+      const x = s * 1.42, z = -1.6, h = 2.3, top = h + 0.42;
+      k.box(0.5, 0.12, 0.5, [x, 0.06, z], T.istria, {});
+      k.box(0.42, 0.3, 0.42, [x, 0.27, z], T.stone, {});
+      TD.column(k, p, x, z, h, { r: 0.09, y0: 0.42, seed: s + 90, color: TD.C(p.cream).lerp(TD.C(p.pink), 0.2) });
+      if (s < 0) TD.saturn(k, p, [x, top + 0.2, z], 0.16);
+      else {
+        // a winged lion standing on the capital
+        const c = p.gold, y = top + 0.1;
+        k.sphere(0.12, [x, y + 0.05, z], c, { scale: [1.4, 0.8, 0.8], seg: 12, ground: false });
+        k.sphere(0.08, [x - 0.17, y + 0.14, z], c, { seg: 10, ground: false });
+        k.sphere(0.05, [x - 0.23, y + 0.12, z], c, { seg: 8, ground: false });
+        for (const e of [-1, 1]) {
+          k.box(0.03, 0.3, 0.18, [x + 0.02, y + 0.25, z + e * 0.09], c, { rot: [e * 0.5, 0, 0.3], ground: false });
+          for (const f of [-1, 1]) k.cyl(0.02, 0.025, 0.14, [x + f * 0.1, y - 0.06, z + e * 0.05], c, { seg: 6, ground: false });
+        }
+        k.cyl(0.012, 0.016, 0.2, [x + 0.18, y + 0.1, z], c, { rot: [0, 0, -0.9], seg: 6, ground: false });
+      }
+    }
+    // the lagoon: lantern glints, a gondola either side, mooring poles in the water
+    for (let i = 0; i < 9; i++) k.box(0.08 + (i % 3) * 0.04, 0.003, 0.012, [-1.3 + ((i * 0.43) % 1) * 2.6, 0.045, -2.0 - ((i * 0.29) % 1) * 1.7], TD.C(p.bulb).multiplyScalar(0.5), { glow: true, ground: false });
+    TD.gondola(k, p, { x: -0.85, z: -2.6, y: 0.0, len: 1.2, dir: 1 });
+    TD.gondola(k, p, { x: 0.95, z: -3.35, y: 0.0, len: 1.1, dir: -1 });
+    for (const [x, z, s] of [[-0.25, -2.45, 1], [0.15, -2.45, 2], [1.35, -3.0, 3]]) TD.pole(k, p, x, z, 0.85, { seed: s + 95, c2: s % 2 ? p.blue : p.cloth1, r: 0.03, n: 5 });
+    // the far wall's arched windows, lit, and a balustrade along its top
+    for (let i = 0; i < 7; i++) {
+      const x = -1.2 + i * 0.4;
+      k.box(0.12, 0.2, 0.01, [x, 0.5, -3.87], i % 3 === 1 ? p.dark : p.bulb, { glow: i % 3 !== 1, ground: false });
+      k.torus(0.08, 0.012, [x, 0.7, -3.875], T.istria, { arc: Math.PI, seg: 8, tseg: 3, ground: false });
+    }
+    for (let i = 0; i < 15; i++) k.cyl(0.012, 0.015, 0.12, [-1.33 + i * 0.19, 0.96, -3.93], T.istria, { seg: 6, ground: false });
+    k.box(2.8, 0.03, 0.08, [0, 1.035, -3.93], T.istria, { ground: false });
+    // palazzi low enough to stay under the lowest burst, and a campanile off to the side
+    TD.palazzi(k, p, { x0: -1.9, x1: 1.9, z: -4.15, h: [1.3, 2.0], seed: 92, lit: 0.5 });
+    const cx = -2.45, cz = -4.6;
+    k.box(0.4, 3.4, 0.4, [cx, 1.7, cz], T.terracotta, { shade: 0.1 });
+    for (let i = 0; i < 3; i++) k.box(0.42, 0.03, 0.42, [cx, 0.9 + i * 0.8, cz], T.istria, {});
+    k.box(0.44, 0.5, 0.44, [cx, 3.65, cz], T.istria, {});
+    for (const dx of [-0.1, 0, 0.1]) k.box(0.06, 0.34, 0.01, [cx + dx, 3.65, cz + 0.225], p.bulb, { glow: true, ground: false });
+    k.cone(0.27, 0.7, [cx, 4.25, cz], T.terracotta.clone().multiplyScalar(0.8), { seg: 4, rot: [0, Math.PI / 4, 0] });
+    k.sphere(0.045, [cx, 4.64, cz], p.gold, { seg: 10, ground: false });
+    // the bench: gilt trim, brass rings on the tubes
+    TD.giltTrim(k, p, -0.46, 0.46, 0.62, -0.207, { step: 0.23, h: 0.08 });
+    for (const r of this.rk) k.torus(0.034, 0.005, [r.x, TABLE_Y + 0.078, RACK_Z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 3, ground: false });
+  }
+
   fuseLen(r) { return 0.035 + 0.05 * r.fuse; }
   fuseTip(r) { return new V3(r.x, TABLE_Y + 0.05, RACK_Z + 0.03 + this.fuseLen(r)); }
 
@@ -122,6 +181,12 @@ export default class FireworksShow extends Booth {
       { geom: new THREE.CylinderGeometry(0.012, 0.014, 0.1, 10), color: p.wood, pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.CylinderGeometry(0.005, 0.006, TIP - 0.05, 8), color: p.dark, pos: [0, 0, -(TIP - 0.05) / 2 - 0.05], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.SphereGeometry(0.009, 8, 6), color: p.bulb, pos: [0, 0, -TIP], glow: true },
+      // round six (visual only): a brass holder with a gilt cap and collar, a velvet grip band, a glowing ember ring
+      { geom: new THREE.SphereGeometry(0.015, 10, 8), color: p.gold, pos: [0, 0, 0.05], scale: [1, 1, 0.6] },
+      { geom: new THREE.CylinderGeometry(0.0145, 0.0145, 0.02, 10), color: p.cloth1, pos: [0, 0, 0.0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.008, 0.013, 0.03, 10), color: p.gold, pos: [0, 0, -0.06], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.0068, 0.0068, 0.006, 8), color: p.gold, pos: [0, 0, -0.18], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.CylinderGeometry(0.0064, 0.0064, 0.012, 8), color: p.red, pos: [0, 0, -TIP + 0.012], rot: [Math.PI / 2, 0, 0], glow: true },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1.0, STAND - 0.4], [{ type: 'capsule', r: 0.014, hh: 0.05, quat: rx(Math.PI / 2) }], { mat: 'wood', mass: 0.05 });
     this.tool = this.item(t, { kind: 'punk', tool: true, holdOffset: new V3(0, 0, -0.02), radius: 0.06 });

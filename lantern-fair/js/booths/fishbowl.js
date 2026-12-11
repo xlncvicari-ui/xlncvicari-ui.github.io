@@ -13,6 +13,7 @@
 import { THREE, V3, Q, RAPIER } from '../core/util.js';
 import { Kit } from '../core/kit.js';
 import { Booth } from './base.js';
+import { boardwalkGate, counterTrim, seaside } from './boardwalk-look.js';
 
 const BALL_R = 0.02;
 
@@ -51,6 +52,7 @@ export default class FishbowlToss extends Booth {
     k.sphere(0.03, [g.x, g.y + T.h + 0.28, g.z], p.gold, { glow: true, seg: 8 });
     k.cyl(0.004, 0.004, 0.2, [g.x, g.y + T.h + 0.17, g.z], p.gold, { seg: 4 });
     k.box(2.0, 0.03, 2.4, [0, 0.115, -2.4], p.cream, { collide: true, mat: 'felt', shade: 0.05 });
+    this.dress(bz);
 
     this.onStep(() => {
       if (this.state !== 'play' && this.state !== 'wrap') return;
@@ -61,6 +63,33 @@ export default class FishbowlToss extends Booth {
       }
     });
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a whale-and-leaping-fish diorama behind the back wall
+  // (boardwalk-look.js), more goldfish (with tails and fins) in the bowls, a glowing ring on the gold bowl's water, gold
+  // edges and painted shells on the catch net's header. Visual only: no colliders.
+  dress(bz) {
+    const k = this.kit, p = this.pal, T = this.T;
+    boardwalkGate(this, { gull: -1 });
+    counterTrim(this);
+    seaside(this, { kind: 'whale', sun: 1, boats: 1 });
+    const cols = [p.accent, p.yellow, p.red, p.white];
+    this.bowls.forEach((b, j) => {
+      const wy = b.y + T.h * 0.5 + 0.004;
+      if (b.gold) { k.torus(T.br * 0.6, 0.004, [b.x, wy, b.z], p.bulb2, { rot: [Math.PI / 2, 0, 0], seg: 16, tseg: 3, glow: true }); return; }
+      if (j % 3 !== 1) return;
+      const c = cols[j % cols.length], a = j * 1.7, fx = b.x - Math.cos(a) * 0.012, fz = b.z + Math.sin(a) * 0.012;
+      k.sphere(0.013, [fx, wy, fz], c, { seg: 8, scale: [1.5, 0.8, 0.8], rot: [0, a, 0] });
+      k.cone(0.009, 0.013, [fx - Math.cos(a) * 0.026, wy, fz + Math.sin(a) * 0.026], c, { rot: [0, a, Math.PI / 2], seg: 5 });
+      k.cone(0.005, 0.01, [fx, wy + 0.011, fz], c, { seg: 4 });
+    });
+    for (const t of [-1, 1]) k.box(1.86, 0.025, 0.04, [0, 1.84 + t * 0.2, bz + 0.02], p.gold, { ground: false });
+    for (const t of [-1, 1]) {
+      const x = t * 1.0, y = 2.05;
+      for (let i = 0; i < 7; i++) { const a = Math.PI * (0.1 + 0.8 * i / 6); k.box(0.022, 0.11, 0.015, [x + Math.cos(a) * 0.05, y + Math.sin(a) * 0.05, bz + 0.03], i % 2 ? p.pink : p.cream, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+      k.sphere(0.025, [x, y, bz + 0.035], p.pink, { seg: 8, scale: [1.3, 0.8, 0.5], ground: false });
+    }
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('splash', pos, null, 0.4); }
 
   // a fixed collider with its own bounce ('min': the lower bounce and the higher grip of the pair win: water, gold lip)
   _fix(shape, pos, q, mat, e, f, rule) {

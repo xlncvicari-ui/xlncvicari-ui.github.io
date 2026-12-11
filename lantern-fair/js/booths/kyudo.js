@@ -22,6 +22,141 @@ import { GROUP_HELD } from '../core/phys.js';
 import { Booth } from './base.js';
 import { velForSpeed } from '../core/throw.js';
 
+// ------------------------------------------------------------------ Europa detail (round six)
+// The zen ice-resort pieces this booth's scene is built from: a torii-like timber gate (stone feet, a tie beam, a
+// curved top beam with upturned ends, a sagging straw rope with paper zigzags, paper lanterns, a plaque that glows
+// when you score), raked sand, a cliff of ice in tinted strata with a snow cap, bamboo, stone lanterns, ice crystals,
+// a steaming pool and mossy stones. All static (merged into the booth's one mesh) and none of it collides.
+const zH = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+function zen(k, p) {
+  const C = c => new THREE.Color(c), T = (c, i, a = 0.07) => C(c).multiplyScalar(1 - a + 2 * a * zH(i)).getHex();
+  const stone = p.stone ?? p.metal, sand = p.sand ?? p.cream, snow = p.snow ?? p.white, ice = p.ice ?? p.glass;
+  const timber = C(p.wood).multiplyScalar(0.7).getHex(), straw = C(sand).multiplyScalar(0.86).getHex();
+  let n = 1;
+  const Z = {
+    T, stone, sand, snow, ice, timber,
+    // the gate; returns the plaque's glowing face (one mesh: Z.glow() fades it, Z.flash() lights it)
+    gate({ x = 1.1, z, h = 2.3, lamps = true, rope = true }) {
+      for (const s of [-1, 1]) {
+        k.cyl(0.05, 0.062, h, [s * x, h / 2, z], T(timber, n++), { seg: 12 });
+        k.cyl(0.085, 0.1, 0.14, [s * x, 0.07, z], T(stone, n++), { seg: 12 });
+        k.cyl(0.067, 0.067, 0.07, [s * x, 0.175, z], p.dark, { seg: 12 });
+        k.cyl(0.058, 0.058, 0.025, [s * x, h - 0.5, z], p.dark, { seg: 12, ground: false });
+        k.box(0.035, 0.05, 0.13, [s * (x + 0.11), h - 0.42, z], p.dark, { ground: false });
+      }
+      k.box(2 * x + 0.36, 0.07, 0.06, [0, h - 0.42, z], timber, { ground: false });
+      k.box(0.06, 0.36, 0.05, [0, h - 0.2, z - 0.01], timber, { ground: false });
+      k.box(0.25, 0.31, 0.03, [0, h - 0.2, z + 0.028], p.dark, { ground: false });
+      k.box(2 * x + 0.44, 0.07, 0.11, [0, h + 0.02, z], T(timber, n++), { ground: false });
+      k.box(2 * x + 0.16, 0.075, 0.15, [0, h + 0.1, z], p.dark, { ground: false });
+      for (const s of [-1, 1]) {
+        k.box(0.36, 0.075, 0.15, [s * (x + 0.24), h + 0.125, z], p.dark, { rot: [0, 0, s * 0.17], ground: false });
+        k.box(0.04, 0.1, 0.16, [s * (x + 0.42), h + 0.165, z], p.cream, { rot: [0, 0, s * 0.17], ground: false });
+      }
+      if (rope) {
+        const y0 = h - 0.56, N = 8, xa = -x + 0.07, xb = x - 0.07, sag = 0.08;
+        const at = u => [xa + (xb - xa) * u, y0 - sag * 4 * u * (1 - u)];
+        for (let i = 0; i < N; i++) {
+          const [x0, ya] = at(i / N), [x1, yb] = at((i + 1) / N);
+          k.cyl(0.02, 0.02, Math.hypot(x1 - x0, yb - ya) + 0.01, [(x0 + x1) / 2, (ya + yb) / 2, z + 0.01], straw, { rot: [0, 0, Math.PI / 2 + Math.atan2(yb - ya, x1 - x0)], seg: 7, ground: false });
+        }
+        for (const u of [0.22, 0.5, 0.78]) {
+          const [sx, sy] = at(u);
+          for (let j = 0; j < 3; j++) k.box(0.05, 0.06, 0.004, [sx + (j % 2 ? 0.018 : -0.006), sy - 0.06 - j * 0.055, z + 0.03], p.white, { ground: false });
+        }
+      }
+      if (lamps) for (const s of [-1, 1]) {
+        const lx = s * (x + 0.3), ly = h - 0.1;
+        k.cyl(0.003, 0.003, 0.2, [lx, h + 0.03, z], p.dark, { seg: 4, ground: false });
+        k.cyl(0.07, 0.07, 0.19, [lx, ly - 0.1, z], p.bulb2, { seg: 12, glow: true, ground: false });
+        for (const dy of [0, -0.2]) k.cyl(0.052, 0.052, 0.022, [lx, ly + dy, z], p.dark, { seg: 12, ground: false });
+        for (const dy of [-0.05, -0.1, -0.15]) k.torus(0.071, 0.003, [lx, ly + dy, z], C(p.bulb2).multiplyScalar(0.8).getHex(), { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 3, ground: false });
+        k.cone(0.012, 0.06, [lx, ly - 0.26, z], p.trim, { seg: 6, ground: false });
+      }
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.25), new THREE.MeshBasicMaterial({ color: p.bulb2 }));
+      m.position.set(0, h - 0.2, z + 0.045);
+      k.root.add(m);
+      Z.plaque = m; Z.lit = 0;
+      Z.glow(0);
+      return m;
+    },
+    glow(dt) {
+      if (!Z.plaque) return;
+      Z.lit = Math.max(0, Z.lit - dt * 0.8); if (!Z.lit) Z.gold = false;
+      const base = C(p.bulb2).multiplyScalar(0.55);
+      Z.plaque.material.color.copy(base).lerp(C(Z.gold ? p.gold : p.bulb2).multiplyScalar(1.1), Math.min(1, Z.lit));
+    },
+    flash(ace = false) { Z.lit = ace ? 2.5 : 1; if (ace) Z.gold = true; },
+    // raked sand: a bed with long lines, or rings round a point
+    rake(x0, x1, z0, z1, { y = 0.112, step = 0.13, rings = null } = {}) {
+      k.box(x1 - x0, 0.02, z0 - z1, [(x0 + x1) / 2, y, (z0 + z1) / 2], sand, { ground: false, shade: 0.06 });
+      const line = C(sand).multiplyScalar(0.88).getHex();
+      if (rings) for (let i = 0; i < rings.n; i++) k.torus(rings.r + i * 0.09, 0.005, [rings.x, y + 0.012, rings.z], line, { rot: [Math.PI / 2, 0, 0], seg: 36, tseg: 3, ground: false });
+      else for (let zz = z0 - step / 2; zz > z1; zz -= step) k.box(x1 - x0 - 0.04, 0.005, 0.012, [(x0 + x1) / 2, y + 0.012, zz], line, { ground: false });
+    },
+    // a cliff of ice: columns in strata (ice, snow, glass, teal tints), stepped in depth, capped with snow
+    cliff(x0, x1, zb, { h = 1.3, d = 0.36, w = 0.3, y = 0 } = {}) {
+      const cols = [ice, snow, p.glass, C(ice).lerp(C(p.teal), 0.25).getHex(), ice];
+      const nc = Math.max(2, Math.round((x1 - x0) / w)), cw = (x1 - x0) / nc;
+      for (let i = 0; i < nc; i++) {
+        const x = x0 + cw * (i + 0.5), hh = h * (0.72 + 0.28 * zH(i * 3.1 + x0)) + (i % 3) * 0.06, nb = 4;
+        for (let j = 0; j < nb; j++) {
+          const dz = (j % 2) * 0.05 + zH(i + j * 7) * 0.04;
+          k.box(cw * 1.02, hh / nb, d + dz, [x, y + hh / nb * (j + 0.5), zb - dz / 2], T(cols[(i + j) % 5], i * 5 + j, 0.05), { shade: 0.06 });
+        }
+        k.box(cw * 1.08, 0.06, d + 0.08, [x, y + hh + 0.02, zb], snow, { shade: 0.04, rot: [0, 0, (zH(i * 9) - 0.5) * 0.12] });
+        if (i % 2) k.cone(0.03 + zH(i) * 0.02, 0.18 + zH(i * 2) * 0.12, [x + (zH(i * 4) - 0.5) * cw * 0.6, y + hh * 0.55, zb + d / 2 + 0.03], ice, { seg: 5, rot: [Math.PI, 0, 0] });
+      }
+    },
+    // a clump of bamboo: stalks with nodes and leaf sprays
+    bamboo(x, z, { n = 5, h = 2.3, r = 0.2 } = {}) {
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4 + x, rr = r * Math.sqrt((i + 0.5) / n), bx = x + Math.cos(a) * rr, bz = z + Math.sin(a) * rr, hh = h * (0.75 + 0.25 * zH(i + x * 9)), g = T(p.green, i + 31, 0.12);
+        k.cyl(0.022, 0.026, hh, [bx, hh / 2, bz], g, { seg: 7 });
+        for (let y = 0.35; y < hh - 0.1; y += 0.38) k.cyl(0.027, 0.027, 0.018, [bx, y, bz], C(g).multiplyScalar(0.8).getHex(), { seg: 7 });
+        for (let j = 0; j < 3; j++) {
+          const la = a + j * 2.1, ly = hh * (0.62 + j * 0.13);
+          k.cone(0.045, 0.26, [bx + Math.cos(la) * 0.11, ly, bz + Math.sin(la) * 0.11], T(p.green, i * 3 + j, 0.15), { seg: 4, rot: [Math.sin(la) * 1.2, 0, -Math.cos(la) * 1.2], scale: [1, 1, 0.25], ground: false });
+        }
+      }
+    },
+    // a stone lantern (toro): foot, post, firebox with a glowing window, a curved roof, a jewel on top
+    lantern(x, z, s = 1, y0 = 0.1) {
+      const st = T(stone, n++);
+      k.cyl(0.12 * s, 0.14 * s, 0.07 * s, [x, y0 + 0.035 * s, z], st, { seg: 6 });
+      k.cyl(0.045 * s, 0.055 * s, 0.38 * s, [x, y0 + 0.26 * s, z], st, { seg: 8 });
+      k.cyl(0.1 * s, 0.08 * s, 0.05 * s, [x, y0 + 0.47 * s, z], st, { seg: 6 });
+      k.box(0.14 * s, 0.14 * s, 0.14 * s, [x, y0 + 0.565 * s, z], st);
+      k.box(0.08 * s, 0.08 * s, 0.145 * s, [x, y0 + 0.57 * s, z], p.bulb, { glow: true });
+      k.box(0.145 * s, 0.08 * s, 0.08 * s, [x, y0 + 0.57 * s, z], p.bulb, { glow: true });
+      k.cone(0.17 * s, 0.11 * s, [x, y0 + 0.69 * s, z], st, { seg: 6 });
+      k.cone(0.12 * s, 0.05 * s, [x, y0 + 0.66 * s, z], snow, { seg: 6, ground: false });
+      k.sphere(0.028 * s, [x, y0 + 0.76 * s, z], st, { seg: 8 });
+    },
+    // a cluster of ice crystals; the middle one glows softly
+    crystal(x, z, s = 1, { y = 0, glow = true } = {}) {
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.9 + x * 3, l = s * (i ? 0.16 + zH(i + z) * 0.1 : 0.3), tilt = i ? 0.35 : 0.05;
+        const g = new THREE.OctahedronGeometry(1, 0);
+        k.add(g, [x + Math.cos(a) * s * 0.06 * (i ? 1 : 0), y + l * 0.45, z + Math.sin(a) * s * 0.06 * (i ? 1 : 0)], i ? T(ice, i + 50, 0.06) : C(ice).lerp(C(p.teal), 0.3).getHex(),
+          { scale: [0.045 * s, l * 0.5, 0.045 * s], rot: [Math.sin(a) * tilt, 0, -Math.cos(a) * tilt], glow: glow && !i, ground: false });
+      }
+    },
+    // a little steaming hot pool with a stone rim and three rising wisps
+    pool(x, z, r = 0.3) {
+      k.cyl(r, r, 0.02, [x, 0.12, z], C(p.teal).lerp(C(ice), 0.4).getHex(), { seg: 24, ground: false, shade: 0 });
+      for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2 + 0.3; k.sphere(0.055 + zH(i + x) * 0.025, [x + Math.cos(a) * (r + 0.03), 0.13, z + Math.sin(a) * (r + 0.03)], T(stone, i + 70, 0.1), { seg: 7, scale: [1.3, 0.65, 1.1] }); }
+      for (let i = 0; i < 3; i++) k.sphere(0.06 - i * 0.012, [x + (i - 1) * 0.05, 0.25 + i * 0.13, z - i * 0.02], snow, { seg: 7, scale: [1.6, 0.5, 1], ground: false, shade: 0 });
+    },
+    // a mossy boulder
+    rock(x, z, s = 0.12) {
+      k.sphere(s, [x, 0.1 + s * 0.35, z], T(stone, n++, 0.1), { seg: 9, scale: [1.35, 0.65, 1.1] });
+      k.sphere(s * 0.7, [x - s * 0.2, 0.1 + s * 0.72, z + s * 0.1], T(p.green, n++, 0.1), { seg: 8, scale: [1.2, 0.28, 1], ground: false });
+    },
+  };
+  return Z;
+}
+
 const BRACE = 0.16, FULL = 0.55, VMAX = 36, ARROW_L = 0.85, NOCK_R = 0.14;
 const TIP_TOP = new V3(0, 1.0, 0.05), TIP_BOT = new V3(0, -0.62, 0.05);     // bow-local limb tips (the grip is the origin)
 const CREEP_V = 0.05, CREEP_A = 0.012, JERK = 0.03;                        // a shot let go unsettled; a sideways snap (rad per m/s)
@@ -84,7 +219,30 @@ export default class LongBow extends Booth {
     this.arrows = [];
     this.items.push(this.makeBow());
     this.onStep(dt => this.flight(dt));
+    this._decor();
   }
+
+  // ---- round six: a timber gate over the range (high above every arrow's flight), stone lanterns down the far end, and
+  // behind the sand bank an ice cliff in strata with bamboo rising over it, crystals and a hot pool. All static; the only
+  // new pieces near the arrows' path stand well outside it, and none of them collide.
+  _decor() {
+    const k = this.kit, p = this.pal, Z = this.zen = zen(k, p);
+    const bz = Math.min(...this.tg.map(t => t.z)) - 0.35;
+    Z.gate({ x: 1.12, z: -4.2, h: 2.75, rope: false });
+    Z.cliff(-1.2, 1.2, bz - 1.25, { h: 3.7, d: 0.4, w: 0.3 });
+    Z.bamboo(-0.85, bz - 0.95, { n: 6, h: 4.3 }); Z.bamboo(0.9, bz - 0.92, { n: 5, h: 3.9 });
+    for (const z of [-8.6, bz + 0.2]) for (const s of [-1, 1]) Z.lantern(s * 1.0, z, 0.95);
+    for (const s of [-1, 1]) { Z.crystal(s * 0.55, bz - 0.9, 1.2, { glow: s > 0 }); Z.rock(s * 0.98, -6.2, 0.09); }
+    // pebble borders along both edges of the sand, tinted stone by stone
+    for (let i = 0; i < 26; i++) for (const s of [-1, 1]) k.sphere(0.035 + zH(i * 2 + s) * 0.015, [s * 1.1, 0.12, -0.6 - i * 0.37], Z.T(Z.stone, i * 2 + s + 9, 0.1), { seg: 6, scale: [1.3, 0.6, 1] });
+    // the shooting line: a dark timber sill at the sand, and a mat with dark edges where you stand
+    k.box(1.6, 0.03, 0.08, [0, 0.125, -0.5], Z.timber, { ground: false });
+    k.box(0.9, 0.012, 1.3, [0, 0.066, 0.6], Z.T(p.cloth1, 2, 0.03), { ground: false });
+    for (const z of [-0.04, 1.24]) k.box(0.92, 0.014, 0.025, [0, 0.068, z], p.dark, { ground: false });
+    this.onStep(dt => Z.glow(dt));
+  }
+  award(points, label, pos) { super.award(points, label, pos); this.zen?.flash(); }
+  makeAce(pos) { const was = this.ace; super.makeAce(pos); if (!was) this.zen?.flash(true); }
 
   // ------------------------------------------------------------------ the bow, the arrows, their stand
   makeBow() {
@@ -95,6 +253,15 @@ export default class LongBow extends Booth {
       { geom: limb(new V3(0, -0.08, 0), new V3(0, -0.36, -0.1), TIP_BOT), color: p.dark },
       { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.18, 10), color: p.cloth2 },
       { geom: new THREE.CylinderGeometry(0.021, 0.021, 0.03, 10), color: p.red, pos: [0, 0.1, 0] },
+      // rattan bindings along both limbs, cream tips where the string ties, an arrow rest above the grip
+      ...[[new V3(0, 0.08, 0), new V3(0, 0.55, -0.12), TIP_TOP], [new V3(0, -0.08, 0), new V3(0, -0.36, -0.1), TIP_BOT]].flatMap(([a, b, c]) => {
+        const cu = new THREE.QuadraticBezierCurve3(a, b, c);
+        return [0.12, 0.3, 0.5, 0.7, 0.88].map(t => ({ geom: new THREE.CylinderGeometry(0.0145, 0.0145, 0.012, 8), color: new THREE.Color(p.wood).multiplyScalar(0.75).getHex(), pos: cu.getPoint(t).toArray(),
+          rot: new THREE.Euler().setFromQuaternion(new Q().setFromUnitVectors(new V3(0, 1, 0), cu.getTangent(t))).toArray().slice(0, 3) }))
+          .concat([{ geom: new THREE.SphereGeometry(0.016, 8, 6), color: p.cream, pos: c.toArray(), scale: [1, 1.6, 1] }]);
+      }),
+      { geom: new THREE.BoxGeometry(0.012, 0.012, 0.03), color: p.cream, pos: [0, 0.122, -0.01] },
+      { geom: new THREE.CylinderGeometry(0.0215, 0.0215, 0.006, 10), color: p.trim, pos: [0, -0.092, 0] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], [{ type: 'capsule', r: 0.02, hh: 0.08 }], { mat: 'wood', mass: 0.6 });
     const bow = this.item(t, { kind: 'bow', tool: true, holdOffset: new V3(0, 0, -0.03), holdRot: [0, 0, 0], radius: 0.1 });
@@ -263,6 +430,8 @@ export default class LongBow extends Booth {
     const ring = t.rings.findIndex(([r]) => rr <= r);
     if (ring < 0) return;
     const [, pts, c] = t.rings[ring], pop = atW.clone().add(new V3(0, 0.35, 0.1));
+    this.game.fx?.burst?.('dust', atW, this.pal.sand ?? this.pal.cream, 0.3);
+    if (ring <= 1) this.game.fx?.burst?.('sparkle', atW, this.pal.bulb2, 0.4);
     this.hits.push(c);
     if (c === 'gold') { this.makeAce(pop); this.game.fx?.burst?.('confetti', atW, this.pal.gold); }
     else this.award(pts, c, pop);

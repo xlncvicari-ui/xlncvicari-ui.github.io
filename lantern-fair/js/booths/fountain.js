@@ -17,6 +17,7 @@ import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth, botNoise } from './base.js';
 import { velForTime } from '../core/throw.js';
+import * as TD from './titan-canal-deco.js';
 
 const COIN_R = 0.016, COIN_H = 0.0022;
 const KEEP = 0.2, SOAK = 7, SINK = 0.32;          // share of sideways speed kept at the splash, water drag (1/s), sink speed
@@ -89,6 +90,7 @@ export default class WishingFountain extends Booth {
       k.sphere(0.07, [s * 1.25, 1.85, cz + 0.6], p.bulb, { glow: true, seg: 10 });
       k.cone(0.09, 0.08, [s * 1.25, 1.94, cz + 0.6], p.trim, { seg: 8 });
     }
+    this._decor(cx, cz);
     // ---- the shells: painted scallops on the floors; the gold one rides the turning water on Turning Crown
     const shellGeo = (r, col) => merged([
       { geom: new THREE.CircleGeometry(r, 18, 0, Math.PI).rotateX(-Math.PI / 2), color: col, pos: [0, 0, -r * 0.3] },
@@ -112,6 +114,43 @@ export default class WishingFountain extends Booth {
     this.onStep(dt => this._water(dt));
   }
 
+  // ---- round six: a piazza in front of a palazzo front. An arched gate with a mask over the counter, palazzi behind the
+  // fountain, gilt trim on the counter, carved masks on the pool's face, a Saturn ring round the spout, a ring of
+  // Istrian paving round the pool, lemon trees in terracotta pots, lanterns. Static, no colliders.
+  _decor(cx, cz) {
+    const k = this.kit, p = this.pal, T = TD.tones(p), L = this.L, pool = this.basins[0];
+    TD.gate(k, p, { w: 2.7, z: -0.98, h: 2.45, style: 'arch', crest: 'mask', r: 0.07, seed: 31 });
+    TD.palazzi(k, p, { x0: -1.8, x1: 1.8, z: L.half ? -3.15 : -3.55, h: L.half ? [2.6, 3.4] : [2.0, 3.0], seed: 32, lit: 0.4 });
+    TD.saturnSky(k, p, [-1.0, L.half ? 4.2 : 3.9, -4.2], 0.4);
+    TD.giltTrim(k, p, -1.38, 1.38, 0.82, -0.443, { step: 0.3, h: 0.07 });
+    // the piazza: a ring of Istrian stone round the pool and a starburst of lines out from it
+    if (!L.half) {
+      k.torus(pool.r + 0.25, 0.04, [cx, 0.022, cz], T.istria, { rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.12], seg: 40, tseg: 4 });
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2;
+        k.box(0.03, 0.006, 0.3, [cx + Math.sin(a) * (pool.r + 0.42), 0.023, cz + Math.cos(a) * (pool.r + 0.42)], TD.tint(T.istria, i), { rot: [0, a, 0], ground: false });
+      }
+      // carved masks on the pool's face, a Saturn ring round the gilt ball on the spout, gilt bands on the column
+      for (const a of [-0.45, 0, 0.45]) TD.mask(k, p, [cx + Math.sin(a) * (pool.r + 0.06), 0.2, cz + Math.cos(a) * (pool.r + 0.06)], 0.55, { plumes: false, color: T.istria });
+      const top = this.basins[2];
+      k.torus(0.055, 0.006, [cx, top.water + 0.15, cz], p.gold, { rot: [Math.PI / 2 - 0.4, 0, 0.3], seg: 20, tseg: 3, ground: false });
+      for (const y of [0.12, this.basins[1].floor - 0.18]) k.cyl(0.095, 0.095, 0.025, [cx, y, cz], p.gold, { seg: 14 });
+    } else {
+      for (const s of [-1, 1]) { k.box(0.24, 0.1, 0.24, [s * 1.1, 2.35, cz + 0.02], T.istria, {}); TD.lantern(k, p, [s * 1.1, 2.52, cz + 0.02], 1.1); }
+      TD.mask(k, p, [0, 2.5, cz + 0.02], 1.4);
+    }
+    // lemon trees in terracotta pots at the piazza's corners
+    for (const s of [-1, 1]) for (const z of [cz - 0.85, cz + 0.55]) {
+      if (L.half && z < cz) continue;
+      const x = s * 1.45;
+      k.cyl(0.13, 0.1, 0.24, [x, 0.12, z], T.terracotta, { seg: 12 });
+      k.torus(0.13, 0.015, [x, 0.24, z], T.terracotta, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 4 });
+      k.cyl(0.015, 0.02, 0.35, [x, 0.42, z], p.wood, { seg: 6 });
+      k.sphere(0.22, [x, 0.72, z], TD.tint(p.green, x + z, 0.08), { seg: 10, scale: [1, 0.9, 1] });
+      for (let j = 0; j < 6; j++) { const a = j * 1.05 + s; k.sphere(0.025, [x + Math.cos(a) * 0.19, 0.68 + (j % 3) * 0.06, z + Math.sin(a) * 0.19], p.yellow, { seg: 6, ground: false }); }
+    }
+  }
+
   // where a shell is now (booth-local x, z) and its mesh pose
   _shellAt(S, t = this.t) { const a = S.ang + (S.B.spin || 0) * t; return [S.B.x + Math.sin(a) * S.dist, S.B.z + Math.cos(a) * S.dist, a]; }
   _shellPose(S, t) { const [x, z, a] = this._shellAt(S, t); S.m.position.set(x, S.B.floor + 0.003, z); S.m.rotation.set(0, a, 0); }
@@ -121,6 +160,12 @@ export default class WishingFountain extends Booth {
     const geo = merged([
       { geom: new THREE.CylinderGeometry(COIN_R, COIN_R, COIN_H * 2, 18), color: p.gold },
       { geom: new THREE.TorusGeometry(COIN_R * 0.7, 0.0012, 4, 16).rotateX(Math.PI / 2), color: p.yellow, pos: [0, COIN_H, 0] },
+      // round six (visual only): a milled edge, Saturn struck on one face, a lion's mask boss on the other
+      { geom: new THREE.TorusGeometry(COIN_R, 0.0008, 3, 24).rotateX(Math.PI / 2), color: p.yellow, pos: [0, 0, 0] },
+      { geom: new THREE.SphereGeometry(COIN_R * 0.3, 8, 5), color: p.yellow, pos: [0, COIN_H * 0.9, 0], scale: [1, 0.25, 1] },
+      { geom: new THREE.TorusGeometry(COIN_R * 0.45, 0.0007, 3, 14).rotateX(Math.PI / 2 - 0.35), color: p.yellow, pos: [0, COIN_H * 1.05, 0] },
+      { geom: new THREE.TorusGeometry(COIN_R * 0.7, 0.0012, 4, 16).rotateX(Math.PI / 2), color: p.yellow, pos: [0, -COIN_H, 0] },
+      { geom: new THREE.SphereGeometry(COIN_R * 0.35, 8, 5), color: p.yellow, pos: [0, -COIN_H * 0.9, 0], scale: [1, 0.25, 1] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], [{ type: 'cyl', r: COIN_R, hh: COIN_H }], { mat: 'metal', mass: 0.008, ccd: true, linDamp: 0.02, angDamp: 0.02 });
     const it = this.item(t, { kind: 'coin', holdOffset: new V3(0, -0.015, -0.035), holdRot: [0, 0, 0], radius: 0.03 });
@@ -228,6 +273,7 @@ export default class WishingFountain extends Booth {
         if (Math.hypot(c.x - sx, c.z - sz) > S.r) continue;
         if (S.gold) { this.makeAce(at); this.game.fx?.burst?.('confetti', at, this.pal.gold); this.detail = 'On the gold shell!'; this.clear(); return; }
         pts = SHELL_VAL[B.i]; label = 'on a shell!'; this.hit.shells++;
+        this.game.fx?.burst?.('sparkle', it.position, this.pal.pink, 0.4);
       }
       this.hit[['pool', 'mid', 'top'][B.i]]++;
     } else { this.game.fx?.say?.('Plink! Softer and higher', at); }

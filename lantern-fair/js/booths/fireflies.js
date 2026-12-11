@@ -17,6 +17,7 @@
 // them as they come round), Night Breeze (a gentle breeze carries them past from left to right: get ahead of them).
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
+import { ZenDecor } from './zen-decor.js';
 import { Booth } from './base.js';
 
 const STAND = 0.35;
@@ -73,7 +74,7 @@ export default class FireflyJar extends Booth {
     }
     for (const [x, z, s] of [[0.75, -0.9, 0.09], [-0.8, -0.5, 0.07], [0.9, 0.3, 0.06]]) k.sphere(s, [x, 0.04 + s * 0.3, z], stone, { seg: 10, scale: [1.3, 0.6, 1.1] });
     k.cyl(0.02, 0.025, 1.3, [0.85, 0.65, -0.25], p.wood, { seg: 8 });
-    k.sphere(0.075, [0.85, 1.36, -0.25], p.bulb, { seg: 12, scale: [1, 1.25, 1], glow: true });
+    new ZenDecor(this, 7).paperLantern(0.85, 1.38, -0.25, 0.9, p.bulb);
     // the firefly bush they come out of (a snowy mound with a glow inside), left at the back
     this.nest = new V3(L.kind === 'breeze' ? -0.95 : -0.7, 0.55, -0.85);
     k.sphere(0.32, [this.nest.x, 0.18, this.nest.z], p.green, { seg: 14, scale: [1.2, 0.8, 1] });
@@ -92,6 +93,11 @@ export default class FireflyJar extends Booth {
       k.sphere(0.28, [0.95, 0.16, -0.75], p.green, { seg: 12, scale: [1.2, 0.8, 1] });
     }
 
+    // ---- round six: the zen garden behind the reeds (gate, raked sand, bamboo fence, a stone lantern); no bright window
+    // behind the fireflies, so they stay easy to see
+    const zd = new ZenDecor(this, 5001 + this.variant);
+    zd.zenBack({ d: 2.0, gate: { z: -1.18 }, gardenZ0: -1.24, rocks: [[-0.35, -1.55, 0.11], [0.4, -1.5, 0.09]],
+      groves: [[-1.0, -1.78], [1.0, -1.78]], toro: [0.68, -1.55, 0.9], crystals: [[-0.72, -1.4, 0.9]], moon: { moon: false } });
     // ---- the fireflies: one instanced mesh (a bright core) and a soft halo round each
     const n = NF + 1;
     this.flyMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.011, 10, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
@@ -123,6 +129,9 @@ export default class FireflyJar extends Booth {
         { geom: new THREE.TorusGeometry(JR + 0.003, 0.004, 6, 28), color: p.trim, pos: [0, JM - 0.03, JZ], rot: [Math.PI / 2, 0, 0] },
         { geom: new THREE.TorusGeometry(JR + 0.002, 0.004, 6, 28), color: p.glass, pos: [0, JB + 0.01, JZ], rot: [Math.PI / 2, 0, 0] },
         { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.07, 10), color: p.cloth1, pos: [0, 0, 0.005] },
+        // round six: a twine wrap at the neck with a paper tag
+        ...[0, 1].map(j => ({ geom: new THREE.TorusGeometry(JR + 0.006, 0.0022, 4, 28), color: new THREE.Color(p.cream).lerp(new THREE.Color(p.yellow), 0.35).getHex(), pos: [0, JM - 0.016 - j * 0.006, JZ], rot: [Math.PI / 2, 0, 0] })),
+        { geom: new THREE.BoxGeometry(0.03, 0.04, 0.002), color: p.cream, pos: [JR * 0.7, JM - 0.045, JZ + JR * 0.75], rot: [0, 0.75, 0.15] },
       ]);
       const t = this.kit.thing(geo, vm, [0, 1.2, STAND - 0.2], [{ type: 'cyl', r: JR, hh: (JM - JB) / 2, pos: new V3(0, (JM + JB) / 2, JZ) }], { mat: 'glass', mass: 0.3 });
       // the glass itself, see-through
@@ -137,6 +146,8 @@ export default class FireflyJar extends Booth {
       { geom: new THREE.TorusGeometry(LID_R - 0.004, 0.005, 5, 26), color: p.trim, pos: [0, LID_Y - 0.004, 0], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.CylinderGeometry(0.018, 0.024, 0.03, 12), color: p.cloth1, pos: [0, LID_Y + 0.02, 0] },
       { geom: new THREE.SphereGeometry(0.02, 10, 8), color: p.cloth1, pos: [0, 0, 0] },
+      // round six: carved rings on the lid
+      ...[0.06, 0.042].map(r => ({ geom: new THREE.TorusGeometry(r, 0.0018, 3, 26), color: new THREE.Color(p.wood).multiplyScalar(0.75).getHex(), pos: [0, LID_Y + 0.007, 0], rot: [Math.PI / 2, 0, 0] })),
     ]);
     const t = this.kit.thing(geo, vm, [0.2, 1.2, STAND - 0.2], [{ type: 'cyl', r: LID_R, hh: 0.007, pos: new V3(0, LID_Y, 0) }], { mat: 'wood', mass: 0.15 });
     return this.lid = this.item(t, { kind: 'lid', tool: true, holdOffset: new V3(0, 0, 0), holdRot: [0, 0, 0], radius: 0.08 });
@@ -304,7 +315,7 @@ export default class FireflyJar extends Booth {
     this.glassMat.emissiveIntensity = Math.min(0.5, 0.02 + 0.035 * this.caught);
     if (pts) {
       const total = Math.min(99, this.awarded + pts);
-      if (total > this.awarded) { this.award(total - this.awarded, got.length > 1 ? `${got.length} fireflies` : got[0].kind?.name || '', at); this.awarded = total; }
+      if (total > this.awarded) { this.award(total - this.awarded, got.length > 1 ? `${got.length} fireflies` : got[0].kind?.name || '', at); this.awarded = total; this.game.fx?.burst?.('sparkle', at, this.pal.bulb2, 0.6); }
     }
     this.game.audio?.play('ding', { pos: at, strength: gold ? 0.9 : 0.5 });
     this.detail = `${this.caught} firefl${this.caught === 1 ? 'y' : 'ies'} in the jar`;

@@ -8,6 +8,7 @@
 import { THREE, V3, Q } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { boardwalkGate, counterTrim, seaside } from './boardwalk-look.js';
 
 const BOT_R = 0.045, BOT_H = 0.24;
 
@@ -56,6 +57,12 @@ export default class MilkBottles extends Booth {
       { geom: new THREE.CylinderGeometry(BOT_R * 1.01, BOT_R * 1.01, 0.035, 18, 1, true), color: p.red, pos: [0, 0.11, 0] },
       { geom: new THREE.CylinderGeometry(BOT_R * 1.01, BOT_R * 1.01, 0.012, 18, 1, true), color: p.blue, pos: [0, 0.075, 0] },
       { geom: new THREE.CylinderGeometry(0.0345, 0.0345, 0.012, 14, 1, true), color: p.red, pos: [0, BOT_H - 0.012, 0] },
+      // round six: a foil cap, a pouring lip, an embossed shoulder ring, a gold pin-stripe and a few painted spots
+      { geom: new THREE.CylinderGeometry(0.0335, 0.035, 0.006, 16), color: p.gold, pos: [0, BOT_H - 0.003, 0] },
+      { geom: new THREE.TorusGeometry(0.0352, 0.003, 4, 16), color: p.white, pos: [0, BOT_H - 0.02, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(0.041, 0.0025, 4, 18), color: p.cream, pos: [0, 0.165, 0], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.TorusGeometry(BOT_R * 1.005, 0.002, 3, 18), color: p.gold, pos: [0, 0.13, 0], rot: [Math.PI / 2, 0, 0] },
+      ...[[0.4, 0.05], [-0.5, 0.09], [2.6, 0.06]].map(([a, y]) => ({ geom: new THREE.SphereGeometry(0.009, 6, 4), color: p.dark, pos: [Math.sin(a) * BOT_R, y, Math.cos(a) * BOT_R], scale: [1, 0.8, 0.35], rot: [0, a, 0] })),
     ]);
     const mat = this.game.material(0, 'vertex');
     const shapes = [
@@ -69,6 +76,7 @@ export default class MilkBottles extends Booth {
       this.bottles.push(b);
     }
     this.targets.push(...this.bottles);
+    this.dress();
 
     this.onStep(dt => {
       this._hold(dt);
@@ -77,6 +85,28 @@ export default class MilkBottles extends Booth {
       for (const o of [...this.items.filter(i => i.state === 'flying'), ...this.bottles]) if (!o._soft && o.position.y < this.root.position.y + 0.3) { o._soft = true; o.body.setLinearDamping(3); o.body.setAngularDamping(3); }
     });
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a seaside diorama behind the back wall (boardwalk-look.js), a
+  // turned foot and brass bands on each stand, a painted header with bulbs over the catch net. Visual only: no colliders.
+  dress() {
+    const k = this.kit, p = this.pal;
+    boardwalkGate(this, { gull: 1 });
+    counterTrim(this);
+    seaside(this, { kind: 'lighthouse', sun: 1, boats: 2 });
+    for (const S of this.stands) {
+      k.cyl(0.13, 0.15, 0.05, [S.x, 0.125, S.z], p.trim, { seg: 14 });
+      k.torus(0.135, 0.01, [S.x, 0.15, S.z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 18, tseg: 4 });
+      for (const y of [0.35, 0.6]) k.cyl(0.048, 0.048, 0.025, [S.x, y, S.z], p.gold, { seg: 10 });
+      k.torus(S.r + 0.012, 0.006, [S.x, S.y - 0.1, S.z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 24, tseg: 4 });
+      for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.sphere(0.012, [S.x + Math.cos(a) * (S.r + 0.02), S.y - 0.07, S.z + Math.sin(a) * (S.r + 0.02)], S.gold ? p.bulb2 : p.cream, { seg: 5, glow: !!S.gold }); }
+    }
+    // the catch net's painted header: a board with gold edges and a row of bulbs
+    const hy = 1.25 + 1.3 / 2 + 0.24, z = -4.2;
+    k.box(1.5, 0.22, 0.04, [0, hy, z], p.trim, { ground: false });
+    for (const t of [-1, 1]) k.box(1.56, 0.03, 0.05, [0, hy + t * 0.12, z], p.gold, { ground: false });
+    for (let i = 0; i < 9; i++) k.sphere(0.02, [-0.68 + i * 0.17, hy, z + 0.03], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('confetti', pos, null, 0.5); }
 
   // a see-through catch net in a frame (one soft collider), facing the player
   _net(w, h, [x, y, z]) {

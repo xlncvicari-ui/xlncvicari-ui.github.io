@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as D from './mars-deco.js';
 
 const STAND = 0.45;
 const TY = 0.8, HW = 0.5, ZN = -0.1, ZF = -1.7, ZC = (ZN + ZF) / 2;   // table top, half width, near / far edge, net line
@@ -101,6 +102,7 @@ export default class PingRobot extends Booth {
     for (let i = 0; i < N; i++) this.lamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-0.45 + i * 0.1, 1.72, rz - 0.18));
     for (let i = 0; i < 3; i++) this.lamps.setMatrixAt(N + i, new THREE.Matrix4().makeTranslation(-0.12 + i * 0.12, 2.12, rz - 0.18));
     this.lamps.frustumCulled = false; this.root.add(this.lamps);
+    this._decor(rz);
     // ---- moving parts drawn by us: the ball, the robot's paddle and arm, the zone and its bullseye
     const mat = this.game.material(0, 'vertex');
     this.ballM = new THREE.Mesh(new THREE.SphereGeometry(R, 16, 12), this.game.material(p.ball, 'gloss'));
@@ -118,10 +120,34 @@ export default class PingRobot extends Booth {
     this.onStep(dt => this._step(dt));
   }
 
+  // ---- round six: the Crystal Dome court (all visual, no colliders): a gold rim and chevrons on the floor, chevron
+  // skirts on the table, a gate with a sunburst and a chrome rib behind the robot, stepped towers with teal glass and the
+  // red canyon closing the view, a pair of little moons
+  _decor(rz) {
+    const k = this.kit, p = this.pal, W = 2 * HW;
+    k.torus(1.61, 0.012, [0, 0.042, ZC], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 48, tseg: 4, ground: false });
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; k.box(0.1, 0.004, 0.03, [Math.sin(a) * 1.5, 0.043, ZC + Math.cos(a) * 1.5], i % 2 ? p.gold : p.teal, { rot: [0, a, 0], ground: false }); }
+    for (const z of [ZN, ZF]) { k.box(W - 0.02, 0.05, 0.006, [0, TY - 0.055, z + (z === ZN ? -0.004 : 0.004)], p.dark, { ground: false }); D.chevrons(k, p, { w: W - 0.1, y: TY - 0.045, z: z + (z === ZN ? 0.003 : -0.003), n: 5 }); k.box(W, 0.012, 0.006, [0, TY - 0.034, z + (z === ZN ? 0.002 : -0.002)], p.gold, { ground: false }); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = sx * (HW - 0.12), z = ZC + sz * ((ZN - ZF) / 2 - 0.15); for (const y of [0.25, 0.45]) k.box(0.068, 0.02, 0.068, [x, y, z], p.gold, {}); k.sphere(0.012, [sx * (HW + 0.0), TY + 0.005, ZC + sz * ((ZN - ZF) / 2)], p.bulb2, { glow: true, seg: 6 }); }
+    D.gate(k, p, { hx: 1.2, z: rz - 0.55, h: 2.5, r: 0.55 });
+    k.torus(1.2, 0.016, [0, 1.6, rz - 0.62], p.metal, { arc: Math.PI, seg: 32, tseg: 4, ground: false });
+    k.torus(1.12, 0.007, [0, 1.6, rz - 0.6], p.gold, { arc: Math.PI, seg: 32, tseg: 4, ground: false });
+    for (const s of [-1, 1]) D.sconce(k, p, [s * 1.2, 1.4, rz - 0.47]);
+    for (const [x, z, h, sd] of [[-1.65, rz - 0.75, 2.0, 1], [1.65, rz - 0.9, 1.7, 2], [-0.95, rz - 1.1, 1.3, 3], [1.0, rz - 1.2, 1.5, 4]]) D.stepTower(k, p, [x, z], h, 0.34, sd);
+    D.moonStem(k, p, [-1.45, 2.3, rz - 1.0], 0.13); D.moonStem(k, p, [1.5, 2.05, rz - 1.15], 0.09);
+    D.canyonWall(k, p, { x0: -1.85, x1: 1.85, z: rz - 1.45, h: 2.6, seed: 3 });
+    D.dunes(k, p, [[-1.3, rz - 0.9, 0.45], [1.2, rz - 0.6, 0.4], [0.1, rz - 1.2, 0.5]]);
+  }
+
   makeItem() {
     const p = this.pal;
     const geo = merged([
       { geom: new THREE.CylinderGeometry(0.014, 0.016, 0.1, 10), color: p.wood, pos: [0, 0.05, 0] },
+      ...[0.012, 0.088].map(y => ({ geom: new THREE.CylinderGeometry(0.0165, 0.0165, 0.006, 12), color: p.gold, pos: [0, y, 0] })),
+      { geom: new THREE.CylinderGeometry(0.009, 0.012, 0.008, 10), color: p.gold, pos: [0, -0.003, 0] },
+      ...[0.03, 0.045, 0.06].map(y => ({ geom: new THREE.BoxGeometry(0.03, 0.004, 0.004), color: p.dark, pos: [0, y, 0.0145] })),
+      ...[-1, 1].map(s => ({ geom: new THREE.BoxGeometry(0.05, 0.007, 0.002), color: p.gold, pos: [s * 0.017, BL - 0.045, 0.0075], rot: [0, 0, s * 0.6] })),
+      { geom: new THREE.CylinderGeometry(0.008, 0.008, 0.002, 12), color: p.accent, glow: true, pos: [0, BL - 0.03, 0.0075], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.CylinderGeometry(BR, BR, 0.006, 28), color: p.red, pos: [0, BL, 0.004], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.CylinderGeometry(BR, BR, 0.006, 28), color: p.dark, pos: [0, BL, -0.004], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.TorusGeometry(BR, 0.003, 4, 28), color: p.gold, pos: [0, BL, 0] },

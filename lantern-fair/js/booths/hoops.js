@@ -14,6 +14,7 @@ import { THREE, V3, Q } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { velForTime } from '../core/throw.js';
 import { Booth, botNoise } from './base.js';
+import { boardwalkGate, counterTrim, seaside } from './boardwalk-look.js';
 
 const BOARD_W = 0.9, BOARD_H = 0.6;
 const TUBE = 0.009, BALL_R = 0.068;
@@ -55,6 +56,7 @@ export default class HoopShot extends Booth {
     for (let i = 0; i <= 8; i++) k.sphere(0.02, [-0.8 + i * 0.2, 2.84, zb - 0.56], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
     k.box(1.9, 0.04, 1.9, [0, 0.12, zb + 0.6], p.green, { collide: true, mat: 'felt', shade: 0.05 });
     k.torus(0.5, 0.012, [0, 0.145, zb + 1.0], p.white, { rot: [Math.PI / 2, 0, 0], arc: Math.PI, seg: 18 });
+    this.dress(zb);
 
     this.onStep(dt => {
       const playing = this.state === 'play' || this.state === 'wrap';
@@ -62,6 +64,35 @@ export default class HoopShot extends Booth {
       if (playing) for (const it of this.items) if (it.state === 'flying') this._watch(it);
     });
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a beach-hut diorama behind the back wall (boardwalk-look.js),
+  // padded and brass-banded hoop posts, court lines on the mat, a gold-edged header on the back net with a little
+  // painted scoreboard. Visual only: no colliders.
+  dress(zb) {
+    const k = this.kit, p = this.pal;
+    boardwalkGate(this, { gull: 1 });
+    counterTrim(this);
+    seaside(this, { kind: 'huts', sun: 1, boats: 1 });
+    if (!this.L.slide) for (const R of this.rims) {
+      const X = R.x, BZ = R.boardZ, boardY = R.y + 0.2;
+      for (let i = 0; i < 4; i++) k.box(0.13, 0.14, 0.13, [X, 0.3 + i * 0.16, BZ - 0.35], i % 2 ? p.blue : p.white, { shade: 0.05 });
+      for (const y of [1.0, boardY - 0.3]) k.box(0.12, 0.03, 0.12, [X, y, BZ - 0.35], p.gold, { ground: false });
+      for (const [dx, dz] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) k.cyl(0.015, 0.015, 0.02, [X + dx, 0.17, BZ - 0.35 + dz], p.gold, { seg: 6 });
+      k.box(0.24, 0.035, 0.01, [X, boardY + 0.3 - 0.04, BZ + 0.018], R.gold ? p.gold : p.cloth1, { ground: false });
+    }
+    // court lines on the mat: a key and a baseline
+    const mz = zb + 0.6;
+    for (const s of [-1, 1]) k.box(0.02, 0.004, 0.7, [s * 0.32, 0.142, mz + 0.4], p.white, { ground: false });
+    k.box(0.66, 0.004, 0.02, [0, 0.142, mz + 0.75], p.white, { ground: false });
+    k.box(1.86, 0.004, 0.02, [0, 0.142, mz - 0.9], p.white, { ground: false });
+    // the back net's header: gold edges and a little painted scoreboard (HOME / GUEST lamps)
+    const hz = zb - 0.57;
+    for (const t of [-1, 1]) k.box(1.84, 0.025, 0.04, [0, 2.7 + t * 0.115, hz], p.gold, { ground: false });
+    k.box(0.5, 0.24, 0.05, [0, 2.97, hz], p.dark, { ground: false });
+    k.box(0.54, 0.02, 0.055, [0, 3.1, hz], p.gold, { ground: false });
+    for (const t of [-1, 1]) { k.box(0.16, 0.1, 0.01, [t * 0.12, 2.95, hz + 0.03], p.accent, { glow: true, ground: false }); k.box(0.16, 0.025, 0.01, [t * 0.12, 3.04, hz + 0.03], p.cream, { ground: false }); }
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('confetti', pos, null, 0.45); }
 
   // ---------------------------------------------------------------- hoops
   _staticHoop(R) {
@@ -161,6 +192,12 @@ export default class HoopShot extends Booth {
     const money = i === this.info.items - 1;
     const it = this.ball(BALL_R, 0.2, money ? this.pal.gold : this.pal.accent, { mat: 'rubber' });
     it.money = money;
+    // round six: a real ball's black seams (two crossing great circles and two curved side seams), same size and collider
+    it.obj.geometry = merged([
+      { geom: new THREE.SphereGeometry(BALL_R, 18, 12), color: money ? this.pal.gold : this.pal.accent },
+      ...[[0, 0, 0], [0, Math.PI / 2, 0], [Math.PI / 2, 0, 0]].map(rot => ({ geom: new THREE.TorusGeometry(BALL_R * 1.004, BALL_R * 0.035, 4, 32), color: money ? this.pal.white : this.pal.dark, rot })),
+    ]);
+    it.obj.material = this.game.material(0, 'vertex');
     for (const c of it.body.userData.cols) c.setRestitution(this.constructor.tune.ballE);
     return it;
   }

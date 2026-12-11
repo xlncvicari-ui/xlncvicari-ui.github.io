@@ -20,6 +20,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { gate as venetianGate, palazzo, lantern, cypress, urn, column, tint, stone, terracotta, C as Col } from './titandeco.js';
 
 const STAND = 0.35;
 const LY = 0.84, LW = 0.52;                 // lane surface height, lane width
@@ -145,6 +146,13 @@ export default class PendulumGate extends Booth {
           { geom: new THREE.CylinderGeometry(rb, rb, BT, 28), color: brass, pos: [0, -q.L, 0], rot: [Math.PI / 2, 0, 0] },
           { geom: new THREE.TorusGeometry(rb, 0.007, 6, 28), color: p.gold, pos: [0, -q.L, 0] },
           { geom: new THREE.CylinderGeometry(rb * 0.35, rb * 0.35, BT + 0.004, 16), color: p.trim, pos: [0, -q.L, 0], rot: [Math.PI / 2, 0, 0] });
+        // round six: an engraved sun on each face (rays and rivets), a gilt boss, a collar where the rod meets the blade
+        for (const f of [-1, 1]) {
+          parts.push({ geom: new THREE.CylinderGeometry(rb * 0.16, rb * 0.16, 0.004, 12), color: p.gold, pos: [0, -q.L, f * (BT / 2 + 0.004)], rot: [Math.PI / 2, 0, 0] });
+          for (let j = 0; j < 8; j++) { const a = j * Math.PI / 4; parts.push({ geom: new THREE.BoxGeometry(0.005, rb * 0.25, 0.002), color: p.gold, pos: [Math.cos(a) * rb * 0.52, -q.L + Math.sin(a) * rb * 0.52, f * (BT / 2 + 0.002)], rot: [0, 0, a - Math.PI / 2] }); }
+          for (let j = 0; j < 12; j++) { const a = j * Math.PI / 6 + 0.26; parts.push({ geom: new THREE.SphereGeometry(0.0035, 4, 3), color: p.gold, pos: [Math.cos(a) * rb * 0.82, -q.L + Math.sin(a) * rb * 0.82, f * (BT / 2 + 0.001)] }); }
+        }
+        parts.push({ geom: new THREE.CylinderGeometry(0.012, 0.012, 0.02, 10), color: p.gold, pos: [0, -q.L + rb + 0.008, 0] });
         shapes.push({ type: 'cyl', r: rb, hh: BT / 2, pos: new V3(0, -q.L, 0), quat: rotX });
       }
       const g = merged(parts);
@@ -165,6 +173,55 @@ export default class PendulumGate extends Booth {
     this.clock = 0;
     this._poseAll(0, true);
     this.onStep(dt => this._step(dt));
+    this.decor(BY, gz0, gz1);
+  }
+
+  // ---- round six: a clockmaker's garden. The gantry gets gilt bands, finials, a cresting and big gear wheels on its
+  // ends; the table carved panels; behind the cups a clock-tower front with an enamel dial (gold sun, zodiac ring) and
+  // two bronze bell-ringers by a bell; cypresses and urns either side; a Venetian gate over the booth.
+  decor(BY, gz0, gz1) {
+    const k = this.kit, p = this.pal, st = stone(p), dk = Col(p.metal).multiplyScalar(0.75);
+    // the gantry
+    for (const s of [-1, 1]) {
+      for (const zz of [gz0, gz1]) { for (const y of [TY + 0.1, (TY + BY) / 2]) k.torus(0.033, 0.007, [s * 0.46, y, zz], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 12, tseg: 4 }); k.cone(0.02, 0.07, [s * 0.46, BY + 0.1, zz], p.gold, { seg: 8, ground: false }); }
+      // a gear wheel on each end of the gantry, its teeth all round
+      const gx = s * 0.5, gy = BY - 0.02, gzc = (gz0 + gz1) / 2, R = 0.1;
+      k.torus(R, 0.012, [gx, gy, gzc], p.gold, { rot: [0, Math.PI / 2, 0], seg: 24, tseg: 4, ground: false });
+      for (let j = 0; j < 16; j++) { const a = j / 16 * Math.PI * 2; k.box(0.012, 0.022, 0.016, [gx, gy + Math.sin(a) * (R + 0.015), gzc + Math.cos(a) * (R + 0.015)], p.gold, { rot: [a, 0, 0], ground: false }); }
+      for (let j = 0; j < 4; j++) k.box(0.008, 2 * R, 0.01, [gx, gy, gzc], dk, { rot: [j * Math.PI / 4, 0, 0], ground: false });
+      k.cyl(0.02, 0.02, 0.03, [gx, gy, gzc], p.trim, { rot: [0, 0, Math.PI / 2], seg: 10, ground: false });
+    }
+    for (let i = 0; i < 9; i++) k.cone(0.012, 0.04 + (i % 2) * 0.02, [-0.4 + i * 0.1, BY + 0.045, gz0], p.gold, { seg: 6, ground: false });
+    // the table's front: carved stone panels and gilt bosses under the stripes
+    for (const s of [-1, 1]) k.sphere(0.025, [s * 0.38, TY - 0.05, 0.065], p.gold, { seg: 8 });
+    // the clock tower behind the cups
+    const tz = -2.45;
+    palazzo(k, p, { w: 2.0, z: tz, h: 2.5, arches: 3, windows: 2, seed: 71 });
+    const cy = 1.85, cR = 0.3;
+    k.cyl(cR + 0.05, cR + 0.05, 0.03, [0, cy, tz + 0.02], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 32, ground: false });
+    k.cyl(cR, cR, 0.034, [0, cy, tz + 0.025], Col(p.blue).multiplyScalar(0.55), { rot: [Math.PI / 2, 0, 0], seg: 32, ground: false });
+    k.torus(cR * 0.72, 0.008, [0, cy, tz + 0.045], p.gold, { seg: 28, tseg: 4, ground: false });
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; k.box(0.02, 0.045, 0.006, [Math.cos(a) * cR * 0.86, cy + Math.sin(a) * cR * 0.86, tz + 0.045], i % 3 ? p.cream : p.gold, { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    for (let i = 0; i < 10; i++) { const a = i * 1.7; k.sphere(0.008, [Math.cos(a) * cR * (0.3 + (i % 3) * 0.12), cy + Math.sin(a) * cR * (0.3 + (i % 3) * 0.12), tz + 0.044], p.bulb2, { seg: 5, glow: true }); }
+    k.sphere(0.05, [0, cy, tz + 0.05], p.gold, { seg: 12, scale: [1, 1, 0.5], ground: false });
+    k.box(0.016, 0.24, 0.006, [0.06, cy + 0.08, tz + 0.06], p.gold, { rot: [0, 0, -0.6], ground: false });
+    k.sphere(0.02, [0.18, cy + 0.17, tz + 0.06], p.bulb, { seg: 8, glow: true });
+    // the bell and two bronze bell-ringers on the roof
+    const ry = 2.5 + 0.06, bronze = Col(p.metal).lerp(Col(p.dark), 0.55);
+    for (const s of [-1, 1]) k.box(0.05, 0.4, 0.05, [s * 0.22, ry + 0.2, tz - 0.05], st, {});
+    k.box(0.5, 0.05, 0.08, [0, ry + 0.42, tz - 0.05], st, {});
+    k.lathe([[0.001, 0.2], [0.04, 0.19], [0.07, 0.12], [0.1, 0.02], [0.11, 0]], [0, ry + 0.17, tz - 0.05], p.gold, { seg: 16 });
+    for (const s of [-1, 1]) {
+      const x = s * 0.4;
+      k.cyl(0.05, 0.065, 0.22, [x, ry + 0.11, tz - 0.05], bronze, { seg: 10 });
+      k.sphere(0.045, [x, ry + 0.27, tz - 0.05], bronze, { seg: 10 });
+      k.cyl(0.035, 0.03, 0.04, [x, ry + 0.32, tz - 0.05], bronze, { seg: 8 });
+      k.cyl(0.012, 0.012, 0.3, [x - s * 0.08, ry + 0.25, tz - 0.05], bronze, { rot: [0, 0, s * 0.7], seg: 6 });
+      k.box(0.05, 0.04, 0.04, [x - s * 0.18, ry + 0.36, tz - 0.05], bronze, {});
+    }
+    for (const s of [-1, 1]) { cypress(k, p, s * 0.95, -2.2, 2.0 + s * 0.1, s + 7); urn(k, p, s * 0.62, 0, -2.2, 0.85, null, s + 15); }
+    // the gate over the booth, clear above the gantry
+    venetianGate(k, p, { w: 2.06, z: -0.42, h: 2.2, half: 0.66 });
   }
   makeItem() { return this.ball(BR, BM, new THREE.Color(this.pal.metal).lerp(new THREE.Color(0xffffff), 0.35).getHex(), { mat: 'stone', look: 'metal', linDamp: 0.02, angDamp: 0.05, noSkin: true }); }
   _buildTray() { return new THREE.Group(); }
@@ -236,6 +293,7 @@ export default class PendulumGate extends Booth {
       this.got.push(cup[2]);
       this.game.audio?.play('ding', { pos: at, strength: 0.6 });
       this.award(cup[2], '', at);
+      this.game.fx?.burst?.('sparkle', at, this.pal.bulb2, 0.35);
     }
     this.detail = this.got.join(' / ');
     if (this.ace) this.later(0.6, () => this.clear());

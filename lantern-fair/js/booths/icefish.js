@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { torii, bamboo, iceCrystal, pine, iceCliffs, pavilion, paperLantern, tint } from './europa-deco.js';
 
 const STAND = 0.3;
 const ICE_Y = 0.74, HZ = -0.36, HOLE_R = 0.1;              // ice top, hole row (z), hole radius
@@ -137,6 +138,31 @@ export default class IceFishing extends Booth {
     this.root.add(this.lure, this.lineM);
     this.t = 0; this.rt = -1; this.ended = true;
     for (const f of this.fish) this._put(f, this._path(f, 0), 0);
+    this.decor();
+  }
+
+  // ---- round six: a frozen shore behind the hole (looked at, never played on: nothing here has a collider)
+  decor() {
+    const k = this.kit, p = this.pal;
+    // a timber gate behind the tank, a paper lantern under each end of its tie beam
+    torii(k, p, { z: -1.3, w: 2.3, h: 2.2, post: 0.055 });
+    // the shore: a fishing pavilion on the left, a drying rack with little carved fish on the right, snowy pines,
+    // ice cliffs at the back and crystals pushing out of the snow
+    pavilion(k, p, -0.62, -1.95, 0.95);
+    for (const s of [0.42, 1.02]) k.cyl(0.02, 0.024, 1.05, [s, 0.62, -1.75], p.wood, { seg: 6 });
+    k.box(0.7, 0.03, 0.03, [0.72, 1.12, -1.75], tint(p.wood, 0.85), {});
+    for (let i = 0; i < 4; i++) {
+      const x = 0.52 + i * 0.13, c = [p.teal, p.blue, p.cream, p.teal][i];
+      k.cyl(0.002, 0.002, 0.08, [x, 1.065, -1.75], p.dark, { seg: 3, ground: false });
+      k.sphere(0.03, [x, 0.98, -1.75], c, { seg: 8, scale: [0.5, 1.6, 0.8], ground: false });
+      k.cone(0.022, 0.04, [x, 0.91, -1.75], c, { seg: 4, rot: [Math.PI, 0, 0], scale: [0.3, 1, 1], ground: false });
+    }
+    pine(k, p, -1.15, -2.3, 1.8, 6);
+    pine(k, p, 1.2, -2.35, 1.6, 9);
+    iceCliffs(k, p, { x0: -1.35, x1: 1.35, z: -2.6, h: 2.3, seed: 17, depth: 0.5 });
+    iceCrystal(k, p, 0.15, 0.1, -2.15, 0.65, 51, true);
+    iceCrystal(k, p, -0.15, 0.1, -1.55, 0.35, 52);
+    bamboo(k, p, -1.1, -0.95, 3, 1.5, 4);
   }
 
   // ------------------------------------------------------------------ the rod (a tool) with its reel and crank
@@ -149,6 +175,12 @@ export default class IceFishing extends Booth {
       { geom: new THREE.CylinderGeometry(0.03, 0.03, 0.03, 14), color: p.metal, pos: [REEL.x, REEL.y, REEL.z], rot: [0, 0, Math.PI / 2] },
       { geom: new THREE.BoxGeometry(0.008, 0.035, 0.012), color: p.metal, pos: [0, -0.022, REEL.z] },
       ...[0.18, 0.31, 0.44].map(z => ({ geom: new THREE.TorusGeometry(0.008, 0.002, 4, 8), color: p.metal, pos: [0, -0.01, -z] })),
+      // round six: cork rings on the grip, a butt cap, a ferrule, the reel's side plates and a spool of line
+      ...[0.0, 0.045, 0.09].map(z => ({ geom: new THREE.CylinderGeometry(0.0175, 0.0175, 0.012, 10), color: p.wood, pos: [0, 0, z - 0.015], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.SphereGeometry(0.019, 10, 6), color: p.trim, pos: [0, 0, 0.105], scale: [1, 1, 0.6] },
+      { geom: new THREE.CylinderGeometry(0.009, 0.011, 0.03, 8), color: p.metal, pos: [0, 0, -0.06], rot: [Math.PI / 2, 0, 0] },
+      ...[-1, 1].map(sx => ({ geom: new THREE.CylinderGeometry(0.033, 0.033, 0.004, 16), color: p.trim, pos: [REEL.x + sx * 0.016, REEL.y, REEL.z], rot: [0, 0, Math.PI / 2] })),
+      { geom: new THREE.CylinderGeometry(0.031, 0.031, 0.016, 14), color: p.white, pos: [REEL.x, REEL.y, REEL.z], rot: [0, 0, Math.PI / 2] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, ICE_Y + 0.17, 0.02], [
       { type: 'capsule', r: 0.018, hh: 0.08, pos: new V3(0, 0, 0.0), quat: rx(Math.PI / 2) },

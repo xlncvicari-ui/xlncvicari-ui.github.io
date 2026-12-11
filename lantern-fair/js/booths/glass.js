@@ -18,6 +18,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import { gate, palazzo, lantern, tint, terracotta, stone, C } from './titandeco.js';
 
 const STAND = 0.35;
 const PIPE = 0.72, BLADE = 0.27;                         // the gather's place on the pipe, the paddle's edge (in front of each grip)
@@ -70,6 +71,72 @@ export default class MuranoGlass extends Booth {
     this.ghost = new THREE.Mesh(this.lathe(i => lerpPts(L.pts, i / (N - 1)), L.H), new THREE.MeshBasicMaterial({ color: p.teal, transparent: true, opacity: 0.2, depthWrite: false }));
     this.game.scene.add(this.gather); this.game.scene.add(this.ghost);
     (this.dyn ||= []).push(this.gather, this.ghost);
+    this.decor();
+  }
+
+  // ---- round six: the Arsenale glass works. Brick courses and a chimney on the furnace, a gilt glory hole, display
+  // shelves of finished Murano pieces, a palazzo of the Arsenale behind, a Venetian gate over the bench, a heat gauge.
+  decor() {
+    const k = this.kit, p = this.pal, tc = terracotta(p), st = stone(p);
+    // brick courses on the furnace front (z = -1.0), offset like real bricks
+    for (let j = 0; j < 7; j++) {
+      const y = 0.1 + j * 0.16, n = 7 + (j % 2), bw = 1.4 / n;
+      for (let i = 0; i < n; i++) {
+        const x = -0.7 + bw * (i + 0.5) - (j % 2) * bw * 0.25;
+        if (Math.abs(x) > 0.66 || (Math.abs(x) < 0.36 && y > 0.66)) continue;
+        k.box(bw * 0.92, 0.135, 0.012, [x, y, -0.995], tint(C(p.red).lerp(tc, 0.4), i * 3 + j, 0.18), { shade: 0.1 });
+      }
+    }
+    for (const s of [-1, 1]) k.box(0.05, 1.2, 0.74, [s * 0.715, 0.6, -1.35], C(p.red).multiplyScalar(0.8), {});
+    // the glory hole: a stone arch of voussoirs, a gilt ring, glowing embers below, two little side ports
+    k.torus(0.27, 0.035, [0, 1.0, -0.975], st, { seg: 24, tseg: 6, ground: false });
+    k.torus(0.31, 0.012, [0, 1.0, -0.97], p.gold, { seg: 24, tseg: 4, ground: false });
+    for (let i = 0; i < 7; i++) { const a = Math.PI * (0.1 + 0.8 * i / 6); k.box(0.07, 0.1, 0.05, [Math.cos(a) * 0.34, 1.0 + Math.sin(a) * 0.34, -0.98], i === 3 ? p.gold : tint(st, i, 0.1), { rot: [0, 0, a - Math.PI / 2], ground: false }); }
+    for (const s of [-1, 1]) { k.cyl(0.06, 0.06, 0.03, [s * 0.42, 0.42, -0.99], p.bulb, { rot: [Math.PI / 2, 0, 0], glow: true, seg: 14 }); k.torus(0.07, 0.014, [s * 0.42, 0.42, -0.985], p.dark, { seg: 14, tseg: 4 }); }
+    k.box(0.5, 0.04, 0.03, [0, 0.66, -0.985], p.bulb2, { glow: true });
+    // the chimney on the dome
+    k.cyl(0.17, 0.22, 1.1, [0, 2.05, -1.5], tc, { seg: 10 });
+    for (const y of [1.7, 2.1, 2.5]) k.cyl(0.2, 0.2, 0.04, [0, y, -1.5], tint(st, y * 7, 0.08), { seg: 10, ground: false });
+    k.cyl(0.25, 0.19, 0.12, [0, 2.66, -1.5], st, { seg: 10, ground: false });
+    k.cyl(0.15, 0.15, 0.02, [0, 2.725, -1.5], C(p.dark), { seg: 10, ground: false });
+    k.cyl(0.13, 0.13, 0.015, [0, 2.73, -1.5], p.bulb, { seg: 10, glow: true });
+    // a water bucket by the furnace (for the paddle)
+    k.cyl(0.11, 0.09, 0.22, [-0.6, 0.11, -0.75], p.wood, { seg: 12 });
+    for (const y of [0.05, 0.17]) k.torus(0.1 + (y > 0.1 ? 0.01 : 0), 0.008, [-0.6, y, -0.75], p.metal, { rot: [Math.PI / 2, 0, 0], seg: 14, tseg: 4 });
+    k.cyl(0.095, 0.095, 0.01, [-0.6, 0.21, -0.75], C(p.accent).multiplyScalar(0.6), { seg: 12, ground: false });
+    // display shelves of finished glass on both sides: three shelves, pieces in Murano colours
+    const glassCols = [p.teal, p.pink, p.accent, p.purple, p.glass, p.gold, p.green, p.red];
+    for (const s of [-1, 1]) {
+      const x = s * 1.08, z = -1.55;
+      for (const dx of [-0.22, 0.22]) k.box(0.04, 1.75, 0.04, [x + dx, 0.875, z], p.wood, {});
+      k.box(0.5, 0.08, 0.3, [x, 1.79, z], p.trim, {});
+      k.box(0.52, 0.015, 0.31, [x, 1.75, z], p.gold, { ground: false });
+      for (let j = 0; j < 3; j++) {
+        const y = 0.55 + j * 0.42;
+        k.box(0.48, 0.025, 0.26, [x, y, z], tint(p.wood, j + s, 0.1), {});
+        k.box(0.48, 0.01, 0.012, [x, y + 0.012, z + 0.13], p.gold, { ground: false });
+        for (let i = 0; i < 3; i++) {
+          const c = glassCols[(i + j * 3 + (s > 0 ? 4 : 0)) % glassCols.length], h = 0.12 + ((i * 0.37 + j * 0.21) % 1) * 0.12, xx = x - 0.15 + i * 0.15;
+          const prof = (i + j) % 3 === 0 ? [[0.001, 0], [0.04, 0.005], [0.05, 0.4], [0.02, 0.75], [0.018, 0.9], [0.03, 1]] : (i + j) % 3 === 1 ? [[0.001, 0], [0.03, 0.01], [0.06, 0.35], [0.04, 0.8], [0.05, 1]] : [[0.001, 0], [0.025, 0.02], [0.03, 0.1], [0.012, 0.25], [0.012, 0.6], [0.055, 0.8], [0.06, 1]];
+          k.lathe(prof.map(([r, yy]) => [r, yy * h]), [xx, y + 0.012, z], c, { seg: 12, ground: false, shade: 0.05 });
+          k.torus(prof[prof.length - 1][0], 0.004, [xx, y + 0.012 + h, z], p.gold, { rot: [Math.PI / 2, 0, 0], seg: 12, tseg: 3, ground: false });
+        }
+      }
+      lantern(k, p, [x, 1.75, z + 0.14], 0.9, s > 0 ? p.bulb : p.bulb2);
+    }
+    // the Arsenale behind: a palazzo front with its campanile, and the gate over the bench
+    palazzo(k, p, { w: 2.7, z: -2.62, h: 2.4, arches: 3, seed: 11, campanile: 'right' });
+    gate(k, p, { w: 2.36, z: -0.82, h: 2.25, half: 0.62 });
+    // the heat gauge: a brass-cased glass tube on the furnace front; its glowing column falls as the glass cools
+    k.box(0.07, 0.62, 0.04, [-0.55, 1.25, -0.98], p.gold, { ground: false });
+    k.cyl(0.022, 0.022, 0.56, [-0.55, 1.25, -0.955], p.dark, { seg: 10, ground: false });
+    k.sphere(0.04, [-0.55, 0.94, -0.955], p.bulb, { glow: true, seg: 10 });
+    for (let j = 0; j <= 4; j++) k.box(0.03, 0.006, 0.01, [-0.515, 0.98 + j * 0.13, -0.955], p.dark, { ground: false });
+    this.gaugeMat = new THREE.MeshBasicMaterial({ color: p.bulb });
+    this.gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 8).translate(0, 0.5, 0), this.gaugeMat);
+    this.gauge.position.set(-0.55, 0.97, -0.94);
+    this.gauge.scale.y = 0.54;
+    this.root.add(this.gauge);
   }
   // a vase shape along -Z from the pipe end: radius per station, length len, its centre line pushed sideways by bend
   lathe(rad, len, bend = null) {
@@ -91,6 +158,13 @@ export default class MuranoGlass extends Booth {
         { geom: new THREE.CylinderGeometry(0.016, 0.016, 0.16, 10), color: p.wood, pos: [0, 0, 0], rot: [Math.PI / 2, 0, 0] },
         { geom: new THREE.CylinderGeometry(0.008, 0.008, PIPE - 0.08, 8), color: p.metal, pos: [0, 0, -(PIPE - 0.08) / 2 - 0.08], rot: [Math.PI / 2, 0, 0] },
         { geom: new THREE.SphereGeometry(0.012, 8, 6), color: p.gold, pos: [0, 0, 0.085] },
+        // round six: a mouthpiece, grip rings, brass ferrules and a heat guard where the wood meets the steel
+        { geom: new THREE.CylinderGeometry(0.006, 0.01, 0.03, 10), color: p.gold, pos: [0, 0, 0.105], rot: [Math.PI / 2, 0, 0] },
+        ...[-0.05, 0, 0.05].map(z => ({ geom: new THREE.TorusGeometry(0.0165, 0.0025, 4, 12), color: p.trim, pos: [0, 0, z] })),
+        { geom: new THREE.CylinderGeometry(0.019, 0.019, 0.012, 12), color: p.gold, pos: [0, 0, -0.082], rot: [Math.PI / 2, 0, 0] },
+        { geom: new THREE.CylinderGeometry(0.028, 0.012, 0.02, 14), color: p.gold, pos: [0, 0, -0.1], rot: [Math.PI / 2, 0, 0] },
+        ...[0.3, 0.5].map(f => ({ geom: new THREE.CylinderGeometry(0.0105, 0.0105, 0.012, 8), color: p.gold, pos: [0, 0, -0.08 - (PIPE - 0.08) * f], rot: [Math.PI / 2, 0, 0] })),
+        { geom: new THREE.CylinderGeometry(0.009, 0.009, 0.1, 8), color: C(p.metal).multiplyScalar(0.55), pos: [0, 0, -PIPE + 0.05], rot: [Math.PI / 2, 0, 0] },
       ]);
       const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], [{ type: 'capsule', r: 0.018, hh: 0.08, quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }], { mat: 'metal', mass: 0.6 });
       this.pipe = this.item(t, { kind: 'pipe', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.06 });
@@ -99,6 +173,11 @@ export default class MuranoGlass extends Booth {
     const geo = merged([
       { geom: new THREE.CylinderGeometry(0.013, 0.013, 0.14, 8), color: p.wood, pos: [0, 0, -0.02], rot: [Math.PI / 2, 0, 0] },
       { geom: new THREE.BoxGeometry(0.05, 0.012, 0.15), color: p.deck, pos: [0, 0, -BLADE + 0.05] },
+      // round six: a darker wet edge, a brass collar, a knob and a gilt band on the handle
+      { geom: new THREE.BoxGeometry(0.052, 0.013, 0.02), color: C(p.deck).multiplyScalar(0.6), pos: [0, 0, -BLADE - 0.02] },
+      { geom: new THREE.CylinderGeometry(0.017, 0.015, 0.025, 10), color: p.gold, pos: [0, 0, -0.095], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.018, 10, 8), color: p.trim, pos: [0, 0, 0.055] },
+      { geom: new THREE.TorusGeometry(0.014, 0.0025, 4, 12), color: p.gold, pos: [0, 0, 0.02] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0, 1, 0], [{ type: 'capsule', r: 0.015, hh: 0.07, pos: new V3(0, 0, -0.02), quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }], { mat: 'wood', mass: 0.2 });
     this.paddle = this.item(t, { kind: 'paddle', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.06 });
@@ -177,6 +256,7 @@ export default class MuranoGlass extends Booth {
     this.gather.position.copy(tip); this.gather.quaternion.copy(q);
     this.ghost.position.copy(tip); this.ghost.quaternion.copy(q);
     this.ghost.visible = this.state === 'play' && !this.judged;
+    if (this.gauge) { const ht = clamp(this.heat ?? 1, 0, 1); this.gauge.scale.y = Math.max(0.01, 0.54 * ht); this.gaugeMat.color.set(this.pal.bulb).lerp(new THREE.Color(this.pal.accent), 1 - ht); }
     const c = this.gather.material.color;
     if (this.heat < 1) c.set(this.pal.bulb).lerp(new THREE.Color(this.pal.glass), 1 - this.heat);
   }
@@ -200,7 +280,7 @@ export default class MuranoGlass extends Booth {
     this.log.push({ ev: 'judge', match: +m.toFixed(3), len: +this.len.toFixed(3), sag: +this.sag.length().toFixed(4), t: this.turnTime, r: this.r.map(v => +(v * 1000).toFixed(0)).join(' '), want: this.r.map((v, i) => +(lerpPts(this.L.pts, clamp(i / (N - 1) * this.len / this.L.H, 0, 1)) * 1000).toFixed(0)).join(' ') });
     this.detail = `${Math.round(m * 100)}% match`;
     if (m >= 0.95) { this.makeAce(at); this.game.fx?.burst?.('confetti', at, this.pal.gold); }
-    else { const pts = Math.round(clamp((m - 0.64) / 0.31, 0, 1) * 99); if (pts) this.award(pts, `${Math.round(m * 100)}% match`, at); else this.game.fx?.say?.('The master shakes his head kindly. Try again!', at); }
+    else { const pts = Math.round(clamp((m - 0.64) / 0.31, 0, 1) * 99); if (pts) { this.award(pts, `${Math.round(m * 100)}% match`, at); this.game.fx?.burst?.('sparkle', at, this.pal.bulb2); } else this.game.fx?.say?.('The master shakes his head kindly. Try again!', at); }
     this.game.audio?.play('glass', { pos: at, strength: 0.6 });
     this.later(1.0, () => this.clear());
   }

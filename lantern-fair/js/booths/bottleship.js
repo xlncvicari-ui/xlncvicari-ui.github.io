@@ -15,6 +15,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as TD from './titan-canal-deco.js';
 
 const STAND = 0.35, TOP = 0.85;
 const TIP = 0.32;                                       // the tweezers' jaws, in front of the grip
@@ -92,12 +93,94 @@ export default class ShipInABottle extends Booth {
     this.bead = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), this.game.material(p.red, 'gloss'));
     this.root.add(this.threadMesh); this.root.add(this.bead);
     this.beadRest = this.M.clone().add(new V3(0.05, -0.05, 0.04));
+    this.buildDecor();
+  }
+
+  // ---- round six: the Arsenale model-maker's loft. A loggia gate with Saturn over the bench, a tall cabinet of finished
+  // ships in bottles and models behind it (a galleon under full sail on top, a globe, a telescope), palazzi beyond the
+  // net, gilt trim and an apron on the bench, an oil lamp and a rolled chart on the bench's back corners.
+  // Static, no colliders.
+  buildDecor() {
+    const k = this.kit, p = this.pal, T = TD.tones(p);
+    TD.gate(k, p, { w: 2.4, z: -0.98, h: 2.3, style: 'loggia', crest: 'saturn', r: 0.06, seed: 101 });
+    TD.palazzi(k, p, { x0: -1.6, x1: 1.6, z: -2.72, h: [2.2, 3.2], seed: 102, lit: 0.45 });
+    TD.saturnSky(k, p, [0.8, 3.9, -3.3], 0.36);
+    // the bench: a velvet apron with gilt trim, gold knobs on the legs
+    k.box(0.84, 0.08, 0.012, [0, TOP - 0.09, -0.074], p.cloth1, { ground: false });
+    TD.giltTrim(k, p, -0.41, 0.41, TOP - 0.09, -0.07, { band: false, step: 0.205, h: 0.07 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.sphere(0.03, [sx * 0.4, 0.03, -0.35 + sz * 0.23], p.gold, { seg: 8, scale: [1, 0.7, 1] });
+    // an oil lamp (back left) and a rolled chart with a brass divider (back right)
+    const lx = -0.36, lz = -0.56;
+    k.cyl(0.035, 0.045, 0.02, [lx, TOP + 0.01, lz], p.gold, { seg: 12, ground: false });
+    k.sphere(0.035, [lx, TOP + 0.05, lz], p.gold, { seg: 10, scale: [1, 0.7, 1], ground: false });
+    k.cyl(0.024, 0.028, 0.08, [lx, TOP + 0.11, lz], p.bulb2, { seg: 10, glow: true, ground: false });
+    k.cyl(0.006, 0.004, 0.02, [lx, TOP + 0.12, lz], p.bulb, { seg: 6, glow: true, ground: false });
+    k.cyl(0.03, 0.024, 0.02, [lx, TOP + 0.16, lz], p.gold, { seg: 10, ground: false });
+    k.cyl(0.022, 0.022, 0.3, [0.34, TOP + 0.022, -0.55], p.cream, { rot: [0, 0, Math.PI / 2], seg: 10, ground: false });
+    k.cyl(0.0225, 0.0225, 0.01, [0.29, TOP + 0.022, -0.55], p.cloth1, { rot: [0, 0, Math.PI / 2], seg: 10, ground: false });
+    for (const s of [-1, 1]) k.box(0.004, 0.003, 0.1, [0.25 + s * 0.012, TOP + 0.002, -0.47], p.gold, { rot: [0, s * 0.15, 0], ground: false });
+    // the cabinet of finished ships
+    const cz = -1.75, cw = 1.9, ch = 2.0;
+    for (const s of [-1, 1]) k.box(0.06, ch, 0.36, [s * cw / 2, ch / 2, cz], p.wood, {});
+    k.box(cw + 0.06, 0.04, 0.38, [0, ch + 0.02, cz], p.wood, {});
+    k.box(cw + 0.12, 0.05, 0.42, [0, ch + 0.065, cz], T.istria, {});
+    k.box(cw, ch, 0.02, [0, ch / 2, cz - 0.17], TD.C(p.cloth1).multiplyScalar(0.55), {});
+    const shelves = [0.45, 0.95, 1.45];
+    shelves.forEach((y, j) => {
+      k.box(cw, 0.03, 0.34, [0, y, cz], p.wood, {});
+      k.box(cw, 0.02, 0.01, [0, y + 0.005, cz + 0.172], p.gold, { ground: false });
+      for (let i = 0; i < 4; i++) {
+        const x = -0.66 + i * 0.44, sy = y + 0.015;
+        if ((i + j) % 2 === 0) {
+          // a ship in a bottle on a little stand
+          k.box(0.05, 0.03, 0.03, [x - 0.07, sy + 0.015, cz], p.wood, {}); k.box(0.05, 0.03, 0.03, [x + 0.07, sy + 0.015, cz], p.wood, {});
+          k.cyl(0.055, 0.055, 0.26, [x, sy + 0.085, cz], p.glass, { rot: [0, 0, Math.PI / 2], seg: 12, ground: false });
+          k.cyl(0.022, 0.03, 0.06, [x + 0.16, sy + 0.085, cz], p.glass, { rot: [0, 0, Math.PI / 2], seg: 10, ground: false });
+          k.cyl(0.02, 0.018, 0.025, [x + 0.2, sy + 0.085, cz], p.cream, { rot: [0, 0, Math.PI / 2], seg: 8, ground: false });
+          k.box(0.16, 0.025, 0.04, [x, sy + 0.05, cz], p.blue, { ground: false });
+          k.box(0.12, 0.018, 0.025, [x, sy + 0.07, cz], p.wood, { ground: false });
+          for (const mx of [-0.03, 0.03]) { k.cyl(0.002, 0.002, 0.07, [x + mx, sy + 0.105, cz], p.wood, { seg: 4, ground: false }); k.box(0.004, 0.04, 0.035, [x + mx, sy + 0.11, cz], p.cream, { ground: false }); }
+        } else {
+          // a little model hull on a cradle, or a stack of books
+          if (j === 1) { k.box(0.24, 0.05, 0.14, [x, sy + 0.025, cz], TD.tint(p.cloth1, i, 0.1), {}); k.box(0.2, 0.04, 0.12, [x + 0.01, sy + 0.07, cz], TD.tint(p.accent, i, 0.1), {}); }
+          else {
+            k.sphere(0.12, [x, sy + 0.07, cz], p.dark, { scale: [1, 0.35, 0.3], seg: 12, ground: false });
+            k.cyl(0.003, 0.003, 0.2, [x, sy + 0.16, cz], p.wood, { seg: 4, ground: false });
+            k.box(0.004, 0.1, 0.08, [x, sy + 0.17, cz], p.cream, { ground: false });
+          }
+        }
+      }
+    });
+    // on top: a galleon under sail, a globe, a brass telescope
+    k.sphere(0.25, [0, ch + 0.2, cz], p.wood, { scale: [1, 0.32, 0.3], seg: 14, ground: false });
+    k.box(0.08, 0.1, 0.14, [-0.2, ch + 0.25, cz], p.wood, { ground: false });
+    for (const [x, hh] of [[-0.1, 0.42], [0.04, 0.5], [0.16, 0.36]]) {
+      k.cyl(0.005, 0.006, hh, [x, ch + 0.22 + hh / 2, cz], p.wood, { seg: 5, ground: false });
+      for (let j = 0; j < 2; j++) k.box(0.006, 0.1 - j * 0.02, 0.15 - j * 0.03, [x, ch + 0.32 + j * 0.13, cz], p.cream, { ground: false });
+      k.box(0.004, 0.03, 0.04, [x, ch + 0.24 + hh, cz], p.cloth1, { ground: false });
+    }
+    k.cyl(0.008, 0.008, 0.2, [0.3, ch + 0.22, cz], p.wood, { rot: [0, 0, -1.2], seg: 5, ground: false });
+    k.sphere(0.12, [-0.65, ch + 0.25, cz], p.blue, { seg: 14, ground: false });
+    k.torus(0.135, 0.008, [-0.65, ch + 0.25, cz], p.gold, { rot: [0, Math.PI / 2, 0.4], seg: 20, tseg: 3, ground: false });
+    k.cyl(0.02, 0.04, 0.1, [-0.65, ch + 0.13, cz], p.gold, { seg: 10, ground: false });
+    k.cyl(0.02, 0.028, 0.34, [0.66, ch + 0.2, cz], p.gold, { rot: [0, 0, 1.2], seg: 10, ground: false });
+    for (const s of [-1, 1]) k.cyl(0.004, 0.004, 0.12, [0.66 + s * 0.04, ch + 0.13, cz], p.wood, { rot: [0, 0, s * 0.35], seg: 4, ground: false });
+    // lanterns either side of the cabinet
+    for (const s of [-1, 1]) TD.bracketLantern(k, p, s * (cw / 2 + 0.03), 1.55, cz + 0.12, s, 1.0);
   }
 
   // ------------------------------------------------------------------ the tweezers
   makeItem() {
     const p = this.pal, parts = [{ geom: new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8), color: p.cloth1, rot: [Math.PI / 2, 0, 0] }];
     for (const s of [-1, 1]) parts.push({ geom: new THREE.BoxGeometry(0.004, 0.006, TIP - 0.05), color: p.gold, pos: [s * 0.004, 0, -0.05 - (TIP - 0.05) / 2] });
+    // round six (visual only): gilt end caps, a ribbed grip, finger pads on the arms, dark jaw tips
+    for (const z of [0.05, -0.05]) parts.push({ geom: new THREE.CylinderGeometry(0.0135, 0.0135, 0.008, 10), color: p.gold, pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] });
+    parts.push({ geom: new THREE.SphereGeometry(0.012, 8, 6), color: p.gold, pos: [0, 0, 0.056], scale: [1, 1, 0.5] });
+    for (const z of [-0.02, 0, 0.02]) parts.push({ geom: new THREE.TorusGeometry(0.0122, 0.0016, 4, 10), color: p.gold, pos: [0, 0, z] });
+    for (const s of [-1, 1]) {
+      parts.push({ geom: new THREE.BoxGeometry(0.006, 0.01, 0.03), color: p.cloth1, pos: [s * 0.006, 0, -0.1] });
+      parts.push({ geom: new THREE.BoxGeometry(0.0045, 0.0065, 0.02), color: p.dark, pos: [s * 0.004, 0, -TIP + 0.01] });
+    }
     const t = this.kit.thing(merged(parts), this.game.material(0, 'vertex'), [0, 1, STAND - 0.3], [{ type: 'capsule', r: 0.013, hh: 0.05, quat: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) }], { mat: 'metal', mass: 0.08 });
     this.tool = this.item(t, { kind: 'tweezers', tool: true, holdOffset: new V3(0, 0, 0), radius: 0.06 });
     return this.tool;

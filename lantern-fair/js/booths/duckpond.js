@@ -17,6 +17,7 @@
 import { THREE, V3, Q, clamp } from '../core/util.js';
 import { merged } from '../core/kit.js';
 import { Booth } from './base.js';
+import * as TD from './titan-canal-deco.js';
 
 const STAND = 0.3;                                    // you stand here on every line: the stream has to be in reach
 const SX = 0.4, RC = 0.2, ZC = -0.45;                 // stream: half-length of the straights, end radius, centre z
@@ -171,6 +172,7 @@ export default class HookADuck extends Booth {
     for (const s of [-1, 1]) k.cyl(0.025, 0.03, 2.1, [s * 1.05, 1.05, -1.85], p.post, { seg: 8 });
     k.cyl(0.004, 0.004, 2.1, [0, 2.02, -1.85], p.dark, { rot: [0, 0, Math.PI / 2], seg: 4 });
     for (let i = 0; i < 9; i++) k.cone(0.06, 0.12, [-0.9 + i * 0.225, 1.95, -1.85], [p.red, p.yellow, p.blue][i % 3], { rot: [Math.PI, 0, 0], seg: 3 });
+    this._decor();
 
     // ---- the ducks (kinematic: they float the loop at a steady speed)
     const mat = this.game.material(0, 'vertex');
@@ -196,6 +198,48 @@ export default class HookADuck extends Booth {
 
     this.t = 0;
     this.onStep(dt => this._step(dt));
+  }
+
+  // ---- round six: a Venetian canal-side stall. A loggia gate with a Saturn crest over the stream, palazzi behind the
+  // back net, mooring poles with lanterns at the table's ends, gilt trim on the table, a dressed-up duck house.
+  // All static, no colliders.
+  _decor() {
+    const k = this.kit, p = this.pal, T = TD.tones(p);
+    const tw = 2 * (SX + RC + CH + 0.1), td = 2 * (RC + CH + 0.1), base = WATER_Y - 0.03, front = ZC + td / 2;
+    TD.gate(k, p, { w: 2.0, z: -1.32, h: 2.25, style: 'loggia', crest: 'saturn', r: 0.06, seed: 3 });
+    TD.palazzi(k, p, { x0: -1.75, x1: 1.75, z: -2.02, h: [2.1, 3.1], seed: 4, lit: 0.4 });
+    TD.saturnSky(k, p, [-0.9, 3.9, -2.6], 0.32);
+    // the table: a gilt band under the rim, stone corner blocks with gold knobs and round feet
+    TD.giltTrim(k, p, -tw / 2 + 0.06, tw / 2 - 0.06, base - 0.07, front + 0.004, { step: 0.26, h: 0.08 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * (tw / 2 - 0.01), z = ZC + sz * (td / 2 - 0.01);
+      k.box(0.07, base, 0.07, [x, base / 2, z], TD.tint(T.istria, sx * 3 + sz), {});
+      k.sphere(0.03, [x, base + 0.01, z], p.gold, { seg: 10, ground: false });
+      k.sphere(0.05, [x, 0.03, z], T.stone, { seg: 10, scale: [1, 0.6, 1] });
+    }
+    // mooring poles with a lantern on each, just outside the table's ends
+    for (const sx of [-1, 1]) {
+      TD.pole(k, p, sx * (tw / 2 + 0.14), ZC - 0.12, 1.45, { seed: sx + 5, c2: sx > 0 ? p.cloth1 : p.blue });
+      TD.lantern(k, p, [sx * (tw / 2 + 0.14), 1.64, ZC - 0.12], 0.9);
+    }
+    // the duck house: columns, an arched gilt doorway with a little mask over it, a gilt ridge and a flag
+    const hz = ZC - RC, hy = TABLE_Y;
+    k.box(2 * HOUSE + 0.1, 0.012, 0.02, [0, hy + 0.205, hz - 0.01], p.gold, { ground: false });
+    k.cone(0.012, 0.05, [0, hy + 0.235, hz - 0.01], p.gold, { seg: 6, ground: false });
+    for (const s of [-1, 1]) {
+      k.cyl(0.011, 0.013, 0.15, [s * (HOUSE + 0.012), hy + 0.075, hz + CH + 0.035], T.istria, { seg: 8, ground: false });
+      k.sphere(0.014, [s * (HOUSE + 0.012), hy + 0.155, hz + CH + 0.035], p.gold, { seg: 8, ground: false });
+    }
+    k.torus(0.07, 0.008, [0, hy + 0.06, hz + CH + 0.036], p.gold, { arc: Math.PI, seg: 14, tseg: 3, ground: false });
+    TD.mask(k, p, [0, hy + 0.14, hz + CH + 0.05], 0.3, { plumes: false });
+    k.cyl(0.003, 0.003, 0.14, [HOUSE * 0.6, hy + 0.27, hz], p.dark, { seg: 4, ground: false });
+    k.box(0.06, 0.035, 0.003, [HOUSE * 0.6 + 0.032, hy + 0.32, hz], p.cloth1, { ground: false });
+    // lily pads and a petal floating on the water
+    for (const [s, c] of [[0.42, p.green], [1.1, p.green], [1.9, p.pink], [2.5, p.green]]) {
+      const { p: q } = this.P.at(s * this.P.len / 3.06);
+      const off = ((s * 7) % 1 - 0.5) * CH * 1.2;
+      k.cyl(0.022, 0.022, 0.004, [q.x + off, WATER_Y + 0.003, q.z - off * 0.5], c, { seg: 10, ground: false, shade: 0 });
+    }
   }
 
   _duckGeo(kind) {
@@ -229,6 +273,15 @@ export default class HookADuck extends Booth {
       { geom: new THREE.CylinderGeometry(0.02, 0.02, 0.018, 12), color: p.red, pos: [0, -0.03, 0.02], rot: [0, 0, Math.PI / 2] },
       { geom: new THREE.CylinderGeometry(0.004, 0.004, 0.03, 6), color: p.metal, pos: [0, -0.016, 0.02] },
       { geom: new THREE.SphereGeometry(0.005, 6, 6), color: p.gold, pos: [0, 0, -ROD_L] },
+      // round six (visual only): cork rings on the grip, gilt ferrules and butt cap, a reel handle, line guides, a tassel
+      ...[-0.06, -0.03, 0, 0.03, 0.06].map((z, i) => ({ geom: new THREE.CylinderGeometry(0.0172, 0.0172, 0.004, 10), color: i % 2 ? p.wood : (p.sand ?? p.cream), pos: [0, 0, z], rot: [Math.PI / 2, 0, 0] })),
+      { geom: new THREE.CylinderGeometry(0.019, 0.017, 0.012, 12), color: p.gold, pos: [0, 0, -0.085], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.SphereGeometry(0.019, 10, 8), color: p.gold, pos: [0, 0, 0.085], scale: [1, 1, 0.6] },
+      { geom: new THREE.CylinderGeometry(0.009, 0.009, 0.01, 10), color: p.gold, pos: [0, 0, -0.3], rot: [Math.PI / 2, 0, 0] },
+      { geom: new THREE.BoxGeometry(0.004, 0.022, 0.004), color: p.gold, pos: [0.012, -0.03, 0.02] },
+      { geom: new THREE.SphereGeometry(0.005, 6, 6), color: p.cream, pos: [0.012, -0.042, 0.02] },
+      ...[-0.2, -0.38, -0.52].map(z => ({ geom: new THREE.TorusGeometry(0.006, 0.0012, 4, 8), color: p.gold, pos: [0, -0.008, z] })),
+      { geom: new THREE.ConeGeometry(0.008, 0.03, 6), color: p.cloth1, pos: [0, -0.03, 0.095] },
     ]);
     const t = this.kit.thing(geo, this.game.material(0, 'vertex'), [0.4, 1.2, STAND - 0.1], [
       { type: 'capsule', r: 0.018, hh: 0.08, quat: rx(Math.PI / 2) },

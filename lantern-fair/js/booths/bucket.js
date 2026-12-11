@@ -8,6 +8,7 @@
 // 2 Over the Hedge (the basket sits lower and farther back behind a low hedge: loft it over, then onto the back wall).
 import { RAPIER, V3, Q } from '../core/util.js';
 import { Booth } from './base.js';
+import { boardwalkGate, counterTrim, seaside } from './boardwalk-look.js';
 
 const RB = 0.16, RT = 0.27, DEP = 0.3, WALL = 0.02;    // bottom radius, top radius, depth, slat thickness (m)
 const STAVES = 20, BALL_R = 0.045;
@@ -56,6 +57,7 @@ export default class BushelBasket extends Booth {
       for (let i = 0; i < 6; i++) k.sphere(0.025, [-H.w / 2 + 0.25 + i * (H.w - 0.5) / 5, H.h + 0.04, H.z + 0.1], [p.pink, p.yellow, p.white][i % 3], { seg: 6 });
     }
 
+    this.dress(bz);
     this.onStep(() => {
       if (this.state !== 'play' && this.state !== 'wrap') return;
       const wick = this.constructor.tune.wicker;
@@ -142,6 +144,33 @@ export default class BushelBasket extends Booth {
     k.box(0.08, under.y - 0.1, 0.08, [x, (under.y + 0.1) / 2, under.z], p.post, { collide: true, mat: 'wood' });
     return bk;
   }
+
+  // Round six (2026-12-11): the look. A carved gate and a sandcastle beach diorama behind the back wall
+  // (boardwalk-look.js); every bushel basket gets woven bands, rope handles and a painted points medallion on its stand;
+  // a header with bulbs over the catch net; a few sacks and a pitchfork on the straw at the sides. Visual only.
+  dress(bz) {
+    const k = this.kit, p = this.pal;
+    boardwalkGate(this, { gull: -1 });
+    counterTrim(this);
+    seaside(this, { kind: 'castle', sun: -1, boats: 1 });
+    for (const bk of this.baskets) {
+      const P = (x, y, z) => new V3(x, y, z).applyQuaternion(bk.qT).add(bk.B);
+      const flat = bk.qT.clone().multiply(new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2));
+      for (const h of [0.08, 0.12, 0.2, 0.24]) k.torus(RB + (RT - RB) * h / DEP + WALL * 0.75, 0.004, P(0, h, 0), p.cream, { rot: flat, seg: 28, tseg: 3 });
+      for (const s of [-1, 1]) k.torus(0.04, 0.008, P(s * (RT + 0.02), DEP - 0.06, 0), p.wood, { rot: bk.qT.clone().multiply(new Q().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2)), seg: 10, tseg: 4, arc: Math.PI });
+      const m = P(0, -0.03, 0); m.z += 0.12; m.y = 0.42;
+      k.cyl(0.075, 0.075, 0.02, [m.x, m.y, m.z], bk.pts > 24 ? p.gold : p.cream, { rot: [Math.PI / 2, 0, 0], seg: 18 });
+      k.torus(0.075, 0.008, [m.x, m.y, m.z + 0.01], p.trim, { seg: 18, tseg: 4 });
+      for (let i = 0; i < Math.round(bk.pts / 8); i++) k.sphere(0.012, [m.x + (i - (Math.round(bk.pts / 8) - 1) / 2) * 0.03, m.y, m.z + 0.014], p.red, { seg: 6 });
+    }
+    const hy = 1.0 + 0.8 + 0.25;
+    k.box(1.6, 0.2, 0.04, [0, hy, bz], p.trim, { ground: false });
+    for (const t of [-1, 1]) k.box(1.66, 0.028, 0.05, [0, hy + t * 0.11, bz], p.gold, { ground: false });
+    for (let i = 0; i < 9; i++) k.sphere(0.02, [-0.72 + i * 0.18, hy, bz + 0.03], i % 2 ? p.bulb : p.bulb2, { glow: true, seg: 6 });
+    for (const [x, z] of [[-1.15, -3.0], [1.18, -2.2]]) { k.sphere(0.14, [x, 0.22, z], p.cream, { seg: 10, scale: [0.9, 1.15, 0.8] }); k.cyl(0.04, 0.06, 0.06, [x, 0.38, z], p.wood, { seg: 8 }); }
+    k.box(0.03, 0.9, 0.03, [1.2, 0.55, -3.1], p.wood, { rot: [0.25, 0, 0.12] });
+  }
+  award(points, label, pos) { super.award(points, label, pos); if (pos) this.game.fx?.burst?.('confetti', pos, null, 0.45); }
 
   // a round beam between two booth-local points
   _beam(a, b, r, color) {
